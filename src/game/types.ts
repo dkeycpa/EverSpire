@@ -162,7 +162,6 @@ export type RunNode = {
   kind: RoomKind;
   links: string[];
   hidden: boolean;
-  stockUsed?: boolean;
   storeCardId?: CardKind;
   storeCardBought?: boolean;
   storeGearId?: GearItemId;

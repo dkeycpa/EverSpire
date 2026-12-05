@@ -53,7 +53,6 @@ function asRunTree(value: unknown): RunTree | undefined {
       kind: node.kind as RoomKind,
       links: Array.isArray(node.links) ? node.links.filter((id): id is string => typeof id === "string") : [],
       hidden: Boolean(node.hidden),
-      stockUsed: Boolean(node.stockUsed),
       storeCardId: isCardKind(node.storeCardId) ? node.storeCardId : undefined,
       storeCardBought: Boolean(node.storeCardBought),
       storeGearId: GEAR.some((item) => item.id === node.storeGearId) ? node.storeGearId as GearItemId : undefined,

@@ -42,7 +42,6 @@ export function RunMapScreen() {
   const selectRunNode = useGame((state) => state.selectRunNode);
   const enterRunNode = useGame((state) => state.enterRunNode);
   const startBattle = useGame((state) => state.startBattle);
-  const buyRunTonic = useGame((state) => state.buyRunTonic);
   const buyRunCard = useGame((state) => state.buyRunCard);
   const buyRunGear = useGame((state) => state.buyRunGear);
   const ensureRunStoreStock = useGame((state) => state.ensureRunStoreStock);
@@ -172,7 +171,7 @@ export function RunMapScreen() {
               </>
             ) : current?.kind === "store" ? (
               <>
-                <div className="run-map-current-room"><span className="run-map-mini-mark is-store"><RoomGlyph kind="store" /></span><div><b>Wayfarer’s Store</b><small>{profile.credits} credits · {profile.tonics} tonics</small></div></div>
+                <div className="run-map-current-room"><span className="run-map-mini-mark is-store"><RoomGlyph kind="store" /></span><div><b>Wayfarer’s Store</b><small>{profile.credits} credits</small></div></div>
                 <p className="run-map-route-copy">A traveling quartermaster has a few scarce finds. Stock stays with this room until the climb moves on.</p>
                 <div className="mt-2 space-y-2">
                   <article className="rounded-lg border border-[#b79051]/30 bg-black/20 p-2">
@@ -210,11 +209,6 @@ export function RunMapScreen() {
                     ) : <p className="mt-1 text-xs text-muted">No gear matches this party.</p>}
                   </article>
 
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 px-2 py-1.5">
-                    <div><p className="text-xs font-semibold text-fg">Field tonic</p><p className="text-[10px] text-muted">One per store · 18 credits</p></div>
-                    <GhostButton type="button" className="px-2 py-1 text-[10px]" onClick={buyRunTonic} disabled={current.stockUsed || profile.credits < 18}>{current.stockUsed ? "Sold" : "Buy · 18"}</GhostButton>
-                  </div>
-
                   <details className="rounded-lg border border-border/70 px-2 py-1.5">
                     <summary className="cursor-pointer text-xs font-semibold text-fg">Card removal service · {removalCost(profile.removals ?? 0)} credits</summary>
                     <p className="mt-1 text-[10px] leading-snug text-muted">Each removal costs 25 more than the last. The lowest-level copy is removed, and one card must remain.</p>
@@ -232,7 +226,7 @@ export function RunMapScreen() {
                     </ul>
                   </details>
                 </div>
-                {current.stockUsed && current.storeCardBought && current.storeGearBought ? <p className="mt-2 text-[10px] text-muted">The limited stock is gone. The card removal service remains open.</p> : null}
+                {current.storeCardBought && current.storeGearBought ? <p className="mt-2 text-[10px] text-muted">The limited stock is gone. The card removal service remains open.</p> : null}
                 {selected ? (
                   <PrimaryButton type="button" className="run-map-action mt-2" disabled={!selectable} onClick={enterRunNode}>
                     Leave for {selected.hidden ? "the uncharted room" : `the ${roomLabel(selected.kind)} room`} <span aria-hidden="true">→</span>

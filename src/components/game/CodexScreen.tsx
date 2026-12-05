@@ -327,7 +327,7 @@ export function CodexScreen() {
           <ul className="list-disc space-y-2 pl-5">
             <li>Each Store room stocks one random class-usable card for 250 credits and one random piece of equipment. Gear costs twice its resale value and can be equipped immediately on a compatible hero.</li>
             <li>Card removal is only available in Store rooms during a climb. The first removal costs 100 credits, then each removal costs 25 more. The lowest level copy is removed, and one card must stay in the deck.</li>
-            <li>Each Store room also has one field tonic for 18 credits. Limited card, gear, and tonic stock is saved with the room.</li>
+            <li>Limited card and gear stock is saved with the room.</li>
           </ul>
           <p>Each fighter's backpack holds two potions, loaded between rooms. Heal restores up to 500 hit points, Mana Juice up to 500 mana, and neither can pass the pool. Fortitude adds 10% of max hit points for five turns. Sleep is thrown like a ranged attack, spends 50 mana, and the foe sleeps for two turns.</p>
         </div>

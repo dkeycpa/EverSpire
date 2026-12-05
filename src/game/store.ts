@@ -206,7 +206,6 @@ type GameState = {
   equipGear: (fighterId: string, slot: GearSlot, itemId: GearItemId | "") => void;
   sellStashedGear: (stashIndex: number) => void;
   sellEquippedGear: (fighterId: string, slot: GearSlot) => void;
-  buyRunTonic: () => void;
   buyRunCard: () => void;
   buyRunGear: (fighterId: string) => void;
   ensureRunStoreStock: () => void;
@@ -973,7 +972,7 @@ export const useGame = create<GameState>((set, get) => {
         get().tend();
         set({ screen: "map" });
       } else {
-        set({ screen: "map", notice: "A traveling store opens for the party. One card, one piece of gear, and a field tonic are in stock." });
+        set({ screen: "map", notice: "A traveling store opens for the party. One card and one piece of gear are in stock." });
       }
     },
 
@@ -1114,29 +1113,6 @@ export const useGame = create<GameState>((set, get) => {
         : entry);
       persist(set, get, profiles);
       set({ notice: `${item.name} sold for ${item.sellPrice} credits.` });
-    },
-
-    buyRunTonic: () => {
-      const profile = activeProfile(get());
-      const tree = profile?.runTree;
-      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
-      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || profile.credits < 18) {
-        set({ notice: "A field tonic costs 18 credits." });
-        return;
-      }
-      if (node.stockUsed) {
-        set({ notice: "The Scout Guild cache is empty." });
-        return;
-      }
-      const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, {
-            credits: entry.credits - 18,
-            tonics: entry.tonics + 1,
-            runTree: { ...tree, nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, stockUsed: true } : room) },
-          })
-        : entry);
-      persist(set, get, profiles);
-      set({ notice: "A field tonic is packed for the road." });
     },
 
     ensureRunStoreStock: () => {
