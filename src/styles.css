@@ -624,29 +624,6 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   animation: ever-home-art-reveal 1s ease-out both;
   transition: background-image .35s ease, filter .45s ease;
 }
-.ever-home-hero.is-bandit .ever-home-art {
-  background-image: url("/battle/camp.jpg");
-  background-position: center 52%;
-  filter: saturate(.78) brightness(.82);
-}
-.ever-home-hero.is-bandit .ever-home-shade {
-  background:
-    linear-gradient(90deg, rgba(9,12,9,.96) 0%, rgba(9,12,9,.88) 27%, rgba(9,12,9,.57) 52%, rgba(9,12,9,.10) 100%),
-    linear-gradient(0deg, rgba(8,11,8,.76) 0%, transparent 45%, rgba(8,11,8,.18) 100%);
-}
-.ever-home-hero.is-bandit .ever-faction-select {
-  border-color: rgba(168,185,148,.92);
-  background: rgba(67,83,54,.58);
-}
-.ever-home-hero.is-bandit .ever-home-faction-copy { color: #c0c7b4; }
-.ever-home-hero.is-goblin .ever-home-art { background-image: url("/battle/camp.jpg"); background-position: center 48%; filter: saturate(1.05) hue-rotate(18deg) brightness(.75); }
-.ever-home-hero.is-goblin .ever-home-shade { background: linear-gradient(90deg,rgba(8,14,8,.96) 0%,rgba(10,18,9,.87) 28%,rgba(13,24,12,.54) 53%,rgba(8,15,7,.09) 100%),linear-gradient(0deg,rgba(8,14,8,.78) 0%,transparent 45%,rgba(8,14,8,.18) 100%); }
-.ever-home-hero.is-goblin .ever-faction-select { border-color: rgba(157,190,104,.92); background: rgba(58,83,39,.58); }
-.ever-home-hero.is-goblin .ever-home-faction-copy { color: #c1cfb1; }
-.ever-home-hero.is-undead .ever-home-art { background-image: url("/battle/undead-exterior.png"); background-position: center 58%; filter: saturate(.72) hue-rotate(178deg) brightness(.72); }
-.ever-home-hero.is-undead .ever-home-shade { background: linear-gradient(90deg,rgba(5,9,14,.96) 0%,rgba(8,13,20,.88) 28%,rgba(12,19,27,.58) 53%,rgba(5,9,14,.12) 100%),linear-gradient(0deg,rgba(5,9,14,.82),transparent 48%,rgba(5,9,14,.2)); }
-.ever-home-hero.is-undead .ever-faction-select { border-color: rgba(147,180,184,.9); background: rgba(49,70,78,.58); }
-.ever-home-hero.is-undead .ever-home-faction-copy { color: #b8c5ca; }
 .ever-home-shade {
   position: absolute;
   z-index: -2;
@@ -709,8 +686,6 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   font-size: clamp(14px, 1.35vw, 17px);
   line-height: 1.65;
 }
-.ever-home-faction { margin-top: 25px; }
-.ever-home-faction .ever-faction-select { margin-top: 10px; }
 .ever-faction-select {
   display: block;
   width: 100%;
@@ -727,7 +702,6 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   cursor: pointer;
 }
 .ever-faction-select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
-.ever-home-faction-copy { max-width: 430px; margin: 9px 0 0; color: #b4a28a; font-size: 12px; line-height: 1.55; }
 .ever-home-actions, .ever-home-create-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
 .ever-home-primary-action {
   min-height: 48px !important;
@@ -836,7 +810,6 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   .ever-home-hero-content { width: 100%; padding: 26px 20px 22px; }
   .ever-home-hero h1 { font-size: clamp(43px, 13vw, 65px); }
   .ever-home-intro { max-width: 95%; font-size: 14px; }
-  .ever-home-faction { margin-top: 20px; }
   .ever-home-ledger { margin-top: 24px; }
   .ever-home-ledger-heading { align-items: start; flex-direction: column; gap: 14px; }
   .ever-home-profile-grid { grid-template-columns: 1fr; }

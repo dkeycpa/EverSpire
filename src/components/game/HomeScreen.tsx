@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { ROOM_NAMES } from "@/game/data";
 import { serializeSave } from "@/game/save";
 import { useGame } from "@/game/store";
-import { FactionSelect } from "./FactionSelect";
 import { GhostButton, Notice, Panel, PrimaryButton, SpireMark } from "./ui";
 
 // Only player-selectable classes belong in this teaser. Enemy portraits (including
@@ -118,39 +117,15 @@ export function HomeScreen({
         </div>
       </header>
 
-      <section className={`ever-home-hero ${faction === "bandit" ? "is-bandit" : faction === "goblin" ? "is-goblin" : faction === "undead" ? "is-undead" : "is-spire"}`}>
-        <div
-          className="ever-home-art"
-          role="img"
-          aria-label={faction === "bandit" ? "A hidden bandit camp in a dark woodland at dusk" : faction === "goblin" ? "A goblin raiding camp in a tangled green wood" : faction === "undead" ? "An undead fortress beneath a cold moon" : "The EverSpire tower rising through dusk fog"}
-        />
+      <section className="ever-home-hero">
+        <div className="ever-home-art" role="img" aria-label="The EverSpire tower rising through dusk fog" />
         <div className="ever-home-shade" />
         <div className="ever-home-hero-content">
           <div className="ever-home-eyebrow"><Sparkles size={14} /> YOUR LEGEND BEGINS HERE</div>
           <h1>EverSpire</h1>
           <p className="ever-home-intro">
-            {faction === "bandit"
-              ? "Slip into the woodland hideout, pass their watchful sentries, and hunt down the gang's leader."
-              : faction === "goblin"
-                ? "Outnumber the warband, break its waves of reinforcements, and survive the chiefs’ dirty tricks on the way to the final boss."
-                : faction === "undead"
-                  ? "Enter the fortress where fewer foes guard each hall, but every one hits harder. Fight through spectral ranks and officers to reach the pinnacle boss."
-                : "The card effects are determined by how you build your fighters. Build your team to defeat factions of increasing difficulty. The team is a four-person group with specific rolls and abilities that you customize for the challenge. Good Luck!"}
+            Build a party of four and customize your fighters’ abilities. Choose your expedition in the village when your party is ready.
           </p>
-
-          <div className="ever-home-faction">
-            <label className="ever-home-section-label" htmlFor="ever-home-foe">CHOOSE YOUR FOE</label>
-            <FactionSelect id="ever-home-foe" />
-            <p className="ever-home-faction-copy">
-              {faction === "bandit"
-                ? "Move through guarded trails, concealed camps, and security posts as you close in on the bandit boss."
-                : faction === "goblin"
-                  ? "A level-three climb: numerous raiders, shamanic support, ambushes, and a four-chief rotation."
-                  : faction === "undead"
-                    ? "Level four: two to four foes per fight, escalating from rank-and-file to professionals and officers, then a random fortress boss. Undead equipment carries stronger level-four bonuses."
-                  : "Face the Spire's own: thralls, skirmishers, cultists, brutes, and a warden. Each room grows more dangerous."}
-            </p>
-          </div>
 
           {naming ? (
             <form
@@ -185,7 +160,7 @@ export function HomeScreen({
               </button>
             </div>
           )}
-          <div className="ever-home-hero-footnote"><span /> {faction === "bandit" ? "A hidden trail. A den of thieves." : faction === "goblin" ? "A dozen tricks. A hundred sharp teeth." : faction === "undead" ? "Cold stone. Fewer enemies. Stronger dead." : "A party of four. A tower without end."}</div>
+          <div className="ever-home-hero-footnote"><span /> A party of four. A tower without end.</div>
         </div>
         <aside className="ever-home-party-preview" aria-label="A glimpse of the eight player-selectable classes">
           <div className="ever-home-party-heading">
