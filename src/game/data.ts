@@ -1,0 +1,963 @@
+import { banditStrengthPercent, makeBanditEncounter } from "./bandits";
+import { goblinStrengthPercent, makeGoblinEncounter } from "./goblins";
+import { undeadStrengthPercent, makeUndeadEncounter } from "./undead";
+import { gearAdjustedPoints, gearArmor, gearDamage } from "./items";
+import type {
+  Attribute,
+  Backpack,
+  BanditAbility,
+  BanditPlay,
+  CardInst,
+  CardKind,
+  ClassId,
+  Combatant,
+  FactionId,
+  Fighter,
+  GoblinId,
+  Points,
+  PotionId,
+} from "./types";
+import { ATTRIBUTES, CLASS_IDS } from "./types";
+
+export const DRAW_COUNT = 5;
+export const PARTY_SIZE = 4;
+export const ROOMS_PER_LEVEL = 5;
+export const STARTING_POINTS = 40;
+/** Experience required to reach a character level, earned while on the level before it. Level 1 is the start. */
+export const CHARACTER_LEVELS: { level: number; xp: number | null; points: number }[] = [
+  { level: 1, xp: null, points: 40 },
+  { level: 2, xp: 500, points: 10 },
+  { level: 3, xp: 700, points: 12 },
+  { level: 4, xp: 900, points: 14 },
+  { level: 5, xp: 1100, points: 14 },
+  { level: 6, xp: 1400, points: 16 },
+  { level: 7, xp: 1700, points: 16 },
+  { level: 8, xp: 2100, points: 18 },
+  { level: 9, xp: 2600, points: 18 },
+  { level: 10, xp: 3200, points: 20 },
+];
+
+/** Faction tiers used to compare character level when awarding victory experience. */
+export const FACTION_LEVEL: Record<FactionId, number> = { computer: 1, bandit: 2, goblin: 3, undead: 4 };
+
+/** Experience each fighter in the room earns for a victory, before the level comparison. */
+export const VICTORY_XP: Record<FactionId, number> = { computer: 75, bandit: 125, goblin: 125, undead: 175 };
+
+/** Experience that must be earned on this character level to reach the next. Null at the top. */
+export function xpRequired(level: number): number | null {
+  const next = CHARACTER_LEVELS.find((row) => row.level === Math.floor(level) + 1);
+  return next?.xp ?? null;
+}
+
+export function pointsOnLevel(level: number): number {
+  return CHARACTER_LEVELS.find((row) => row.level === level)?.points ?? 0;
+}
+
+/**
+ * How much of a faction victory this character keeps.
+ * At or below the faction level, the full amount. One level above, half. Two or more above, nothing.
+ */
+export function experienceAward(level: number, factionLevel: number, full: number): number {
+  const gap = Math.floor(level) - Math.floor(factionLevel);
+  if (gap >= 2) return 0;
+  if (gap === 1) return Math.round(full * 0.5);
+  return Math.max(0, Math.round(full));
+}
+export const MANA_COST = {
+  ranged: 50,
+  mend: 50,
+  taunt: 50,
+  "give-blood": 50,
+  "take-blood": 100,
+  resurrect: 100,
+  backstab: 100,
+  "piercing-wind": 100,
+  "old-toby": 100,
+  "scorching-wave": 100,
+} as const;
+export const WIND_REGEN_MULT = 3;
+export const UPGRADE_COST = 100;
+export const POINT_COST = 100;
+/** Cost of the nth purchased class point, rounded to whole credits. */
+export function pointCost(purchaseNumber: number): number {
+  const n = Math.max(1, Math.floor(purchaseNumber));
+  return Math.round(POINT_COST * Math.pow(1.04, n - 1));
+}
+/** Upgrade cost is 100 for rank 1 → 2, then rises by 25 for each rank already held. */
+export function upgradeCost(rank: number): number {
+  return UPGRADE_COST + 25 * Math.max(0, Math.floor(rank) - 1);
+}
+/** Rank 1 is the printed card. Each rank above that adds 50% of the base effect. */
+export function effectFactor(rank: number): number {
+  return 1 + 0.5 * (Math.max(1, Math.floor(rank)) - 1);
+}
+
+/** Each rank above 1 adds 25% of the base mana cost. */
+export function manaFactor(rank: number): number {
+  return 1 + 0.25 * (Math.max(1, Math.floor(rank)) - 1);
+}
+
+export function cardRank(card: { rank?: number } | undefined): number {
+  const rank = Math.floor(card?.rank ?? 1);
+  return rank >= 1 ? rank : 1;
+}
+
+/** A fighter only receives the lower of the card's rank and their own level. */
+export function effectiveRank(cardLevel: number, fighterLevel: number): number {
+  const card = Math.max(1, Math.floor(cardLevel));
+  const fighter = Math.max(1, Math.floor(fighterLevel) || 1);
+  return Math.min(card, fighter);
+}
+
+export function scaledEffect(base: number, rank: number): number {
+  return Math.round(base * effectFactor(rank));
+}
+
+export function scaledMana(base: number, rank: number): number {
+  return Math.max(0, Math.round(base * manaFactor(rank)));
+}
+
+const CARD_ONLY: Partial<Record<CardKind, string>> = {
+  "give-blood": "Necromancer",
+  "take-blood": "Necromancer",
+  resurrect: "Cleric, Shaman, or Necromancer",
+  grappling: "Warrior or Paladin",
+  enfeeble: "Shaman",
+  root: "Caster or Healer",
+  backstab: "Rogue",
+  "piercing-wind": "Ranger",
+  "scorching-wave": "Wizard",
+};
+
+export function cardOnly(kind: CardKind): string | null {
+  return CARD_ONLY[kind] ?? null;
+}
+
+export function cardManaCost(kind: CardKind, rank = 1): number | null {
+  if (!(kind in MANA_COST)) return null;
+  return scaledMana(MANA_COST[kind as keyof typeof MANA_COST], rank);
+}
+
+export const ATTR_LABEL: Record<Attribute, string> = {
+  stamina: "Stamina",
+  fortitude: "Fortitude",
+  strength: "Strength",
+  dexterity: "Dexterity",
+  agility: "Agility",
+  wisdom: "Wisdom",
+  focus: "Focus",
+  charisma: "Charisma",
+  intelligence: "Intelligence",
+};
+
+export const ATTR_SHORT: Record<Attribute, string> = {
+  stamina: "Sta",
+  fortitude: "Fort",
+  strength: "Str",
+  dexterity: "Dex",
+  agility: "Agi",
+  wisdom: "Wis",
+  focus: "Fo",
+  charisma: "Cha",
+  intelligence: "Int",
+};
+
+export const ATTR_ABOUT: Record<Attribute, string> = {
+  stamina: "Physical life. Contributes to the hit point pool.",
+  fortitude: "Physical endurance. Rate of HP recovery.",
+  strength: "Physical power. Primarily increases melee weapon damage.",
+  dexterity: "Hand-eye coordination. Sets how much of a Strength hit actually lands.",
+  agility: "Quickness and nimbleness. Improves defense in combat.",
+  wisdom: "Willpower and faith. Helps with the effectiveness of ranged attacks.",
+  focus: "Mental endurance. Rate of mana recovery.",
+  charisma: "Personal charm and presence. Improves healing and influence.",
+  intelligence: "Intellect and knowledge. Main contributor to the mana pool.",
+};
+
+export const STAT_LABEL: Record<Attribute, string> = {
+  stamina: "Hit points",
+  fortitude: "HP recovery",
+  strength: "Melee damage",
+  dexterity: "Melee average",
+  agility: "Melee defense",
+  wisdom: "Range / Special",
+  focus: "Mana recovery",
+  charisma: "Healing, influence",
+  intelligence: "Mana points",
+};
+
+type ClassDef = {
+  id: ClassId;
+  name: string;
+  defaultName: string;
+  role: string;
+  blurb: string;
+  special: string;
+  /** Attributes marked as this class's special proficiency. */
+  signature: Attribute[];
+  mult: Record<Attribute, number>;
+};
+
+export const CLASSES: Record<ClassId, ClassDef> = {
+  warrior: {
+    id: "warrior",
+    name: "Warrior",
+    defaultName: "Bram",
+    role: "Tank",
+    blurb: "The wall. A meat shield.",
+    special: "Meat shield.",
+    signature: ["stamina", "strength"],
+    mult: { stamina: 70, fortitude: 2, strength: 8, dexterity: 6, agility: 5, wisdom: 4, focus: 2, charisma: 0, intelligence: 45 },
+  },
+  paladin: {
+    id: "paladin",
+    name: "Paladin",
+    defaultName: "Isolde",
+    role: "Tank",
+    blurb: "Blocks come with a bonus heal to himself, based on Charisma.",
+    special: "A block or a melee strike also heals him, using Charisma.",
+    signature: ["stamina", "agility", "charisma"],
+    mult: { stamina: 60, fortitude: 2, strength: 6, dexterity: 6, agility: 6, wisdom: 5, focus: 2, charisma: 10, intelligence: 45 },
+  },
+  rogue: {
+    id: "rogue",
+    name: "Rogue",
+    defaultName: "Vesper",
+    role: "Melee",
+    blurb: "The sharpest melee. Steals credits when a strike draws blood.",
+    special: "Steals credits when a strike draws blood, equal to 20% of Agility.",
+    signature: ["strength", "intelligence"],
+    mult: { stamina: 55, fortitude: 2, strength: 9, dexterity: 6, agility: 4, wisdom: 4, focus: 2, charisma: 0, intelligence: 60 },
+  },
+  ranger: {
+    id: "ranger",
+    name: "Ranger",
+    defaultName: "Kael",
+    role: "Melee",
+    blurb: "A ranged shot seeks the foe with the fewest hit points, unless you aim it.",
+    special: "Ranged attacks hit the enemy with the lowest hit points, unless you aim them.",
+    signature: ["strength", "intelligence", "wisdom"],
+    mult: { stamina: 55, fortitude: 2, strength: 7, dexterity: 6, agility: 3, wisdom: 7, focus: 2, charisma: 0, intelligence: 60 },
+  },
+  wizard: {
+    id: "wizard",
+    name: "Wizard",
+    defaultName: "Ortho",
+    role: "Caster",
+    blurb: "The deepest cast. A ranged shot seeks the foe with the most hit points, unless you aim it.",
+    special: "Ranged attacks hit the enemy with the highest hit points, unless you aim them.",
+    signature: ["intelligence", "wisdom"],
+    mult: { stamina: 45, fortitude: 2, strength: 4, dexterity: 6, agility: 5, wisdom: 8, focus: 2, charisma: 0, intelligence: 70 },
+  },
+  necromancer: {
+    id: "necromancer",
+    name: "Necromancer",
+    defaultName: "Nyx",
+    role: "Caster",
+    blurb: "Skilled in the arcane knowledge of blood transfer.",
+    special: "Give Blood and Take Blood move life. Range damage does not knit an ally.",
+    signature: ["stamina", "wisdom"],
+    mult: { stamina: 60, fortitude: 2, strength: 6, dexterity: 6, agility: 4, wisdom: 7, focus: 2, charisma: 0, intelligence: 55 },
+  },
+  cleric: {
+    id: "cleric",
+    name: "Cleric",
+    defaultName: "Anwen",
+    role: "Healer",
+    blurb: "Block and heal can be given. Heals tick more than once.",
+    special: "Mend heals its target now and at the start of the next three turns. Block can be directed to another fighter.",
+    signature: ["agility", "charisma"],
+    mult: { stamina: 45, fortitude: 2, strength: 4, dexterity: 6, agility: 8, wisdom: 5, focus: 2, charisma: 20, intelligence: 50 },
+  },
+  shamon: {
+    id: "shamon",
+    name: "Shaman",
+    defaultName: "Tumo",
+    role: "Healer",
+    blurb: "Block and heal can be given. Heals tick more than once.",
+    special: "Mend heals its target now and at the start of the next three turns. Block can be directed to another fighter.",
+    signature: ["agility", "charisma"],
+    mult: { stamina: 45, fortitude: 2, strength: 5, dexterity: 6, agility: 6, wisdom: 6, focus: 2, charisma: 15, intelligence: 55 },
+  },
+};
+
+export const CLASS_LIST = CLASS_IDS.map((id) => CLASSES[id]);
+
+export type Stats = {
+  hp: number;
+  mana: number;
+  recovery: number;
+  manaRegen: number;
+  heal: number;
+  melee: number;
+  dexterity: number;
+  block: number;
+  cast: number;
+};
+
+export function emptyPoints(): Points {
+  return { stamina: 0, fortitude: 0, strength: 0, dexterity: 0, agility: 0, wisdom: 0, focus: 0, charisma: 0, intelligence: 0 };
+}
+
+export function characterLevel(fighter: { level?: number }): number {
+  const level = Math.floor(fighter.level ?? 1);
+  return level >= 1 ? level : 1;
+}
+
+export function sumPoints(points: Points): number {
+  return ATTRIBUTES.reduce((sum, attr) => sum + (points[attr] ?? 0), 0);
+}
+
+/** (character level + class points) × class proficiency. A dash is 0. */
+export function gameValue(level: number, classPoints: number, factor: number): number {
+  if (factor <= 0) return 0;
+  const safeLevel = Math.max(1, Math.floor(level));
+  const points = Math.max(0, Math.floor(classPoints));
+  return (safeLevel + points) * factor;
+}
+
+/** Mana = [(level + Int points) + Wis points / 2 + Cha points / 2] × Intelligence proficiency. */
+export function manaValue(level: number, points: Points, intFactor: number): number {
+  if (intFactor <= 0) return 0;
+  const safeLevel = Math.max(1, Math.floor(level));
+  const intPoints = Math.max(0, Math.floor(points.intelligence ?? 0));
+  const wisPoints = Math.max(0, Math.floor(points.wisdom ?? 0));
+  const chaPoints = Math.max(0, Math.floor(points.charisma ?? 0));
+  return Math.round((safeLevel + intPoints + wisPoints / 2 + chaPoints / 2) * intFactor);
+}
+
+export function fighterStats(classId: ClassId, level: number, points: Points): Stats {
+  const mult = CLASSES[classId].mult;
+  return {
+    hp: gameValue(level, points.stamina, mult.stamina),
+    mana: manaValue(level, points, mult.intelligence),
+    recovery: gameValue(level, points.fortitude, mult.fortitude),
+    manaRegen: gameValue(level, points.focus, mult.focus),
+    heal: gameValue(level, points.charisma, mult.charisma),
+    melee: gameValue(level, points.strength, mult.strength),
+    dexterity: gameValue(level, points.dexterity, mult.dexterity),
+    block: gameValue(level, points.agility, mult.agility),
+    cast: gameValue(level, points.wisdom, mult.wisdom),
+  };
+}
+
+export function fighterGearStats(fighter: Fighter): Stats {
+  const stats = fighterStats(fighter.classId, characterLevel(fighter), gearAdjustedPoints(fighter.points, fighter));
+  const casts = castsWithRanged(fighter.classId);
+  return {
+    ...stats,
+    melee: stats.melee + gearDamage(fighter, "melee") + (casts ? 0 : gearDamage(fighter, "ranged")),
+    cast: stats.cast + (casts ? gearDamage(fighter, "ranged") : 0),
+  };
+}
+
+export function formulaText(level: number, classPoints: number, factor: number): string {
+  const value = gameValue(level, classPoints, factor);
+  if (factor <= 0) return `(${level} + ${classPoints}) × 0 = 0`;
+  return `(${level} + ${classPoints}) × ${factor} = ${value}`;
+}
+
+/** Low and high of a melee swing. Strength is the attribute, not the starting hit. */
+export function swingBounds(startingHit: number, strength: number, dexterity: number): { low: number; high: number } {
+  const hit = Math.max(0, Math.round(startingHit));
+  if (hit <= 0) return { low: 0, high: 0 };
+  if (strength <= 0) return { low: hit, high: hit };
+  const ratio = Math.max(0, dexterity) / strength;
+  const bonus = 1 + 0.1 * Math.max(0, ratio - 1);
+  const lowFactor = ratio < 1 ? ratio : 1 - 0.2 * 0.5 ** (ratio - 1);
+  const high = Math.max(0, Math.round(hit * bonus));
+  const low = Math.min(high, Math.max(0, Math.round(hit * lowFactor)));
+  return { low, high };
+}
+
+export function rollBetween(low: number, high: number): number {
+  if (high <= low) return Math.max(0, low);
+  return low + Math.floor(Math.random() * (high - low + 1));
+}
+
+export function manaFormula(level: number, points: Points, intFactor: number): string {
+  const safeLevel = Math.max(1, Math.floor(level));
+  const intPoints = Math.max(0, Math.floor(points.intelligence ?? 0));
+  const wisPoints = Math.max(0, Math.floor(points.wisdom ?? 0));
+  const chaPoints = Math.max(0, Math.floor(points.charisma ?? 0));
+  const value = manaValue(level, points, intFactor);
+  return `[(${safeLevel} + ${intPoints}) + (${wisPoints} / 2) + (${chaPoints} / 2)] × ${intFactor} = ${value}`;
+}
+
+/** Fixed starting recommendations supplied for each playable class. Each allocation totals 40 points. */
+export const SUGGESTED_ALLOCATIONS: Record<ClassId, Points> = {
+  warrior:     { stamina: 12, fortitude: 0, strength: 10, dexterity: 0, agility: 6, wisdom: 10, focus: 2, charisma: 0, intelligence: 0 },
+  paladin:     { stamina: 12, fortitude: 0, strength: 10, dexterity: 0, agility: 10, wisdom: 0, focus: 0, charisma: 8, intelligence: 0 },
+  rogue:       { stamina: 10, fortitude: 3, strength: 15, dexterity: 0, agility: 0, wisdom: 9, focus: 3, charisma: 0, intelligence: 0 },
+  ranger:      { stamina: 10, fortitude: 3, strength: 10, dexterity: 0, agility: 0, wisdom: 12, focus: 5, charisma: 0, intelligence: 0 },
+  wizard:      { stamina: 8, fortitude: 3, strength: 8, dexterity: 0, agility: 0, wisdom: 16, focus: 5, charisma: 0, intelligence: 0 },
+  necromancer: { stamina: 12, fortitude: 5, strength: 8, dexterity: 0, agility: 0, wisdom: 12, focus: 3, charisma: 0, intelligence: 0 },
+  cleric:      { stamina: 8, fortitude: 2, strength: 5, dexterity: 0, agility: 10, wisdom: 5, focus: 2, charisma: 8, intelligence: 0 },
+  shamon:      { stamina: 8, fortitude: 2, strength: 6, dexterity: 0, agility: 8, wisdom: 6, focus: 2, charisma: 8, intelligence: 0 },
+};
+
+export function suggestedAllocation(classId: ClassId): Points {
+  return { ...SUGGESTED_ALLOCATIONS[classId] };
+}
+
+export function suggest(classId: ClassId, budget: number): Points {
+  const points = emptyPoints();
+  if (budget <= 0) return points;
+  const mult = CLASSES[classId].mult;
+  const ranked = ATTRIBUTES.filter((attr) => mult[attr] > 0).sort((a, b) => {
+    const diff = mult[b] - mult[a];
+    if (diff !== 0) return diff;
+    return ATTRIBUTES.indexOf(a) - ATTRIBUTES.indexOf(b);
+  });
+  if (ranked.length === 0) return points;
+  const best = mult[ranked[0]!] ?? 0;
+  let pool = ranked.filter((attr) => mult[attr] === best);
+  if (pool.length < 2) {
+    const second = ranked.find((attr) => mult[attr] < best);
+    const floor = second ? mult[second] : best;
+    pool = ranked.filter((attr) => mult[attr] >= floor).slice(0, 4);
+  }
+  const weight = pool.reduce((sum, attr) => sum + mult[attr], 0);
+  const raw = pool.map((attr) => ({ attr, exact: (budget * mult[attr]) / weight }));
+  let used = 0;
+  for (const row of raw) {
+    const whole = Math.floor(row.exact);
+    points[row.attr] = whole;
+    used += whole;
+  }
+  let remaining = budget - used;
+  const order = [...raw].sort((a, b) => {
+    const frac = b.exact - Math.floor(b.exact) - (a.exact - Math.floor(a.exact));
+    if (Math.abs(frac) > 1e-9) return frac;
+    return ATTRIBUTES.indexOf(a.attr) - ATTRIBUTES.indexOf(b.attr);
+  });
+  let index = 0;
+  while (remaining > 0 && order.length > 0) {
+    const attr = order[index % order.length]!.attr;
+    points[attr] += 1;
+    remaining -= 1;
+    index += 1;
+  }
+  return points;
+}
+
+export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
+  melee: {
+    name: "Melee Attack",
+    rule: "Nearest foe. Strength sets the starting hit. Dexterity divided by Strength then rolls the damage between a low and a high. Equal values land from 80% to 100%. Above that, the top rises 10% for each extra point of the ratio, and the low climbs toward the top. A Paladin also mends himself by his Charisma.",
+  },
+  ranged: {
+    name: "Ranged Attack",
+    rule: "Uses Wisdom and spends 50 mana. A fighter with no Wisdom uses Strength, as a bow or thrown blade, and still spends 50 mana. Tanks and melee classes hit the weakest foe. Casters and healers hit the foe with the most hit points. Any fighter may instead aim at the closest foe, or at one foe you choose.",
+  },
+  block: {
+    name: "Block",
+    rule: "Barrier from Agility. It lasts until the end of the turn, then half of what is left, rounded down, carries to the next turn. Barriers stack. A Cleric or Shaman may direct Block to any living fighter, including themself; it starts on the fighter nearest the gap. A Paladin also mends himself.",
+  },
+  mend: {
+    name: "Mend",
+    rule: "A Cleric or Shaman may aim it at any living fighter, including themself; it starts on the fighter nearest the enemy. Other classes mend the most wounded ally. Uses Charisma and spends 50 mana. A healer's mend returns to that same fighter at the start of the next three turns. If that fighter falls, the remaining ticks are lost.",
+  },
+  taunt: {
+    name: "Taunt",
+    rule: "Spends 50 mana. Barrier as Block, on you or a ward, and that barrier follows Block's carry. Any barrier you receive this turn, from this card or from a healer, is 10% stronger. Foes who would strike the closest fighter strike you instead. If several taunt, the one nearest the gap is struck. An attack that does not seek the closest fighter, such as a thrown knife, ignores Taunt.",
+  },
+  "give-blood": {
+    name: "Give Blood",
+    rule: "Necromancer only. Spends 50 mana. Gives 20% of his current hit points to a chosen ally. That ally receives twice what was given. Nothing is lost if that ally is already whole.",
+  },
+  "take-blood": {
+    name: "Take Blood",
+    rule: "Necromancer only. Spends 100 mana. A ranged attack. For each hit point the foe loses, the Necromancer regains two. A barrier that catches the blow is not taken.",
+  },
+  resurrect: {
+    name: "Resurrect",
+    rule: "Cleric or Shaman: spends 100 mana to return a chosen fallen ally at half health, stunned and sheltered from single-target attacks this turn. Necromancer: spends 100 mana and gives a fallen, non-boss enemy corpse twice as many hit points as blood spent, without dropping below 10% health. The risen corpse joins in an open slot 5–7, attacks its former faction, cannot call backup, and crumbles to dust when the fight ends.",
+  },
+  backstab: {
+    name: "Backstab",
+    rule: "Rogue only. A melee swing for twice the starting hit, then the same Dexterity roll. Spends 100 mana.",
+  },
+  "piercing-wind": {
+    name: "Piercing Wind",
+    rule: "Ranger only. Spends 100 mana. Restores mana equal to 300% of a normal regen tick now, and again at the start of the next three turns. While that wind lasts, the Ranger's ranged attacks deal 50% more damage.",
+  },
+  "old-toby": {
+    name: "Old Toby",
+    rule: "Spends 100 mana. Restores mana equal to the caster's Wisdom, the way Mend restores hit points from Charisma. Anyone may take it. A caster may give it to an ally, and a caster's gift returns at the start of the next three turns.",
+  },
+  "scorching-wave": {
+    name: "Scorching Wave",
+    rule: "Wizard only. Spends 100 mana. The nearest foe takes 110% of a normal ranged attack. Each foe beyond takes 50%.",
+  },
+  grappling: {
+    name: "Grappling",
+    rule: "Warrior or Paladin only. Hits a chosen foe for half a normal melee attack and stuns it for one turn. Pulls it to slot 1, pushing every living foe ahead of it back one slot. Bosses take the damage and stun but cannot be pulled.",
+  },
+  enfeeble: {
+    name: "Enfeeble",
+    rule: "Shaman only. Weaken a chosen enemy, reducing the damage of its attacks by 25% for four turns.",
+  },
+  root: {
+    name: "Root",
+    rule: "Caster or Healer only. Entangles a chosen enemy for the current turn, preventing melee attacks and movement. It can still make ranged attacks.",
+  },
+};
+
+export const CARD_KINDS: CardKind[] = ["melee", "ranged", "block", "mend", "taunt", "give-blood", "take-blood", "resurrect", "backstab", "piercing-wind", "old-toby", "scorching-wave", "grappling", "enfeeble", "root"];
+
+export function startingDeck(): CardInst[] {
+  const kinds: CardKind[] = ["melee", "melee", "melee", "ranged", "ranged", "ranged", "block", "block", "block", "block"];
+  return kinds.map((kind, index) => ({ uid: crypto.randomUUID(), kind, rank: 1, no: index + 1 }));
+}
+
+export function castsWithRanged(classId: ClassId | null): boolean {
+  return classId != null && CLASSES[classId].mult.wisdom > 0;
+}
+
+export function huntsWeakest(classId: ClassId | null): boolean {
+  if (!classId) return false;
+  const role = CLASSES[classId].role;
+  return role === "Tank" || role === "Melee";
+}
+
+export function huntsStrongest(classId: ClassId | null): boolean {
+  if (!classId) return false;
+  const role = CLASSES[classId].role;
+  return role === "Caster" || role === "Healer";
+}
+
+export function canAim(classId: ClassId | null): boolean {
+  return classId != null;
+}
+
+/** The foe a ranged shot or Sleep will strike, using the same rules as the fight. */
+export function aimedFoe(classId: ClassId | null, enemies: Combatant[], aim?: string): Combatant | undefined {
+  const living = enemies.filter((unit) => unit.alive).sort((a, b) => a.slot - b.slot);
+  if (living.length === 0) return undefined;
+  if (aim && aim !== "auto" && aim !== "closest") return living.find((unit) => unit.id === aim) ?? living[0];
+  if (aim === "closest") return living[0];
+  if (huntsWeakest(classId)) return [...living].sort((a, b) => a.hp - b.hp || a.slot - b.slot)[0];
+  if (huntsStrongest(classId)) return [...living].sort((a, b) => b.hp - a.hp || a.slot - b.slot)[0];
+  return living[0];
+}
+
+export function canWard(classId: ClassId | null): boolean {
+  return classId === "cleric" || classId === "shamon";
+}
+
+export function isBarrier(kind: CardKind): boolean {
+  return kind === "block" || kind === "taunt";
+}
+
+export function isHealer(classId: ClassId | null): boolean {
+  return classId === "cleric" || classId === "shamon";
+}
+
+export function isCaster(classId: ClassId | null): boolean {
+  return classId === "wizard" || classId === "necromancer";
+}
+
+export function isTankClass(classId: ClassId | null): boolean {
+  return classId === "warrior" || classId === "paladin";
+}
+
+export function deckCounts(deck: CardInst[]): Record<CardKind, number> {
+  const counts = Object.fromEntries(CARD_KINDS.map((kind) => [kind, 0])) as Record<CardKind, number>;
+  for (const card of deck) counts[card.kind] += 1;
+  return counts;
+}
+
+export const POTION_COST = 36;
+export const POTION_RESTORE = 500;
+
+export const POTIONS: { id: PotionId; name: string; detail: string }[] = [
+  { id: "heal", name: "Heal", detail: "Restores up to 500 hit points, and never past the fighter's pool." },
+  { id: "fortitude", name: "Fortitude", detail: "Adds 10% of max hit points to the pool for five turns." },
+  { id: "mana-juice", name: "Mana Juice", detail: "Restores up to 500 mana, and never past the fighter's pool." },
+  { id: "sleep", name: "Sleep", detail: "Thrown at a foe. Spends 50 mana, the same as a ranged attack. The foe sleeps for two turns." },
+];
+
+export function emptyPotionStock(): Record<PotionId, number> {
+  return { heal: 0, fortitude: 0, "mana-juice": 0, sleep: 0 };
+}
+
+export function emptyBackpack(): Backpack {
+  return [null, null];
+}
+
+export function removalCost(uses: number): number {
+  return 100 + 25 * Math.max(0, Math.floor(uses));
+}
+
+export function potionName(id: PotionId): string {
+  return POTIONS.find((potion) => potion.id === id)?.name ?? id;
+}
+
+export const SHOP = [
+  { id: "tonic", name: "Field tonic", cost: 18, detail: "In camp, restore 30% of one fighter's hit points." },
+  { id: "melee", name: "Melee Attack", cost: 30, detail: "Add a Melee Attack to the deck." },
+  { id: "ranged", name: "Ranged Attack", cost: 30, detail: "Add a Ranged Attack to the deck." },
+  { id: "block", name: "Block", cost: 24, detail: "Add a Block to the deck." },
+  {
+    id: "mend",
+    name: "Mend",
+    cost: 100,
+    detail: "Add a Mend. It spends 50 mana. Cleric and Shaman mend that ally again for three turns.",
+  },
+  {
+    id: "taunt",
+    name: "Taunt",
+    cost: 100,
+    detail: "Add a Taunt. Spends 50 mana. Barrier as Block, and any barrier this fighter receives that turn is 10% stronger. Foes who strike the closest fighter strike this one for the turn.",
+  },
+  {
+    id: "give-blood",
+    name: "Give Blood",
+    cost: 100,
+    detail: "Necromancer only. Spends 50 mana. Gives 20% of his current hit points. The ally receives twice that.",
+  },
+  {
+    id: "take-blood",
+    name: "Take Blood",
+    cost: 250,
+    detail: "Necromancer only. Spends 100 mana. A ranged attack. He regains two hit points for each one the foe loses.",
+  },
+  {
+    id: "backstab",
+    name: "Backstab",
+    cost: 250,
+    detail: "Add a Backstab. Rogue only. Melee for twice the damage, and it spends 100 mana.",
+  },
+  {
+    id: "piercing-wind",
+    name: "Piercing Wind",
+    cost: 250,
+    detail: "Add a Piercing Wind. Ranger only. Spends 100 mana, restores mana now and for three turns, and ranged attacks deal 50% more while it lasts.",
+  },
+  {
+    id: "resurrect",
+    name: "Resurrect",
+    cost: 250,
+    detail: "Cleric or Shaman: raise a fallen ally at half health. Necromancer: give a fallen non-boss enemy corpse twice the HP per blood spent, preserving 10% of his own HP. Risen corpses attack their former faction and crumble after the fight. Spends 100 mana.",
+  },
+  {
+    id: "old-toby",
+    name: "Old Toby",
+    cost: 250,
+    detail: "Spends 100 mana. Restores mana from Wisdom, as Mend restores health from Charisma. Anyone may take it. A caster may give it to an ally, and that gift returns for three turns.",
+  },
+  {
+    id: "scorching-wave",
+    name: "Scorching Wave",
+    cost: 250,
+    detail: "Wizard only. Spends 100 mana. The nearest foe takes 110% of a ranged attack. Each foe beyond takes 50%.",
+  },
+  {
+    id: "grappling",
+    name: "Grappling",
+    cost: 250,
+    detail: "Warrior or Paladin only. Deals half a normal melee attack and stuns the chosen foe for one turn, then pulls it to slot 1 and pushes those ahead of it back. Bosses are not repositioned.",
+  },
+  {
+    id: "enfeeble",
+    name: "Enfeeble",
+    cost: 250,
+    detail: "Shaman only. Weaken a chosen enemy so its attacks deal 25% less damage for four turns.",
+  },
+  {
+    id: "root",
+    name: "Root",
+    cost: 100,
+    detail: "Caster or Healer only. Entangle a chosen foe for this turn, stopping movement and melee attacks. Ranged attacks still work.",
+  },
+] as const;
+
+export type ShopId = (typeof SHOP)[number]["id"];
+
+export const ROOM_NAMES = ["", "The Threshold", "Ash Corridor", "The Broken Gate", "Cinder Court", "The Landing"];
+
+type EnemyKind = "thrall" | "skirmisher" | "brute" | "cultist" | "warden";
+
+const BESTIARY: Record<
+  EnemyKind,
+  { name: string; title: string; hp: number; atk: number; cast: number; block: number; heal: number; ai: Combatant["ai"] }
+> = {
+  thrall: { name: "Thrall", title: "Spire-bound", hp: 200, atk: 46, cast: 0, block: 0, heal: 0, ai: "strike" },
+  skirmisher: { name: "Skirmisher", title: "Ash runner", hp: 180, atk: 58, cast: 0, block: 36, heal: 0, ai: "guard" },
+  brute: { name: "Brute", title: "Gate breaker", hp: 400, atk: 74, cast: 0, block: 0, heal: 0, ai: "strike" },
+  cultist: { name: "Cultist", title: "Ember voice", hp: 170, atk: 0, cast: 50, block: 0, heal: 34, ai: "hex" },
+  warden: { name: "Warden", title: "Keeper", hp: 460, atk: 78, cast: 0, block: 48, heal: 0, ai: "boss" },
+};
+
+const ROOM_PLANS: { kind: EnemyKind; slot: number }[][] = [
+  [],
+  [
+    { kind: "thrall", slot: 1 },
+    { kind: "thrall", slot: 2 },
+  ],
+  [
+    { kind: "skirmisher", slot: 1 },
+    { kind: "thrall", slot: 2 },
+    { kind: "cultist", slot: 3 },
+  ],
+  [
+    { kind: "brute", slot: 1 },
+    { kind: "thrall", slot: 2 },
+  ],
+  [
+    { kind: "skirmisher", slot: 1 },
+    { kind: "cultist", slot: 2 },
+    { kind: "brute", slot: 3 },
+  ],
+  [
+    { kind: "thrall", slot: 1 },
+    { kind: "warden", slot: 2 },
+    { kind: "cultist", slot: 3 },
+    { kind: "skirmisher", slot: 4 },
+    { kind: "brute", slot: 5 },
+  ],
+];
+
+/** Foe strength, as a percent of the written bestiary. Level N, room 1 is N×100. Each later room adds 10. */
+export function enemyStrengthPercent(level: number, room: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  const safeRoom = Math.min(5, Math.max(1, Math.floor(room) || 1));
+  return safeLevel * 100 + (safeRoom - 1) * 10;
+}
+
+function scaled(value: number, level: number, room: number): number {
+  return Math.max(0, Math.round((value * enemyStrengthPercent(level, room)) / 100));
+}
+
+function makeEnemy(kind: EnemyKind, slot: number, level: number, room = 1): Combatant {
+  const spec = BESTIARY[kind];
+  const hp = scaled(spec.hp, level, room);
+  return {
+    id: `${kind}-${slot}`,
+    name: spec.name,
+    subtitle: spec.title,
+    side: "enemy",
+    slot,
+    hp,
+    maxHp: hp,
+    mana: 0,
+    maxMana: 0,
+    barrier: 0,
+    alive: true,
+    portrait: kind,
+    classId: null,
+    melee: 0,
+    dexterity: 0,
+    cast: scaled(spec.cast, level, room),
+    blockPower: scaled(spec.block, level, room),
+    healPower: scaled(spec.heal, level, room),
+    recovery: 0,
+    manaRegen: 0,
+    ai: spec.ai,
+    justGuarded: false,
+  };
+}
+
+export function makeEncounter(level: number, room: number, faction: FactionId = "computer"): Combatant[] {
+  if (faction === "bandit") return makeBanditEncounter(level, room);
+  if (faction === "goblin") return makeGoblinEncounter(level, room);
+  if (faction === "undead") return makeUndeadEncounter(level, room);
+  const plan = ROOM_PLANS[room] ?? ROOM_PLANS[1]!;
+  return plan.map((entry) => {
+    const enemy = makeEnemy(entry.kind, entry.slot, level, room);
+    const spec = BESTIARY[entry.kind];
+    enemy.melee = scaled(spec.atk, level, room);
+    return enemy;
+  });
+}
+
+export function foeLine(faction: FactionId, level: number, room: number, spireBoss = false): string {
+  if (faction === "bandit") {
+    const attackNote = room >= 2 ? " · attacks +15%" : "";
+    return `Bandit faction · ${banditStrengthPercent(level)}% of the sheet${attackNote}`;
+  }
+  if (faction === "goblin") {
+    const attackNote = room >= 3 ? " · attacks +15%" : "";
+    return `Goblin faction · ${goblinStrengthPercent(level)}% of the sheet${attackNote}`;
+  }
+  if (faction === "undead") return `Undead fortress · ${undeadStrengthPercent(level)}% of the sheet · fewer, stronger enemies`;
+  const strength = enemyStrengthPercent(level, room) * (spireBoss ? 1.1 : 1);
+  return `Computer faction · ${Math.round(strength)}%`;
+}
+
+export function allyFromFighter(fighter: Fighter, _campaignLevel?: number): Combatant {
+  const stats = fighterGearStats(fighter);
+  const hp = Math.max(0, Math.min(fighter.hp, stats.hp));
+  return {
+    id: fighter.id,
+    name: fighter.name,
+    subtitle: CLASSES[fighter.classId].name,
+    side: "ally",
+    slot: fighter.slot ?? 1,
+    hp,
+    maxHp: stats.hp,
+    hpBase: stats.hp,
+    mana: stats.mana,
+    maxMana: stats.mana,
+    barrier: 0,
+    alive: hp > 0,
+    portrait: fighter.classId,
+    classId: fighter.classId,
+    characterLevel: characterLevel(fighter),
+    melee: stats.melee,
+    dexterity: stats.dexterity,
+    cast: stats.cast,
+    blockPower: stats.block,
+    healPower: stats.heal,
+    recovery: stats.recovery,
+    manaRegen: stats.manaRegen,
+    ai: "player",
+    justGuarded: false,
+    backpack: fighter.backpack ? [fighter.backpack[0], fighter.backpack[1]] : emptyBackpack(),
+    armor: gearArmor(fighter),
+  };
+}
+
+function banditSpecialName(ability: BanditAbility): string {
+  if (ability === "dirt") return "Dirt bomb";
+  if (ability === "bleed") return "Bleed";
+  if (ability === "knife") return "Thrown knife";
+  if (ability === "pilfer") return "Pilfer";
+  if (ability === "rush") return "Bum rush";
+  return "Strike";
+}
+
+function banditPlayLabel(unit: Combatant, play: BanditPlay): string {
+  if (play === "ranged") return `Shot ${unit.cast}${unit.bandit?.ability === "bleed" ? " · bleed +5" : ""}`;
+  if (play === "melee") return `Strike ${unit.melee}${unit.bandit?.ability === "bleed" ? " · bleed +5" : ""}`;
+  const ability = unit.bandit?.ability;
+  if (ability === "dirt") return `Dirt bomb ${unit.cast}`;
+  if (ability === "knife") return `Thrown knife ${unit.cast}`;
+  if (ability === "bleed") return `Bleed +5`;
+  if (ability === "pilfer") return `Pilfer ${unit.melee} · 2% of the purse`;
+  if (ability === "rush") return `Bum rush ${unit.melee}`;
+  return `Strike ${unit.melee}`;
+}
+
+export function intentLabel(unit: Combatant, round?: number): string {
+  if ((unit.asleep ?? 0) > 0) return `Asleep · ${unit.asleep} ${unit.asleep === 1 ? "turn" : "turns"}`;
+  if (unit.goblin) return goblinIntent(unit.goblin.id, unit.melee, unit.cast);
+  const mark = unit.bandit;
+  if (mark) {
+    const backup = mark.backupEvery > 0 ? ` · backup every ${mark.backupEvery}` : "";
+    if (round === 1 && mark.ability === "rush") return `Bum rush ${unit.melee}${backup}`;
+    const draw = unit.banditDraw;
+    const play = draw && draw.length > 0 ? draw[draw.length - 1] : undefined;
+    if (play) return `${banditPlayLabel(unit, play)}${backup}`;
+    if (mark.ability === "none") return `Melee or shot${backup}`;
+    return `${banditSpecialName(mark.ability)}, melee, or shot${backup}`;
+  }
+  if (unit.ai === "hex") return `Cast ${unit.cast} or mend ${unit.healPower}`;
+  if ((unit.ai === "guard" || unit.ai === "boss") && unit.blockPower > 0) return `Strike ${unit.melee} · may brace`;
+  if (unit.ai === "player") return "";
+  return `Strike ${unit.melee}`;
+}
+
+function goblinIntent(id: GoblinId, melee: number, range: number): string {
+  const backup = id === "shaman" || id === "soothsayer" ? " · backup 1 in 4" : id === "warboss" || id === "elder" ? " · backup 1 in 3" : "";
+  const attack = `Melee ${melee} / range ${range}`;
+  if (id === "skirmisher") return `${attack} · targets non-tank 2 in 3`;
+  if (id === "trapper") return `${attack} · net 1 in 4 at turn start`;
+  if (id === "cutthroat") return `${attack} · backstab 1 in 4 (175%)`;
+  if (id === "shaman") return `${attack} · Mend 120 1 in 4${backup}`;
+  if (id === "soothsayer") return `${attack} · infection on hit${backup}`;
+  if (id === "warboss" || id === "elder") return `${attack}${backup}`;
+  if (id === "guntak") return `${attack} · shotgun 1 in 4 (up to 50 each)`;
+  if (id === "grukk") return `${attack} · focus order 1 in 4`;
+  if (id === "varkish") return `${attack} · sacrifice 1 in 4 (+300 HP)`;
+  if (id === "driggs") return `${attack} · smoke or fire 1 in 4 each`;
+  return attack;
+}
+
+export function cardPreview(unit: Combatant, kind: CardKind, rank = 1): string {
+  const level = cardRank({ rank });
+  if (kind === "block") {
+    const barrier = scaledEffect(unit.blockPower, level);
+    return barrier > 0 ? `Barrier ${barrier}` : "No block";
+  }
+  if (kind === "taunt") {
+    const barrier = scaledEffect(unit.blockPower, level);
+    const mana = scaledMana(MANA_COST.taunt, level);
+    return barrier > 0 ? `Taunt · Barrier ${barrier} +10% · Mana ${mana}` : `Taunt · No block · Mana ${mana}`;
+  }
+  if (kind === "give-blood") {
+    if (unit.classId !== "necromancer") return "Only a Necromancer";
+    const offer = Math.round(unit.hp * 0.2 * effectFactor(level));
+    return offer > 0 ? `Give ${offer}, ally receives ${offer * 2} · Mana ${scaledMana(MANA_COST["give-blood"], level)}` : "Too weak to give";
+  }
+  if (kind === "take-blood") {
+    if (unit.classId !== "necromancer") return "Only a Necromancer";
+    const damage = scaledEffect(unit.cast, level);
+    return damage > 0 ? `Take ${damage}, regain ${damage * 2} · Mana ${scaledMana(MANA_COST["take-blood"], level)}` : "No range";
+  }
+  if (kind === "resurrect") {
+    if (isHealer(unit.classId)) return `Raise a fallen ally · Mana ${scaledMana(MANA_COST.resurrect, level)}`;
+    if (unit.classId === "necromancer") {
+      const floor = Math.ceil(unit.maxHp * 0.1);
+      const blood = Math.max(0, unit.hp - floor);
+      return blood > 0 ? `Raise an enemy corpse · up to ${blood * 2} HP · keep 10% · Mana ${scaledMana(MANA_COST.resurrect, level)}` : `Too weak to raise · keep ${floor} HP`;
+    }
+    return "Only a healer or Necromancer";
+  }
+  if (kind === "grappling") {
+    if (!isTankClass(unit.classId)) return "Only a Warrior or Paladin";
+    return unit.melee > 0 ? `Grapple ${scaledEffect(unit.melee * 0.5, level)} · stun · pull to slot 1` : "No melee damage";
+  }
+  if (kind === "enfeeble") return unit.classId === "shamon" ? "Weaken chosen foe · 25% less attack damage · 4 turns" : "Only a Shaman";
+  if (kind === "root") return isCaster(unit.classId) || isHealer(unit.classId) ? "Entangle chosen foe · no movement or melee this turn" : "Only a Caster or Healer";
+  if (kind === "mend") {
+    if (unit.healPower <= 0) return "No heal";
+    const linger = isHealer(unit.classId) ? " · returns 3 turns" : "";
+    return `Heal ${scaledEffect(unit.healPower, level)} · Mana ${scaledMana(MANA_COST.mend, level)}${linger}`;
+  }
+  if (kind === "melee") {
+    const damage = scaledEffect(unit.melee, level);
+    const span = swingBounds(damage, unit.melee, unit.dexterity ?? 0);
+    const shown = span.low === span.high ? `${span.high}` : `${span.low}–${span.high}`;
+    const mend = unit.classId === "paladin" && unit.healPower > 0 ? ` · mend ${unit.healPower}` : "";
+    return damage > 0 ? `Melee ${shown}${mend}` : unit.classId === "paladin" && unit.healPower > 0 ? `No melee · mend ${unit.healPower}` : "No melee";
+  }
+  if (kind === "ranged") {
+    const base = castsWithRanged(unit.classId) ? unit.cast : unit.melee;
+    const scaled = scaledEffect(base, level);
+    const bonus = Math.max(0, ...(unit.windEchoes ?? []).map((echo) => echo.bonus));
+    const gust = unit.classId === "ranger" && bonus > 0;
+    const amount = gust ? Math.round(scaled * (1 + bonus)) : scaled;
+    const wind = gust ? " · wind" : "";
+    const mana = scaledMana(MANA_COST.ranged, level);
+    if (castsWithRanged(unit.classId)) return amount > 0 ? `Range ${amount}${wind} · Mana ${mana}` : "No range";
+    return amount > 0 ? `Ranged ${amount}${wind} · Mana ${mana}` : "No ranged";
+  }
+  if (kind === "backstab") {
+    if (unit.classId !== "rogue") return "Only a Rogue";
+    const damage = scaledEffect(unit.melee * 2, level);
+    const span = swingBounds(damage, unit.melee, unit.dexterity ?? 0);
+    const shown = span.low === span.high ? `${span.high}` : `${span.low}–${span.high}`;
+    return damage > 0 ? `Backstab ${shown} · Mana ${scaledMana(MANA_COST.backstab, level)}` : "No melee";
+  }
+  if (kind === "piercing-wind") {
+    if (unit.classId !== "ranger") return "Only a Ranger";
+    const tick = scaledEffect((unit.manaRegen ?? 0) * WIND_REGEN_MULT, level);
+    const mana = scaledMana(MANA_COST["piercing-wind"], level);
+    return tick > 0 ? `Mana ${mana} · +${tick} now, then 3 turns · ranged +${Math.round(50 * effectFactor(level))}%` : "No mana";
+  }
+  if (kind === "old-toby") {
+    const gift = scaledEffect(unit.cast, level);
+    const mana = scaledMana(MANA_COST["old-toby"], level);
+    if (gift <= 0) return `No wisdom · Mana ${mana}`;
+    return isCaster(unit.classId) ? `Restore ${gift} now, then 3 turns · an ally · Mana ${mana}` : `Restore ${gift} · Mana ${mana}`;
+  }
+  if (kind === "scorching-wave") {
+    if (unit.classId !== "wizard") return "Only a Wizard";
+    const near = Math.round(unit.cast * 1.1 * effectFactor(level));
+    const far = Math.round(unit.cast * 0.5 * effectFactor(level));
+    return near > 0 ? `Wave ${near}, then ${far} · Mana ${scaledMana(MANA_COST["scorching-wave"], level)}` : "No range";
+  }
+  return "Unassigned";
+}

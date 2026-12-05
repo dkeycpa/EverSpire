@@ -1,0 +1,858 @@
+<svg id="avatar-avatar-figure" viewBox="0 0 80 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Animated hooded Ranger in a woodland clearing">
+      <defs>
+        <linearGradient id="avatar-cloth" x2="1" y2="1"><stop style="stop-color:var(--cloth-light,#667f59)"/><stop offset="1" style="stop-color:var(--cloth-dark,#28382f)"/></linearGradient>
+        <clipPath id="avatar-graveSurface"><rect x="77" y="63" width="54" height="32"/></clipPath>
+        <linearGradient id="avatar-wraithVeil" x1="0" y1="0" x2=".35" y2="1">
+          <stop style="stop-color:var(--wraith-veil-light,#737788)"/>
+          <stop offset=".58" style="stop-color:var(--wraith-veil-mid,#555b71)" stop-opacity=".82"/>
+          <stop offset="1" style="stop-color:var(--wraith-veil-edge,#7c8194)" stop-opacity=".20"/>
+        </linearGradient>
+        <linearGradient id="avatar-specterVapor" x1="0" y1="0" x2=".32" y2="1">
+          <stop stop-color="#bed2d5"/>
+          <stop offset=".5" stop-color="#859fad" stop-opacity=".72"/>
+          <stop offset="1" stop-color="#6d8ca0" stop-opacity=".08"/>
+        </linearGradient>
+        <linearGradient id="avatar-bansheeGown" x1="0" y1="0" x2=".42" y2="1">
+          <stop stop-color="#efeee6" stop-opacity=".96"/>
+          <stop offset=".62" stop-color="#d6dce0" stop-opacity=".8"/>
+          <stop offset="1" stop-color="#a8b8c5" stop-opacity=".28"/>
+        </linearGradient>
+        <linearGradient id="avatar-cloakShade" x2="1" y2=".4"><stop style="stop-color:var(--cloak-dark,#192d27)"/><stop offset="1" style="stop-color:var(--cloak-light,#4c6651)"/></linearGradient>
+        <linearGradient id="avatar-armorFinish" x2="1" y2="1">
+          <stop style="stop-color:var(--armor-light,#929087)"/>
+          <stop offset=".5" style="stop-color:var(--armor-mid,#71736a)"/>
+          <stop offset="1" style="stop-color:var(--armor-dark,#494c46)"/>
+        </linearGradient>
+        <linearGradient id="avatar-steel" x2="1" y2="1"><stop stop-color="#eee6ce"/><stop offset=".5" stop-color="#b9c6ba"/><stop offset="1" stop-color="#657675"/></linearGradient>
+      </defs>
+      <g id="avatar-placement">
+      <ellipse cx="38" cy="94" rx="25" ry="5" fill="#0d1512" opacity=".65"/>
+      <g id="avatar-carriers" display="none" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+        <g fill="#35413b" stroke="#202923" stroke-width="1.4">
+          <path d="M-15 45q0-9 7-9t7 9l-2 7-10 1Zm-3 12q8-8 17 0l3 19h-22Z"/>
+          <path d="M64 45q0-9 7-9t7 9l-2 7-10 1Zm-3 12q8-8 17 0l3 19H59Z"/>
+        </g>
+        <path id="avatar-carrierLegs" fill="none" stroke="#35413b" stroke-width="5"/>
+        <path d="m-12 61 1 11 12 3m66-14-1 11-12 3" fill="none" stroke="#74806c" stroke-width="4"/>
+        <path d="M-21 76h103" stroke="#a18860" stroke-width="2.6"/>
+        <path d="M-13 75q39 6 86 0" fill="none" stroke="#5f6754" stroke-width="4"/>
+      </g>
+      <g id="avatar-figureScale">
+      <g id="avatar-body" stroke="#202720" stroke-linejoin="round" stroke-width="1.3">
+        <path class="traveler-only" id="avatar-cloak" fill="url(#avatar-cloakShade)"/>
+        <path class="traveler-only travel-gear" id="avatar-quiver" d="M32 49 22 40 21 30 25 28 35 46M24 37 17 23M26 34 23 20" fill="#76583b" stroke="#9c8059" stroke-width="1.8"/>
+        <path id="avatar-rearLeg" fill="none" stroke="#504332" stroke-linecap="round" stroke-width="8"/>
+        <path id="avatar-rearBoot" fill="#392f27"/>
+        <path id="avatar-frontLeg" fill="none" stroke="#675742" stroke-linecap="round" stroke-width="8"/>
+        <path id="avatar-frontBoot" fill="#473a2c"/>
+        <path id="avatar-livingTorso" class="traveler-only" d="M31 33Q39 27 48 34L53 65 48 73l-9-5-11 4 3-17-5-14Z" fill="url(#avatar-cloth)"/>
+        <g class="wraith-only">
+          <path id="avatar-wraithVeilShape" d="M29 24q-2-13 9-16 13-2 18 11l-3 12 7 17-8 7-2 16 9 16-13-3-7 8-4-10-17 7 9-21-7-15 6-14Z" fill="url(#avatar-wraithVeil)" stroke="#9a9bac" stroke-opacity=".75"/>
+          <path d="M32 25q-3-10 6-14l10 2 6 7-5-2-10 1-5 9Z" fill="#9a9aa5"/>
+          <path d="M36 24q7-5 15-2l1 6-4 9-6-1-5-6Z" fill="#353b4b"/>
+          <path d="m40 26 3-1m4 1 3-1" stroke="#afe1eb" stroke-width="1.1" stroke-linecap="round"/>
+          <ellipse id="avatar-wraithMouth" cx="47" cy="32" rx="1.25" ry="1.35" fill="#171e2a" stroke="#6b8492" stroke-width=".55"/>
+          <path d="m28 41 7 9-4 17m18-28-5 12 3 24m-16 0-6 9m26-13 6 10" fill="none" stroke="#a4a5b5" stroke-opacity=".69" stroke-width="1.1"/>
+        </g>
+        <g class="specter-only">
+          <path id="avatar-specterVaporShape" d="M40 29q12-3 16 9l-4 14q-1 10-13 16T30 88q-6-4-5-10-4 4-10 3 7-4 8-12 1-8 5-16l-3-14q5-9 15-10Z" fill="url(#avatar-specterVapor)" stroke="#99b4c1" stroke-opacity=".68"/>
+          <path d="M31 40q10 5 19-1m-13 13q5 6 11 3m-11 7q-10 9-12 15" fill="none" stroke="#b6c9d0" stroke-opacity=".68" stroke-width="1.3"/>
+          <path d="M32 28q-2-7 3-12l9-5 7 6 4 11-7 5-5 6-8-5Z" fill="#a7bec8" stroke="#667f90"/>
+          <path d="m33 24 4-7 7-3m-7 17 6 4 5-5" fill="none" stroke="#cedcdd" stroke-opacity=".85" stroke-width="1"/>
+          <path d="m39 24 4 1-1 2-4-1Zm7 1 5-1-1 3-4 1Z" fill="#455869" stroke="none"/>
+          <path d="m39 25 2 .3m6 .4 2-1" fill="none" stroke="#e0ece6" stroke-width=".9" stroke-linecap="round"/>
+          <path d="M29 68q-7 10-16 9m19-3q-5 7-2 11" fill="none" stroke="#9ebbc6" stroke-opacity=".5" stroke-width="1.25" stroke-linecap="round"/>
+        </g>
+        <g class="abomination-only">
+          <path d="M21 47q2-13 15-16l10 1q14 2 17 15l-5 9-5 14-12 5-15-7-1-12Z" fill="#73665b" stroke="#403832" stroke-width="1.6"/>
+          <path d="M21 47q4-11 13-13l6 3-1 12-8 7-8-3Zm26-13 10 4 5 8-5 7-10-5-5-7Z" fill="#928272"/>
+          <path d="M32 53q11-9 21 0l-3 12-9 6-12-6Z" fill="#857869"/>
+          <path d="m37 37 4 9-2 6 5 9-3 8m-5-28 6-2m-5 7 6-1m-6 7 5-2m-2 8 6-2m-6 8 5 1" fill="none" stroke="#4c4037" stroke-width="1.15"/>
+          <path d="m27 64 13 6 13-5-2 9-12 4-12-5Z" fill="#4c4138"/>
+          <path d="M31 30q-1-12 10-15 10-2 16 7l-1 8-6 7-12-1-6-4Z" fill="#9c8c7a"/>
+          <path d="m31 26 4-8 7-2 10 3-7 1-5 5-5 7Z" fill="#706757"/>
+          <path d="m43 25 9 1-1 3-7 1-3-2Z" fill="#4d4039"/>
+          <path d="M47 27h3m-7 6 7-1" stroke="#cbb595" stroke-width="1.05" fill="none"/>
+          <path d="M22 40l5-4 5-1-2 5-6 4Zm34 13 5-3-2 7-5 3Z" fill="#594c3e"/>
+        </g>
+        <g class="banshee-only">
+          <path id="avatar-bansheeHair" d="M31 26q-4-16 10-17 13-1 16 12l-1 15 7 19-10-5-2 8-8-13-6 11-8-5Z" fill="#808590" stroke="#535a66"/>
+          <path id="avatar-bansheeDress" d="M33 34q5-4 14 0l5 13-3 12 12 30-14 3-10-6-16 7 9-33-5-13Z" fill="url(#avatar-bansheeGown)" stroke="#a8b1b5" stroke-opacity=".65"/>
+          <path d="m31 40 8 10 8-9m-12 17-8 26m17-25 8 24m-13-21-1 20" fill="none" stroke="#f3f2e6" stroke-opacity=".68" stroke-width="1.1"/>
+          <path d="M36 17q10-5 16 5l-1 10-6 8-5-4-4-8Z" fill="#d7dcd8"/>
+          <path d="M38 22q2-4 6-4l7 3-5-7-8 1-5 7-2 18 5-6Z" fill="#b6b9bc"/>
+          <path d="M34 21q-5 18-9 27m25-31q6 10 2 24m-20-7q-1 10-6 21" fill="none" stroke="#c8cbd0" stroke-width="1.15" stroke-linecap="round"/>
+          <path d="m40 25 3 1-2 2-2-1Zm6 1 4-1-1 3-3 1Z" fill="#454452" stroke="none"/>
+          <ellipse id="avatar-bansheeMouth" cx="46" cy="33" rx="1.4" ry="2.1" fill="#454452" stroke="none"/>
+          <path d="m37 27 2 6m10-3-2 4" fill="none" stroke="#91939e" stroke-width=".8"/>
+        </g>
+        <g class="zombie-only">
+          <path d="M27 37 39 33l11 5 5 10-6 7 5 19-8-2-4 4-5-6-10 5 2-13-4-12Z" fill="#68614e"/>
+          <path d="m29 39 9-3 4 6-5 6-8 1Zm13 14 6-2 4 7-6 4-5-3Z" fill="#89816a"/>
+          <path d="m28 48 4-5m-1 21 3 6m11-4 2 5" fill="none" stroke="#a69676" stroke-width="1"/>
+          <path d="M32 28q-3-10 6-14 9-3 15 5l1 8 5 4-5 2-4 7-10-1-5-4Z" fill="#8c8873"/>
+          <path d="m31 25 1-6 5-5 9-1 7 6-8-2-6 4-5 7Z" fill="#57564b"/>
+          <path d="m43 24 8 1 1 3-7 1-4-2Z" fill="#5e5a52"/>
+          <path d="m36 28 5 1 1 5-5 1m12 0 5-1-3 4-5 1" fill="#776758"/>
+          <path d="m45 27 4-.4" fill="none" stroke="#ded2a2" stroke-width="1"/>
+          <path d="m44 34 6-1m-4 1v2m3-3v2" fill="none" stroke="#4c443b" stroke-width=".85"/>
+          <path d="m33 53 5-3 3 5-6 3m9 3 4-2 2 4-3 4" fill="#77735a" stroke="none"/>
+        </g>
+        <g class="skeleton-only">
+          <path d="M39 34 38 44 41 54 39 65" fill="none" stroke="#8c8068" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M32 37q6 3 9 0l7-1m-9 3v15" fill="none" stroke="#c7b797" stroke-width="2.3" stroke-linecap="round"/>
+          <path d="M38 40q-9-3-10 2t10 3m2-5q10-4 12 0t-11 5M38 46q-9-3-9 2t10 3m2-5q10-4 10 1t-10 4M39 52q-8-3-8 2t9 4m1-6q9-4 9 0t-9 6" fill="none" stroke="#d1c19f" stroke-width="1.75" stroke-linecap="round"/>
+          <path d="m29 62 5-2 6 4 6-4 4 3-4 7-6 1-7-1Z" fill="#b3a486" stroke="#685e4c" stroke-width=".95"/>
+          <path d="m34 64 3 3-3 1-2-2Zm12 0 2 2-3 2-2-1Z" fill="#524b3f" stroke="none"/>
+          <path d="m30 67 3 2 2 7-4 4-2-5Zm17 0 2 1 3 8-4 1-2-4Z" fill="#625543"/>
+          <path d="M29 25q0-10 10-13 11-2 16 8l-1 8-4 4-1 5-10 1-4-4-2-4Z" fill="#cfc0a2" stroke="#675f51" stroke-width="1.15"/>
+          <path d="m31 24 2-6 7-3 7 1m-9 15 1 4 8 1 3-4" fill="none" stroke="#ede0bf" stroke-width=".9"/>
+          <path d="m36 24 6-2 3 3-3 4-5-1Zm11-1 5 1-1 4-4 1Zm-4 8 3-4 1 4Z" fill="#423f35" stroke="none"/>
+          <path d="m40 32 8 1m-7 0v3m3-3v3m3-3v2" fill="none" stroke="#665c4d" stroke-width=".72"/>
+          <path d="m39 25 3 0m6 0 2 0" fill="none" stroke="#a7bf93" stroke-width=".8" stroke-linecap="round"/>
+          <path d="M29 23 30 17l6-5 7-1 5 2-4 2-9 2-2 6Z" fill="#6a6759" stroke="#474339" stroke-width="1"/>
+          <path d="m31 18 5-4 5-1" fill="none" stroke="#a5977b" stroke-width=".85"/>
+        </g>
+        <g class="undead-necromancer-only">
+          <path d="M31 29q-6-12 3-17 10-6 18 2l5 11-5 16-7 4-10-6Z" fill="#242d29"/>
+          <path d="M32 25q1-12 10-12 8 0 12 10l-5-3-9 2-4 7Z" fill="#566359"/>
+          <path d="M38 24q6-6 13-2l2 5-3 5-2 6-7-1-3-5Z" fill="#c2b69a"/>
+          <path d="m39 26 5-2 1 4-4 2Zm8-1 4 1-1 3-3-1Z" fill="#364438" stroke="none"/>
+          <path d="m41 27 2-1m5 1h1" stroke="#a5c798" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="m43 33 6-1m-5 1v2m2-3v3" fill="none" stroke="#65594a" stroke-width=".72"/>
+        </g>
+        <g class="skeletal-archer-only">
+          <path d="M30 52 22 42 19 26l6-2 9 24Z" fill="#605a4b" stroke="#383b32"/>
+          <path d="m22 32-8-11m10 10-3-14m-5 7-4-2m8 0 4-3" stroke="#c0b799" fill="none" stroke-width="1.1"/>
+          <path d="m21 31 5-2 2 3-6 2Z" fill="#95886d"/>
+          <path d="M28 37l8-4 5 2-5 6-8 2-3-3Z" fill="#726d60"/>
+          <path d="m28 39 8-4m-6 5 6-2" fill="none" stroke="#b0aa8f" stroke-width="1"/>
+        </g>
+        <g class="ancient-only">
+          <path d="M34 15q-8-5-10-14 6-2 11 4l-1 3 3 3-1 6Z" fill="#702e39" stroke="#3d2229" stroke-width="1"/>
+          <path d="M33 15Q30 7 26 3" fill="none" stroke="#a45157" stroke-width=".8" stroke-linecap="round"/>
+          <path d="m29 20 4-11 8-2 9 3 3 9-12 2Z" fill="#1e2020" stroke="#121514"/>
+          <path d="m31 17 11-2 10 2 1 3-13-.5-10 2Z" fill="#41413c" stroke="none"/>
+          <path d="M24 23q8-4 17-5 10-1 17 2l1 2-8 2-12-1-11 3-5-1Z" fill="#252624" stroke="#121514" stroke-width="1"/>
+          <path d="m27 23 12-2 12 1" fill="none" stroke="#66635a" stroke-width=".85"/>
+          <path d="M25 37l9-4 6 4-3 6-10 3-5-4Zm22-2 7 1 5 5-4 5-8-3Z" fill="#767a6d"/>
+          <path d="m25 40 8-4m-5 7 7-3m14-2 6 3" fill="none" stroke="#ada58b" stroke-width="1"/>
+          <path d="m27 53-6-2-5-24 6-2 9 22Z" fill="#202322" stroke="#111413"/>
+          <path d="M18 32l6-2m-4 6 5-2m-3 4 4-1" fill="none" stroke="#66665d" stroke-width=".85"/>
+          <path d="m19 29-5-10m7 8-2-12m-3 7-4-1m7-1 4-2" fill="none" stroke="#c7bc9b" stroke-width="1.1"/>
+        </g>
+        <g class="gravebound-only">
+          <path d="M18 43q5-11 15-11l4 6-3 9-12 1Zm32-11 8 2 8 9-4 5-9-1-6-8Z" fill="#535751" stroke="#333733" stroke-width="1.4"/>
+          <path d="m20 43 7-5 6-1m16-1 8 1 6 7" fill="none" stroke="#8e8672" stroke-width="1.2"/>
+          <path d="M29 49q10 5 22 0l2 4q-12 7-25 1Z" fill="#494843" stroke="#343330"/>
+          <path d="M30 51q8 6 15 1m1 3 5-2 3 3-3 3-3-1m-3 0 3 4-3 2-2-4m2 5-3 4" fill="none" stroke="#aaa18b" stroke-width="1.3" stroke-linecap="round"/>
+          <path d="m34 24 5-2 2 2-4 1m6 8 5-1" fill="none" stroke="#8c5d54" stroke-width="1.1"/>
+        </g>
+        <g class="soul-tyrant-only">
+          <path d="M25 43 34 37l17 2 4 17 8 27-11 4-9-7-9 8-15-5 8-22Z" fill="#333e51" stroke="#252a37"/>
+          <path d="m33 48 4 16-8 16m17-30 1 12 9 19m-18-11 2 10" fill="none" stroke="#9b9f97" stroke-width="1.1"/>
+          <path d="M20 43 22 32l10 3 8 6 8-7 9-4 4 13-8 8-12-5-7 7-10-4Z" fill="#535f71" stroke="#2b3241"/>
+          <path d="m23 39 3-5 10 7 5 1 8-6 8-3m-25 14 8-4 12 4" fill="none" stroke="#b4b4a2" stroke-width="1.2"/>
+          <path d="M31 21 27 9l9 4 6-12 5 11 10-5-3 13-12-2-9 5Z" fill="#828987" stroke="#3d4853" stroke-width="1.15"/>
+          <path d="m31 13 6 3 5-9 4 8 8-4m-21 9 9-4 10 2" fill="none" stroke="#d1cfb2" stroke-width="1.05"/>
+          <path d="m40 47 4-5 4 5-4 6Z" fill="#a5cdbd" stroke="#4c655e" stroke-width=".85"/>
+          <path d="m41 27 2-1m4 1 2-1" stroke="#c1e6dc" stroke-width="1.1" stroke-linecap="round"/>
+        </g>
+        <g class="deathless-only">
+          <path d="M25 43 32 39l19 1 3 16 9 26-11 4-9-7-7 7-16-5 8-23Z" fill="#473640" stroke="#2b262e"/>
+          <path d="m32 49 3 14-7 15m18-29 1 15 8 16m-17-10 2 9" fill="none" stroke="#947967" stroke-width="1" stroke-opacity=".85"/>
+          <path d="M21 41l9-9 7 2 5 5 6-6 7 4 6 8-9 6-9-6-7 6-12-4Z" fill="#615058" stroke="#382d35"/>
+          <path d="M24 41q6-6 12-4l7 6 6-6 7 5m-25 6 5-4m14 0 5 3" fill="none" stroke="#b09b76" stroke-width="1.16"/>
+          <path d="M31 20l-2-10 6 3 3-10 5 9 7-7 1 9 6-3-3 10-11-2-10 5Z" fill="#8e795b" stroke="#4c3d39" stroke-width="1.1"/>
+          <path d="m32 18 10-3 12 1m-15-8 2 4m8-2-2 3" fill="none" stroke="#c6b087" stroke-width="1"/>
+          <path d="m40 50 4-4 4 4-4 7Z" fill="#9aa98a" stroke="#5c6252" stroke-width=".82"/>
+        </g>
+        <g class="unhallowed-only">
+          <path d="M24 40 37 31l16 3 10 9-3 9-9 3-3 14-18 0-4-16-8-6Z" fill="#505955" stroke="#252d2c" stroke-width="1.45"/>
+          <path d="M19 42l13-10 10 7-6 10-11 3-9-6Zm28-8 11 2 8 9-8 8-10-5Z" fill="#707773"/>
+          <path d="m27 44 11-6m-12 11 9-5m14-7 10 5m-9 0 10 5" fill="none" stroke="#b2ac96" stroke-width="1.15"/>
+          <path d="m34 39 12-1 6 7-4 13-7 7-9-6-4-12Z" fill="#666e67"/>
+          <path d="M36 48h11m-10 6 5 5 5-5m-7-9v10" fill="none" stroke="#b8aa8d" stroke-width="1.15"/>
+          <path d="M32 39l5 2 1 26-4 13-8 3 4-17Zm15 0 4-2-1 27 5 16-8-2-4-12Z" fill="#47363c" stroke="#302b30"/>
+          <path d="m34 43-1 21-4 13m19-35-1 22 4 11" fill="none" stroke="#967d65" stroke-width="1"/>
+          <path d="M28 31 28 18l4-7 9-5 10 5 5 7-1 12-7 6-14-1Z" fill="#555f5e" stroke="#303939" stroke-width="1.35"/>
+          <path d="M29 21l4-8 8-4 9 5 4 6-12-2Z" fill="#828984"/>
+          <path d="m31 24 23-3-1 4-12 1-8 2Z" fill="#242c2b"/>
+          <path d="m37 25 3-.4m7-.7 3-.4" stroke="#a3bba7" stroke-width="1.1" fill="none"/>
+          <path d="M41 11v9m-3 11h9m-8 1v2m6-2v2" stroke="#aaa68f" stroke-width="1" fill="none"/>
+        </g>
+        <g class="plaguebearer-only">
+          <path d="M24 41l11-6 10 5-6 7-5 7-9-4-5-4Z" fill="#55584d" stroke="#393c33"/>
+          <path d="m23 44 11-6 7 3m-13 7 11-6" stroke="#8c8871" stroke-width="1.05" fill="none"/>
+          <path d="m40 39 4 1-4 6-2-1Z" fill="#87484a" stroke="#543639" stroke-width=".65"/>
+          <path d="m29 57 9 3-2 9-7 3 2-8Z" fill="#514b39" stroke="#3f392e"/>
+          <path d="m33 61-1 6m13-6 4 3-2 6" stroke="#9b8e6d" stroke-width=".9" fill="none"/>
+          <path d="m34 21 3-4 7-2 5 2m-11 15 3 3-2 3" stroke="#706252" stroke-width="1" fill="none"/>
+        </g>
+        <g class="undead-officer-mark">
+          <path d="m28 36 7-3 6 4-4 6-6 1Z" fill="#797c70" stroke="#45463a" stroke-width=".85"/>
+          <path d="m30 38 5-3 5 2m-9 2 4-2 3 1m-6 2 3-1 2 1" fill="none" stroke="#dcc796" stroke-width=".78"/>
+          <path class="soul-eater-rank-inlay" d="m32 40 3-2 3 1-1 2-4 1Z" fill="#a34e57" stroke="#63363c" stroke-width=".6"/>
+        </g>
+        <g class="undead-rank-mark">
+          <path d="m32 44 5-3 5 3-5 4Z" fill="#a2a8a0" stroke="#464d45" stroke-width=".85"/>
+          <path d="m35 44 2-1 2 1m-4 2 2-1 2 1" stroke="#e2dfc5" fill="none" stroke-width=".7"/>
+        </g>
+        <g class="robe-only">
+          <path id="avatar-robeHem" d="M30 55 50 54 58 85 50 88 42 81 36 87 22 83Z" fill="url(#avatar-cloth)"/>
+          <path id="avatar-robeFold" d="M33 60 28 81m14-20 5 18" fill="none" stroke="#656b54" stroke-width=".85"/>
+          <g class="shaman-only">
+          <path d="M30 39q9 10 19 1m-17 4 7 13 7-11" fill="none" stroke="#ab9973" stroke-width="1.1"/>
+          <path d="M36 46q-5 4-5 13 5-3 7-11Z" fill="#927f5a"/>
+          <path d="m37 46-5 11" fill="none" stroke="#ddd0aa" stroke-width=".65"/>
+          <path d="m41 48 3 7m-3-7-1-2m4 9 2 1m-2-1v2" stroke="#d4c7a1" stroke-width="1.3" stroke-linecap="round"/>
+          <circle cx="39" cy="55" r="2" fill="#a78e5b"/>
+          <path d="m30 64 3 5m12-6 5 4" stroke="#b3a17a" stroke-width="1.1"/>
+          </g>
+          <g class="necromancer-only">
+            <path d="M32 37q5 8 16 5m-13-1 2 9m7-7 2 6" fill="none" stroke="#94735e" stroke-width="1"/>
+            <path d="m37 47 3 4-3 5-3-4Zm9 0 3 3-2 4-3-3Zm-15 18 3 3-1 5-4-2Z" fill="#9b393d"/>
+            <path d="m37 50v3m9-4v2m-15 17v2" stroke="#d77b70" stroke-width=".9" stroke-linecap="round"/>
+          </g>
+        </g>
+        <path class="traveler-only travel-gear" d="m31 37 18 23-2 4-20-24Z" fill="#8d6a45"/>
+        <path id="avatar-livingBelt" d="m29 58 23 2-1 5-22-1Z" fill="#584230"/>
+        <g id="avatar-sheath" display="none">
+          <path d="m29 60 7 4-9 20-4-1-1-4Z" fill="#573e35"/>
+          <path d="m26 66 5 2m-8 12 5 2" fill="none" stroke="#b2946a"/>
+          <path d="m29 58 3 9" fill="none" stroke="#968066" stroke-width="2"/>
+        </g>
+        <rect class="travel-gear" x="43" y="59" width="7" height="6" rx="1" fill="#b79861"/>
+        <g class="rank-buckle">
+          <rect x="43" y="59" width="7" height="5" rx=".8" fill="#c4a26b" stroke="#594633" stroke-width=".8"/>
+          <path d="M45 60h3m-3 2h3" fill="none" stroke="#765832" stroke-width=".7"/>
+        </g>
+        <path class="traveler-only cowl-only human-face" d="M30 27q-3-12 8-17 12-3 17 15l-3 5-4 2-2 6-14-5Z" style="fill:var(--hood,#263e32)"/>
+        <path class="traveler-only cowl-only human-face" d="M31 26q2-13 11-14 8 1 13 13l-7-4-7 1-6 9Z" style="fill:var(--cowl-light,url(#avatar-cloth))"/>
+        <path class="human-face" d="m43 23 7 1 4 4-4 1-1 5-7 1-4-5Z" fill="#c49c75"/>
+        <g class="wizard-only">
+          <path d="M29 23 33 15 40 5 48 3 45 11 52 23Z" fill="url(#avatar-cloth)"/>
+          <path d="m32 20 18-1 1 4-21 1Z" fill="#5f4936"/>
+          <path d="M23 25q9-3 18-3l17 1q3 2-3 4l-27 2q-8 0-5-4Z" fill="#71573e"/>
+          <path d="m32 26 19-2" stroke="#a08560" stroke-width="1.1"/>
+        </g>
+        <path class="shaman-only" d="m39.5 27.5 2.5 3-1.2 1.6m2.9-3.4 1.1 1.5m1.8-2 1 1.2" fill="none" stroke="#171411" stroke-width=".95" stroke-linecap="round"/>
+        <path class="human-face" d="m43 26 5-1m-3 7 4-1" stroke="#4a3c32" stroke-width="1"/>
+        <g class="ruffian-only">
+          <path d="M30 25q2-9 10-11 9 0 14 8l-2 4-11-2-7 4Z" fill="#62543e"/>
+          <path d="m31 25 10-4 14 1-1 3-13-1-8 4Z" fill="#938064"/>
+          <path d="m31 38-4 5 6 5 5-6m8 22 2 4 3-2" fill="none" stroke="#a18459" stroke-width="1.1"/>
+          <path d="m29 62-6 3 1 9 8-2 1-8Z" fill="#69523b"/>
+          <path d="m24 64 7-1-1 4-6 1Z" fill="#9a7853"/>
+        </g>
+        <g class="goblin-only">
+          <path d="M33 25 21 19 24 31l9 4-1-6 4 4Z" style="fill:var(--goblin-shadow)"/>
+          <path d="m24 22 8 5-5 2Z" fill="#665d4e"/>
+          <path d="M30 29q-1-10 8-13 11-1 14 8l2 4 5 2-6 3-1 6-9 4-9-4-3-5Z" style="fill:var(--goblin-skin)"/>
+          <path d="M36 21q8-5 14 1l2 5-11-1-6 5Z" style="fill:var(--goblin-light)"/>
+          <path d="m43 29 9-1-2 3-6 1-3-1Z" fill="#3d3c30"/>
+          <path d="m46 30 4-1" stroke="#c2ad78" stroke-width="1.15" stroke-linecap="round"/>
+          <path d="m44 35 8-1-2 3-5 1Z" fill="#39362d"/>
+          <path d="m49 35 2-1-1 3Z" fill="#d5c9a7" stroke="none"/>
+          <path d="m29 38 7 4 11 1 5-4-3 7-13 1-8-5Z" fill="#5d5143"/>
+        </g>
+        <g class="guntak-only">
+          <path d="M23 37 34 34l19 3 7 8-6 10-7-2-1 15-16 1-3-13-9-8Z" fill="#695747"/>
+          <path d="m22 41 11-6 10 5-5 9-10 3-8-5Z" fill="#918375"/>
+          <path d="m28 45 7-5m3 7 13 14" stroke="#bcab8b" stroke-width="1.3" fill="none"/>
+          <path d="M29 26q0-9 8-13 9-1 17 6l-2 5-12-3-7 7Z" fill="#575950"/>
+          <path d="m32 23 10-5 11 3-2 3-9-2-8 5Z" fill="#99876c"/>
+          <path d="m36 26 14-1m-6 3 7-1" stroke="#655243" stroke-width="1.4"/>
+          <path d="M31 60h16v6H31Z" fill="#534133"/>
+          <path d="M34 60v5m4-5v5m4-5v5" stroke="#c0986b" stroke-width="1.4"/>
+        </g>
+        <g class="grukk-only">
+          <path d="M24 38 36 31l15 3 12 8 2 7-11 7-7-5-1 14-18 2-3-14-12-7Z" fill="#594e45"/>
+          <path d="M18 41 29 34l12 6-4 11-14 5-9-9Zm27-6 12 4 8 8-11 7-8-7Z" fill="#81756b"/>
+          <path d="m20 43 12-5m-8 12 12-6m11-5 10 5m-8 0 10 5" fill="none" stroke="#b6a38a" stroke-width="1.2"/>
+          <path d="M29 25l2-12 8 4 5-9 6 6 5 8-3 4-13-5-7 7Z" fill="#71685b"/>
+          <path d="m33 22 7-4 6-6 5 9" fill="none" stroke="#baa283" stroke-width="1.2"/>
+          <path d="m35 57 15 2 2 6-15-2-7 3Z" fill="#75473e"/>
+        </g>
+        <g class="varkish-only">
+          <path d="M29 41 49 39l5 21 6 24-11 3-9-7-8 7-11-4 4-20Z" fill="#54404b"/>
+          <path d="m32 54-6 26m19-26 5 27m-14-1 6-5" stroke="#987872" stroke-width="1.1" fill="none"/>
+          <path d="M29 30 28 23q4-10 12-12 8 0 13 7l2 8-8-4-9 2-7 8Z" fill="#453640"/>
+          <path d="m30 22 8-7 7 1 7 6" stroke="#9a796e" stroke-width="1" fill="none"/>
+          <path d="M28 36q-1 10 5 12l-1-10m16-1 2 11 4-9" fill="#b5a487"/>
+          <path d="M32 41q10 11 18-1m-14 9 2 8m7-8-1 8" stroke="#b88470" stroke-width="1" fill="none"/>
+        </g>
+        <g class="driggs-only">
+          <path d="M29 44l21-3 4 20 4 23-10 3-8-7-7 6-11-4 5-22Z" fill="#574f45"/>
+          <path d="m33 52-6 26m17-23 6 25m-16-1 4-4" fill="none" stroke="#a3957f" stroke-width="1.15"/>
+          <path d="m29 24 2-8 7 1 6-7 5 5 6 8-6 2-8-4-8 6Z" fill="#62574c"/>
+          <path d="m32 21 8-4 5-3 5 4m-9 17 9-2" fill="none" stroke="#b09b7c" stroke-width="1"/>
+          <path d="M29 51q3-5 7 0l1 7-6 2Zm15-1 5-1 2 8-5 3Z" fill="#7d6750"/>
+          <path d="M30 51h6m9 0 5-1" stroke="#c5a47d" stroke-width="1"/>
+        </g>
+        <g class="goblin-boss-mark" fill="#a26a53" stroke="#513a34" stroke-width=".65">
+          <path d="m39 44 4 4-4 5-4-5Z"/>
+          <path d="m34 47 3 3-3 4-3-4Zm10 0 3 3-3 4-3-4Z"/>
+          <path d="M38 46h2m-7 3h2m8 0h2" stroke="#dbc5a3" fill="none"/>
+        </g>
+        <g class="goblin-warboss-only">
+          <path d="M25 37 36 34l17 2 9 8-2 10-9 1-4 12-18-2-4-10-8-6Z" fill="#594d40"/>
+          <path d="m21 40 14-5 7 6-4 10-12 5-8-7Zm24-4 11 5 6 6-7 7-8-6Z" fill="#827d70"/>
+          <path d="m22 44 9-4m-7 10 11-6m14-4 7 5m-24 7 14 3-3 8-9 1Z" fill="none" stroke="#b6a387" stroke-width="1.2"/>
+          <path d="M30 24 32 17l6-4 7 2 6-5 2 10-2 5-11-4-7 7Z" fill="#72675a"/>
+          <path d="m32 20 8-4 6 1 5-4m-20 11 9-4 10 3" fill="none" stroke="#b49a77" stroke-width="1.1"/>
+          <path d="m30 62 20 3-1 4-18-2-4 3Z" fill="#794a3d"/>
+        </g>
+        <g class="goblin-elder-only">
+          <path d="M29 42 48 40l6 19 4 23-10 5-9-6-8 6-8-3 2-21Z" fill="#50594c"/>
+          <path d="m33 54-7 27m16-28 8 29m-17 1 6-5" stroke="#8e9981" stroke-width="1.1" fill="none"/>
+          <path d="M30 27 29 21q2-8 11-10 8-1 14 8l-2 7-9-5-10 2-2 7Z" fill="#555a4e"/>
+          <path d="m31 21 7-7 7 1 7 4m-3 5 3 2" fill="none" stroke="#adac8c" stroke-width=".95"/>
+          <path d="M34 37q8 6 18 0l-4 8-6 5-7-5Z" fill="#a6a18a"/>
+          <path d="m37 41 3 5m2-5 1 5m3-6-1 5" fill="none" stroke="#c8bea5" stroke-width=".8"/>
+        </g>
+        <g class="goblin-captain-mark" fill="#ae9372" stroke="#5f5143" stroke-width=".75">
+          <circle cx="36" cy="50" r="2.9"/>
+          <circle cx="42" cy="52" r="2.75"/>
+          <path d="M35 50h2m4 2h2" stroke="#e0ccaa" fill="none"/>
+        </g>
+        <g class="goblin-professional-only">
+          <path d="M29 47l20-2 3 16 5 21-12 4-7-5-11 5-5-5 4-19Z" style="fill:var(--mystic-robe)"/>
+          <path d="m31 61-5 19m16-19 6 21m-16-2 5-3" fill="none" style="stroke:var(--mystic-trim)" stroke-width=".9"/>
+          <path d="M29 27q-3-7 5-13l9-2 9 6 2 7-7-3-9-1-7 8Z" style="fill:var(--mystic-hood)"/>
+          <path d="m30 23 6-6 7-2 7 5m-18 9-4 1m19-7 4 3" fill="none" style="stroke:var(--mystic-trim)" stroke-width=".85"/>
+          <path d="M31 43q9 10 17 0m-15 1 3 10m9-10-1 8" fill="none" style="stroke:var(--mystic-trim)" stroke-width="1"/>
+        </g>
+        <g class="goblin-mystic-mark" fill="#c19c6d" stroke="#634c39" stroke-width=".65">
+          <circle cx="36" cy="52" r="2.1"/>
+          <circle cx="40.5" cy="53" r="2.2"/>
+          <circle cx="45" cy="51" r="1.95"/>
+        </g>
+        <g class="goblin-cutthroat-only">
+          <path d="M28 26 28 21q4-7 14-8l8 5 4 6-8-4-8 1-5 5-1 5Z" fill="#51413c"/>
+          <path d="m28 21 7-4 6-1m4 2 4 3" fill="none" stroke="#9b7968" stroke-width=".9"/>
+          <path d="m31 25-3 4 3 7-1 4-5-4-1-7Z" fill="#645048"/>
+          <path d="m27 31 3 1m-3 3 3 1" fill="none" stroke="#bda188" stroke-width=".75"/>
+          <path d="M26 41l9-4 6 4-4 11-7 4-6-6Z" fill="#796153"/>
+          <path d="m27 44 8-4m-7 7 7-4m-4 8 7-5m9 17 5 1m-5 2 5 1" fill="none" stroke="#a89175" stroke-width="1"/>
+          <path d="m47 28-3 6m2-3 3-1" stroke="#634d47" stroke-width=".8" fill="none"/>
+        </g>
+        <g class="goblin-trapper-only">
+          <path d="M27 39l12-3 12 4 7 10-5 6-5-3-1 12-16 1-4-13-7-6Z" fill="#685944"/>
+          <path d="m25 41 10-4 6 6-4 8-10 2-6-6Zm19-3 9 4 4 6-5 4-6-4Z" fill="#807055"/>
+          <path d="M25 47 34 67m-5-22 9 19" fill="none" stroke="#ae9671" stroke-width="1.35"/>
+          <path d="M39 59q9-4 13 4 1 5-5 10-9 3-12-2-3-5 4-12Z" fill="#675641" stroke="#3c342a"/>
+          <path d="M38 62q9-7 13 0m-15 4q7-7 16-2m-15 6q6-7 13-3m-10 6q4-5 8-4" fill="none" stroke="#b19a74" stroke-width="1.05"/>
+          <path d="M31 23q5-7 13-6l8 5-2 3-10-3-8 4Z" fill="#73624e"/>
+          <path d="m36 20 4-2 7 2" fill="none" stroke="#a38562" stroke-width=".85"/>
+        </g>
+        <g class="goblin-skirmisher-only">
+          <path d="M29 23q5-8 13-8l9 4 1 4-10-2-11 5Z" fill="#75604a"/>
+          <path d="m31 22 10-4 10 3m-18 3-4-1-4 3" stroke="#b49a74" stroke-width=".9" fill="none"/>
+          <path d="m28 40 10-1 6 6-5 10-10-2-5-7Z" fill="#736653"/>
+          <path d="m27 44 10-3m-7 8 8-3m-6 15 13 2-1 3-13-1Z" stroke="#b8a17d" stroke-width="1" fill="none"/>
+          <path d="m29 58 18 1 2 4-13-1-7 2Z" fill="#915a42"/>
+          <path d="m31 61-5 2 1 6 5-3 2-5Z" fill="#a6684b"/>
+        </g>
+        <g class="goblin-assassin-only">
+          <path d="M30 27 27 23q4-9 12-10 9 0 14 7l-1 5-9-4-9 1-2 7Z" fill="#3c4138"/>
+          <path d="m30 22 8-6 8 1m-13 4 8-1 8 2" fill="none" stroke="#6f6f59" stroke-width="1"/>
+          <path d="M33 34q7 3 20-1l-2 7-8 4-10-5Z" fill="#3e4339"/>
+          <path d="m37 38 11-2m-7 5 8-3" fill="none" stroke="#6a6b58" stroke-width=".85"/>
+          <path d="M27 45l7-3 5 6-5 6-8-3Z" fill="#504a3e"/>
+          <path d="m27 47 6-3m-4 7 6-3m-5 20 5-3m-4 6 5-3" fill="none" stroke="#9c8a6f" stroke-width=".85"/>
+        </g>
+        <g class="scrapper-only">
+          <path d="m27 40 9-3 6 7-7 11-10-3-3-6Z" fill="#6b6355"/>
+          <path d="m26 43 8-4m-7 9 8-4m5 14 7 1-1 11-8 3" fill="none" stroke="#a28f6f" stroke-width="1.05"/>
+          <path d="m26 61 5 1m-5 3 5 1m15-2 5 1" stroke="#b09a72" stroke-width=".85"/>
+          <path d="m32 21 7-4 7 1" fill="none" stroke="#87745a" stroke-width="1.1"/>
+        </g>
+        <g class="kingpin-only">
+          <path d="M27 38 50 34 54 51 58 77 50 84 42 75 28 82 23 76 29 52Z" fill="#51423c"/>
+          <path d="M32 31 38 35 44 31l8 2 8 8-7 7-9-3-5 4-8-5-8 2-5-8 7-5Z" fill="#a3927f"/>
+          <path d="m22 38 4-2-1 4 6-4 2 5 5-3 4 5 3-4 5 4 3-4 4 2" fill="none" stroke="#d3baa0" stroke-width="1"/>
+          <path d="M28 26q0-9 8-13l10-1 8 8-2 5-13-2-6 5Z" fill="#443934"/>
+          <path d="m29 25 10-5 13 1-1 3-12-1-8 4Z" fill="#806855"/>
+          <path d="M51 63v11m-1-4 3 1" stroke="#a18365" stroke-width="1.1"/>
+        </g>
+        <g class="crime-lord-only">
+          <path d="M28 34 39 30 49 34 51 58 57 83 46 87 39 75 31 86 22 83 29 56Z" fill="#3c4553"/>
+          <path d="m29 31 7-3 4 11 9-8 4 4-3 12-11 8-10-9Z" fill="#596575"/>
+          <path d="m35 33 5 9 9-7m-9 7-2 17m6 5 6 17m-18-17-6 15" stroke="#8d98a0" stroke-width="1" fill="none"/>
+          <path d="M30 25q1-10 10-12 8-1 13 8l-4 4-9-2-6 6Z" fill="#34343a"/>
+          <path d="m33 21 6-5 7 1" fill="none" stroke="#827a72" stroke-width=".9"/>
+          <circle cx="42" cy="50" r="1.1" fill="#d0b089"/>
+          <circle cx="41" cy="54" r="1.05" fill="#d0b089"/>
+        </g>
+        <g class="underboss-only">
+          <path d="m28 39 19-5 7 11-4 18 4 7-11 4-7-6-10 3 3-18Z" fill="#66503b"/>
+          <path d="m37 34 11-3 10 6 2 7-7 6-10-3Z" fill="#92806b"/>
+          <path d="m48 34 7 5m-6-1 7 5m-12 18 5 4" fill="none" stroke="#c7a987" stroke-width="1.2"/>
+          <path d="m30 44 5 2-2 9-5-3Z" fill="#8c6b4c"/>
+          <path d="m50 30-4 2" stroke="#9c6b52" stroke-width="1.1"/>
+        </g>
+        <g class="thrall-only">
+          <path d="M30 25q0-10 10-11 9 0 12 9l-8-3-7 4-2 6Z" fill="#64594a"/>
+          <path d="m29 31 19 4-3 5-16-4Z" fill="#665b49"/>
+          <path d="m31 36 5 14-4 7m12-16 4 5-1 8" fill="none" stroke="#a89878" stroke-width="1.1"/>
+          <path d="m48 42 4-2m-2 5 4-2" stroke="#8b7960" stroke-width="1.1"/>
+        </g>
+        <g class="spire-skirmisher-only">
+          <path d="M29 26q2-11 12-11 8 0 13 8l-4 4-10-3-6 5Z" fill="#777061"/>
+          <path d="m30 24 23-2-1 3-13 1-6 3Z" fill="#a79b83"/>
+          <path d="M27 42l9-5 7 7-8 8-8-4Z" fill="#747267"/>
+          <path d="m29 43 6-3m-4 7 6-4" stroke="#a69c86" stroke-width="1" fill="none"/>
+          <path d="m36 36 13 5-1 4-12-5Z" fill="#a38d6d"/>
+        </g>
+        <g class="spire-brute-only">
+          <path d="M24 38l14-5 12 2 10 5 3 9-10 5-4-5-2 12-15 4-6-14-7-4Z" fill="#594c43"/>
+          <path d="m23 39 11-4 7 7-6 9-10 1-6-6Zm22-4 13 4 4 8-8 5-8-7Z" fill="#857e70"/>
+          <path d="m25 43 10-4m-9 9 10-5m11-3 8 3m-18 9 9 1-2 8-7 1Z" fill="none" stroke="#aa9a82" stroke-width="1.05"/>
+          <path d="M28 25 30 15l9-5 10 3 6 10-5 5-11-4-6 8Z" fill="#5c5750"/>
+          <path d="m29 23 24-2 1 4-11 1-2 7-3-1 1-7-10 3Z" fill="#938775"/>
+          <path d="m33 19 5-5 8 1" fill="none" stroke="#b6a68d" stroke-width="1"/>
+        </g>
+        <g class="cultist-only">
+          <path d="M28 53 49 54 56 84 48 87 40 81 34 86 23 82Z" fill="url(#avatar-cloth)"/>
+          <path d="m33 56-5 24m15-23 6 25" stroke="#8f5440" stroke-width="1" fill="none"/>
+          <path d="m34 38 6 9 7-10" stroke="#b77956" stroke-width="1.1" fill="none"/>
+        </g>
+        <g class="warden-only">
+          <path d="M24 37 37 30 49 33 57 38 59 45 52 52 49 62 30 62 26 51 21 45Z" fill="#59646c"/>
+          <path d="M29 37 39 34l11 4-2 15-8 7-8-4Z" fill="#747b7c"/>
+          <path d="m29 42 9 5 12-7m-14 9 4 5 5-5" fill="none" stroke="#c49371" stroke-width="1.2"/>
+          <path d="M29 30 28 20q1-10 13-12 11 0 15 10l-1 10-6 5-15 2Z" fill="#555d66"/>
+          <path d="M29 20 54 17v5l-9 1v9l-4 1v-9l-11 2Z" fill="#a48671"/>
+          <path d="m33 17 6-5 9 1m-15 16h3m12-2 3-2" fill="none" stroke="#c3aa91" stroke-width="1.05"/>
+        </g>
+        <g class="spire-mark" fill="none" stroke="#d49066" stroke-width="1.15">
+          <path d="m38 52 3-7 3 7m-7 1h8" stroke-linecap="round"/>
+        </g>
+        <g class="jackal-only">
+          <path d="M24 36 35 31l16 4 10 11-7 8-5-2-2 13-16-1-4-11-9-7Z" fill="#695548"/>
+          <path d="m22 39 12-5 7 6-5 10-12 2-6-7Zm22-5 11 5 5 7-7 5-8-5Z" fill="#927768"/>
+          <path d="m23 43 10-5m-7 10 8-4m11-5 9 4m-20 7 11 2-2 9-8-1Z" fill="none" stroke="#bc9c7d" stroke-width="1.1"/>
+          <path d="M25 25 30 12l7 2 5-5 6 4 6 8-2 6-12-3-7 8Z" fill="#635951"/>
+          <path d="m28 23 12-8 12 5-1 4-10-2-11 6Z" fill="#a08264"/>
+          <path d="m34 25 4 3-3 5m6-9 4 3" fill="none" stroke="#c8a886" stroke-width="1"/>
+        </g>
+        <g class="stalker-only">
+          <path d="M37 28q9 0 16-3l-2 8-7 4-5-3Z" fill="#43414a"/>
+          <path d="m42 28 7-2m-7 5 7-2" stroke="#807786" stroke-width=".8" fill="none"/>
+          <path d="M26 43l6-5 7 6-4 7-9-3Z" fill="#595764"/>
+          <path d="m26 46 6 1m-1-4 5 3m10 14 4 6-4 3" fill="none" stroke="#92888c" stroke-width=".95"/>
+        </g>
+        <g class="viper-only">
+          <path d="M29 37q7-5 13-3l8 4-4 5-9-4-7 4Z" fill="#a29965"/>
+          <path d="M31 49q13 6 20 1m-16 6q11 3 16 0m-17 5 16 2" fill="none" stroke="#8f946c" stroke-width="1.1"/>
+          <path d="M33 19q8-5 15-1m-2 7 4 1" fill="none" stroke="#aabc91" stroke-width=".9"/>
+        </g>
+        <g class="captain-mark">
+          <path d="m31 37 4 1-2 6-5-1Z" fill="#a87c5c" stroke="#493a31" stroke-width=".8"/>
+          <path d="m30 39 3 1m-4 1 3 1" fill="none" stroke="#e3c3a0" stroke-width=".8"/>
+        </g>
+        <g class="raider-only">
+          <path d="M31 35l8 4 10-3-3 12-8 4-10-7Z" fill="#66584b"/>
+          <path d="m32 39 7 4 7-4m-12 7 5 3 5-3" fill="none" stroke="#ab957a" stroke-width=".95"/>
+          <path d="m27 45 4-1 3 8-6 3-3-5Z" fill="#806c58"/>
+          <path d="m27 48 4-2m-3 5 4-2m3-28 6-4 5 2" fill="none" stroke="#b29b83" stroke-width=".86"/>
+          <path d="m40 30 11-3-1 5-6 4-3-2Z" fill="#6c6056" stroke="#483e38" stroke-width=".8"/>
+        </g>
+        <g class="outlaw-only">
+          <path d="m24 39 13-4 4 6-8 8-8-2-3-4Z" fill="#6b5946"/>
+          <path d="m26 40 9-3m-9 7 6-2" fill="none" stroke="#ad9671" stroke-width=".85"/>
+          <path d="m34 30 4 5 10 2-3 4-9-2-4-5Z" fill="#8f7754"/>
+          <path d="m37 36 3 2-2 3-3-2Z" fill="#be9b63" stroke="#6f5434" stroke-width=".7"/>
+          <path d="m33 19 8-5 7 2m-4 48 4 5-4 4" fill="none" stroke="#a79876" stroke-width=".9"/>
+        </g>
+        <g class="brigand-only">
+          <path d="M25 38 35 31l16 5 6 12-7 6-2 11-16-1-4-13-6-6Z" fill="#615145"/>
+          <path d="m24 39 11-4 6 6-5 9-9 1-5-6Zm21-3 9 4 3 6-6 4-7-6Z" fill="#77766b"/>
+          <path d="m35 46 13 2-2 7-9 5-4-5Z" fill="#8b806d"/>
+          <path d="m25 43 4-3m19 0 4 2m-15 9 8-1m-14 9 3 3" stroke="#b5a386" stroke-width="1.05" fill="none"/>
+          <path d="M28 24q3-12 14-12l9 3 5 8-5 3-11-3-8 7Z" fill="#6d6b61"/>
+          <path d="m29 23 25-2 1 3-14 2-9 3Z" fill="#9a8d76"/>
+          <path d="m32 19 8-4 7 1" stroke="#ab9f89" stroke-width="1.2" fill="none"/>
+          <path d="m30 65-5 2 1 7 6-1Z" fill="#9b7850"/>
+        </g>
+        <g class="brute-only">
+          <path d="M25 38 34 31l15 2 9 5 3 9-6 5-5-2-1 12-19 2-4-13-7-5Z" fill="#655145"/>
+          <path d="m22 39 10-4 7 5-3 8-10 3-6-5Zm23-5 11 4 4 7-7 5-7-4Z" fill="#7f7667"/>
+          <path d="m24 43 7-3m18-2 7 4m-22 7 12 2-1 8-9 1" fill="none" stroke="#b4a38b" stroke-width="1.1"/>
+          <path d="M28 24q0-11 11-13 11-1 16 11l-2 5-13-4-7 7Z" fill="#62574b"/>
+          <path d="m29 22 25-2v4l-9 1-2 6-3-1 1-6-12 2Z" fill="#8c8170"/>
+          <path d="m32 21 6-6 7-1m-20 31 3 1m23-4 4 2" fill="none" stroke="#ae9e84" stroke-width="1"/>
+        </g>
+        <g class="pickpocket-only">
+          <path d="M28 25q0-8 8-11 9-2 18 5l-1 5-12-2-8 5Z" fill="#4f5148"/>
+          <path d="M31 24q10-6 22-3l5 3-7 2-10-2-8 3Z" fill="#827968"/>
+          <path d="m34 21 6-3 6 1" fill="none" stroke="#9a8b74" stroke-width=".85"/>
+          <path d="M40 63q7 2 10-1l-1 6q5 7 0 10l-8 1q-6-2-4-7Z" fill="#91724e"/>
+          <path d="m40 67 9 1m-5 1-2 4m4-4 1 3" fill="none" stroke="#c1a478" stroke-width="1"/>
+          <path d="m33 40-4 5 5 5 5-3m-8 0 3-2" fill="none" stroke="#a39273" stroke-width="1"/>
+        </g>
+        <g class="thug-only">
+          <path d="M26 36 36 31l17 5 4 10-6 6-2 12-18-1-3-12-6-7Z" fill="#695241"/>
+          <path d="m27 38 9-3 2 8-10 6-4-5Zm16-3 10 3 3 7-7 3-4-6Z" fill="#8a6a51"/>
+          <path d="m34 43 13 2-1 11-5 4-7-4Zm-7-4 5-2m15 1 5 2" fill="none" stroke="#ae8b66" stroke-width="1"/>
+          <path d="M27 25l3-8 8-5 12 2 5 7-3 4-12-1-8 6Z" fill="#564940"/>
+          <path d="m28 24 10-5 16 1-1 4-14-1-7 5Z" fill="#8c7660"/>
+          <path d="m43 28 7 1-1 4-6 1Z" fill="#6c4939" stroke="none"/>
+        </g>
+        <g class="scoundrel-only">
+          <path d="M29 27 32 17q7-5 17-1l5 6-4 4-12-2-4 6Z" fill="#564539"/>
+          <path d="m31 24 9-4 13 1-1 3-12-1-8 4Z" fill="#a08758"/>
+          <path d="m30 24-4 5 7-1m14-2 2 2" stroke="#b39466" stroke-width=".85" fill="none"/>
+          <path d="M27 41l5-2 5 8-7 5-4-5Z" fill="#7e674e"/>
+          <path d="m28 44 4-3m-2 7 4-3m-5 22 4 1m-4 2 3 1" stroke="#b19366" stroke-width="1" fill="none"/>
+        </g>
+        <g class="knave-only" fill="none">
+          <path d="m27 47 5 3 5-6m9 19 2 5 4-2m-22-4-2 5m3-4-2 5" stroke="#a48465" stroke-width="1.1"/>
+          <path d="M39 29q6 0 13-2l-1 5-6 4-5-2Z" fill="#824b3c" stroke="#4b2d27" stroke-width=".9"/>
+          <path d="m41 32 7-2" stroke="#b77859" stroke-width=".8"/>
+        </g>
+        <ellipse id="avatar-chantMouth" cx="46.7" cy="32.6" rx="1.5" ry=".8" fill="#33231d" opacity="0"/>
+        <path class="traveler-only human-face" d="m32 31 8 4 10-2-4 6-12-2Z" style="fill:var(--scarf,#718262)"/>
+        <g class="armor-only">
+          <path d="M27 35 38 29 49 34 52 43 49 47 49 57 42 62 31 59 29 49 24 44Z" fill="url(#avatar-armorFinish)"/>
+          <path d="m32 37 7-3 9 3 1 8-5 9-8 1-5-7Z" style="fill:var(--armor-inset,#72746c)"/>
+          <path d="m34 42 6 2 7-4m-13 9 6 3 5-4" fill="none" style="stroke:var(--armor-detail,#a19e8e)" stroke-width="1.1"/>
+          <path d="M29 29v-7q2-11 13-11 11 1 12 11l-2 10-7 2v-10l-10 1-1 8Z" fill="url(#avatar-armorFinish)"/>
+          <path d="M29 23 53 20v4l-6 1-1 8-3 1v-9l-14 2Z" style="fill:var(--visor,#83847a)"/>
+          <path d="m32 20 5-4 8-1m-13 14v3" fill="none" style="stroke:var(--visor-edge,#b0aa96)" stroke-width="1.1"/>
+          <circle cx="31" cy="38" r="1.1" fill="#dabb7b"/>
+          <circle cx="48" cy="37" r="1.1" fill="#dabb7b"/>
+        </g>
+        <g class="boss-sash">
+          <path d="m28 57 22 1 2 5-10 1-7-2-7 1Z" fill="#79363b" stroke="#49292c" stroke-width=".9"/>
+          <path d="m47 61 6 1 2 8-7-1-2 5-3-2Z" fill="#874048" stroke="#49292c" stroke-width=".9"/>
+          <path d="m30 59 16 1m2 4 2 4" stroke="#bd7470" stroke-width=".85" fill="none"/>
+        </g>
+        <path id="avatar-rearArm" fill="none" style="stroke:var(--far-sleeve,#51684e)" stroke-linecap="round" stroke-width="7"/>
+        <path id="avatar-prayerHand" d="M-2 3-4-1l1-1 2 2-1-5 1-1 1 4 1-5 1 1v4l2-3 1 1-2 6-1 3Z" fill="#d1a581" stroke-width=".8" display="none"/>
+        <circle id="avatar-rearHand" r="2.8" fill="#c6a17c"/>
+        <g id="avatar-sword" display="none">
+          <path d="M0 6V-7" stroke="#5f4632" stroke-width="3.5"/>
+          <path d="M-2.7-6-2.2-28 0-35 3-28 2.5-6Z" fill="url(#avatar-steel)"/>
+          <path d="M-5-6H6" stroke="#cbab72" stroke-width="2"/>
+        </g>
+        <g id="avatar-relicStaff" display="none">
+          <g class="undead-necromancer-only" fill="none">
+            <path id="avatar-staffSpiritSmoke" d="M4-43q-9-4-3-10t0-9m6 16q6-5 2-9" stroke="#a4bf99" stroke-width="1.35" stroke-linecap="round"/>
+          </g>
+          <path d="M-2 34 0 7-1-23 2-38" fill="none" stroke="#241f18" stroke-width="4"/>
+          <path d="M-2 34 0 7-1-23 2-38" fill="none" stroke="#8c7653" stroke-width="2.4"/>
+          <g class="wizard-only" fill="none" stroke-linecap="round">
+            <path d="M1-30q1-6 6-8l4-6m-9 8-5-4-1-5m6 9q5 0 10-4M2-35q-2-4 0-10" stroke="#9b805a" stroke-width="2"/>
+            <path d="m7-38 4-1m-14-2-4-1m10 3 2-4" stroke="#c0a273" stroke-width="1.1"/>
+          </g>
+          <g class="shaman-only">
+          <path d="m0-28 2-10q5-6 8-1t-5 8Z" fill="#657360" stroke="#302e22"/>
+          <path d="M2-36q-8 0-10 12 7-3 10-12Z" fill="#a38a68" stroke="#362e24"/>
+          <path d="m1-35-8 9" fill="none" stroke="#ded1a4" stroke-width=".9"/>
+          <path d="m6-37 1 13m-3-12 2 1" fill="none" stroke="#977d4d" stroke-width="1.1"/>
+          <path d="m7-29 2 6m-2-6 1-2m1 8 2 1m-2-1-1 2" fill="none" stroke="#ded0a4" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="m-3-20 6 1m-6 2 6 1" fill="none" stroke="#ba9b66" stroke-width="1.15"/>
+          </g>
+          <g class="necromancer-only">
+            <path d="M-6-40q1-7 8-7 8 0 8 7l-2 5-3 1v5h-8v-4l-3-2Z" fill="#ede6d5"/>
+            <path d="M-3-39h3v3h-3Zm7 0h3v3H4Zm-4 5 2-2 1 2Z" fill="#20191e" stroke="none"/>
+            <path d="M-1-31v2m3-2v2m3-2v2" stroke="#756963" stroke-width=".65"/>
+            <path d="M7-34v12m-11-12-2 8" fill="none" stroke="#83685d" stroke-width="1"/>
+            <path d="m7-27 3 3-2 6-3-4Zm-13-3 3 4-4 4-2-4Z" fill="#a5363e"/>
+            <path d="m8-24-1 3m-13-6-1 2" stroke="#e17d75" stroke-width=".8"/>
+          </g>
+        </g>
+        <g id="avatar-goblinStaff" display="none">
+          <path d="M-2 32-1 8 0-20 3-36" fill="none" stroke="#3c3127" stroke-width="3.6"/>
+          <path d="M-2 32-1 8 0-20 3-36" fill="none" stroke="#988266" stroke-width="1.7"/>
+          <path d="M-4-36 2-43 8-39l-1 8-7 4-4-4Z" style="fill:var(--mystic-stone,#969479)" stroke="#444439" stroke-width="1"/>
+          <path d="M2-41 0-33 6-36m-7 7-1 9m6-10 3 8" fill="none" stroke="#beb18b" stroke-width=".9"/>
+          <g class="goblin-elder-only" fill="none" stroke="#d2c3a2" stroke-width="1.15">
+            <ellipse cx="2" cy="-34" rx="10" ry="9"/>
+            <path d="M-7-33q5 11 11 9m5-12 2 4"/>
+          </g>
+          <path d="m-3-22 2 4 3-2m3-4 3 3 2-3" fill="none" stroke="#c4aa80" stroke-width="1.2"/>
+        </g>
+        <g id="avatar-scrapBlade" display="none">
+          <path d="M0 6v-13" stroke="#67503c" stroke-width="3.3"/>
+          <path d="M-2-6-3-18-1-22 2-23 3-19 6-21 6-13 2-6Z" fill="#85867a"/>
+          <path d="M-5-6H5m-5-13 3-2" fill="none" stroke="#bbae8e" stroke-width="1.15"/>
+          <path d="m2-14 2-2m-2 6 2-3" stroke="#815844" stroke-width="1.05"/>
+        </g>
+        <g id="avatar-spireSpear" display="none">
+          <path d="M0 34V-31" stroke="#705742" stroke-width="3"/>
+          <path d="M0-46 5-35 0-29-5-35Z" fill="#aeb1a7"/>
+          <path d="M0-44v11" stroke="#e0d6c1" stroke-width=".9"/>
+          <path d="M-2-28h4m-4 3h4" stroke="#b58360" stroke-width="1"/>
+        </g>
+        <g id="avatar-wardenShield" display="none">
+          <path d="M-11-13 11-13 10 1Q8 11 0 15-8 11-10 1Z" fill="#504f52" stroke="#ad8d72" stroke-width="1.65"/>
+          <path d="M-7-8h14L6 2 0 10-6 2Z" fill="#676269"/>
+          <path d="m-4 4 4-10L4 4m-8 1h8" fill="none" stroke="#d7966e" stroke-width="1.25"/>
+        </g>
+        <g id="avatar-gravePriestHammer" display="none">
+          <path d="M0 10V-24" stroke="#423934" stroke-width="4.6" stroke-linecap="round"/>
+          <path d="M-13-19v-11l4-4H9l5 4v11l-4 5H-9Z" fill="#767c78" stroke="#3a4545" stroke-width="1.5"/>
+          <path d="M-11-27l3-4H8l4 4M-10-18H9m-6-13 1 12" fill="none" stroke="#c1b7a1" stroke-width="1.1"/>
+          <path d="m-3-24 3-3 3 3-3 4Z" fill="#535e59" stroke="#b3a583" stroke-width=".8"/>
+          <path d="M-2 2h4m-4 3h4m-4 3h4" stroke="#a18a72" stroke-width="1"/>
+        </g>
+        <g id="avatar-graveboundAxe" display="none">
+          <path d="M0 7v-26" stroke="#665040" stroke-width="3.6" stroke-linecap="round"/>
+          <path d="M-4-23q7-4 15-1l4 4-1 10q-8 2-14-3l-4 1Z" fill="#77766c" stroke="#3b3e36" stroke-width="1.3"/>
+          <path d="M11-23l4 3-1 10-4 1" fill="none" stroke="#ccc2ac" stroke-width="1"/>
+          <path d="m8-16 4-2 2 1-1 6-3 1 1-3-3-1Z" fill="#82464b" stroke="none"/>
+          <path d="m9-13 3-1" fill="none" stroke="#a96a68" stroke-width=".65"/>
+          <path d="M-2 1h4m-4 3h4" stroke="#a68b6e" stroke-width=".8"/>
+        </g>
+        <g id="avatar-hatchet" display="none">
+          <path d="M0 7v-29" stroke="#77583d" stroke-width="3.3"/>
+          <path d="M-2-23q8-3 13-1l2 10q-8 2-13-2Z" fill="#82827a"/>
+          <path d="m11-23 2 9-4 1" fill="none" stroke="#c7bfb0" stroke-width="1.1"/>
+        </g>
+        <g id="avatar-cudgel" display="none">
+          <path d="M-2 5-2-15l-3-6 2-8 6-2 3 3v8L3-14 2 5Z" fill="#796046"/>
+          <path d="m-1-25 2 8m2-10 1 5m-6 16h5m-5 3h5" stroke="#a28760" stroke-width="1"/>
+        </g>
+        <g id="avatar-hammer" display="none">
+          <path d="M0 6v-21" stroke="#604835" stroke-width="3.7"/>
+          <path d="M-9-14v-9l2-2H7l3 2v9l-3 1H-7Z" fill="url(#avatar-steel)"/>
+          <path d="M-6-22H6m-6 1v5" fill="none" stroke="#e4dbc4" stroke-width="1.1"/>
+        </g>
+        <g id="avatar-scattergun" display="none">
+          <path d="M-17 3-11-1H7v4H-5l-4 6-6-1Z" fill="#76563d" stroke="#3b3028"/>
+          <path d="M-6-4h28l2 2v4H-6Z" fill="#747771" stroke="#353832" stroke-width="1.15"/>
+          <path d="M-3-2h25m-24 2h25" fill="none" stroke="#aeaa96" stroke-width=".85"/>
+          <path d="M6 2h9v3H6Z" fill="#9b6f4d" stroke="#46382d"/>
+        </g>
+        <g id="avatar-crossbow" display="none">
+          <path d="M-13 3-8 0H20v3H1l-5 5h-7l2-4Z" fill="#78573b"/>
+          <path d="M7-10q10 4 8 10 2 6-8 10M7-10 3 0l4 10" fill="none" stroke="#c2b8a1" stroke-width="1.5"/>
+          <path id="avatar-loadedBolt" d="M3 0h20l-3-2m3 2-3 2" fill="none" stroke="#e4d9bd" stroke-width="1"/>
+        </g>
+        <g id="avatar-dagger" display="none">
+          <path d="M0 5V-5" stroke="#4b3632" stroke-width="3"/>
+          <path d="M-2.7-5-1.7-16 0-21 3-16 2.4-5Z" fill="url(#avatar-steel)"/>
+          <path d="M-4-5h8" stroke="#b79969" stroke-width="1.8"/>
+        </g>
+        <g id="avatar-bow" fill="none">
+          <path d="M-5-23Q5-15 1 0Q5 14-5 23" stroke="#2b241c" stroke-width="4"/>
+          <path d="M-5-23Q5-15 1 0Q5 14-5 23" stroke="#b88d59" stroke-width="2.4"/>
+          <path id="avatar-string" stroke="#e2d8b9" stroke-width=".85"/>
+        </g>
+        <path id="avatar-frontArm" fill="none" style="stroke:var(--near-sleeve,#789065)" stroke-linecap="round" stroke-width="7"/>
+        <path id="avatar-mendHand" d="M-2 3-4-1l1-1 2 2-1-5 1-1 1 4 1-5 1 1v4l2-3 1 1-2 6-1 3Z" fill="#d8ae84" stroke-width=".8" display="none"/>
+        <circle id="avatar-frontHand" r="3" fill="#d8ae84"/>
+        <g id="avatar-pilferCoin" opacity="0">
+          <circle r="2.5" fill="#d2a75b" stroke="#6d5132" stroke-width=".65"/>
+          <path d="M0-1.4v2.8m-1.3-1.4h2.6" stroke="#f0d389" stroke-width=".65"/>
+        </g>
+        <g id="avatar-backupHorn" opacity="0">
+          <g class="goblin-whistle">
+            <path d="M-6-2q7 1 14-3l9-3 2 3-3 3-9 2-11 2Z" fill="#cabb97" stroke="#675542" stroke-width="1"/>
+            <path d="M7-3l6-2m-10 4 1-2m4 0 1-2m3 0 1-2" fill="none" stroke="#78634e" stroke-width=".9"/>
+          </g>
+          <g class="brass-horn">
+          <path d="M-6-2h5Q10-1 18-10l4 9Q12 5 1 1l-7-1Z" fill="#a67f47" stroke="#4d3b2b"/>
+          <path d="M2-1Q11 0 18-8" fill="none" stroke="#dec087" stroke-width="1.05"/>
+          <ellipse cx="20" cy="-5.25" rx="1.35" ry="4.7" transform="rotate(-23 20 -5.25)" fill="#745338" stroke="#d1aa6f" stroke-width="1"/>
+          <path d="m7 1 1-3m3 2 1-3" stroke="#d1aa6f" stroke-width="1"/>
+          </g>
+        </g>
+        <g id="avatar-rotContact" opacity="0">
+          <path d="M0-4 4-5 6-2 4 0 5 3 2 4-1 2-3 2-4-1Z" fill="#726d4d" stroke="#514d3d" stroke-width=".9"/>
+          <path d="M1-2h3m-2 3 1 1" stroke="#a99b72" stroke-width=".95" fill="none" stroke-linecap="round"/>
+        </g>
+        <g id="avatar-tobyPipe" opacity="0">
+          <path d="M-9-2Q-4-1 0-1h5" fill="none" stroke="#33231b" stroke-width="1.65" stroke-linecap="round"/>
+          <path d="M2-5h7L8-1Q6 2 3 0Z" fill="#7f5234" stroke="#30241b" stroke-width="1"/>
+          <ellipse cx="5.7" cy="-5" rx="3.4" ry="1.1" fill="#392820" stroke="#241b17" stroke-width=".6"/>
+          <ellipse id="avatar-tobyEmber" cx="5.7" cy="-5" rx="1.65" ry=".75" fill="#ff9752" stroke="none"/>
+          <path id="avatar-tobySmoke" d="M0 0q-4-3-1-6t0-6q-3-3 1-6m2 14q3-3 1-6" fill="none" stroke="#d8d2bf" stroke-width=".95" stroke-linecap="round" opacity="0"/>
+        </g>
+        <path class="shaman-only" id="avatar-ritualHandPaint" d="m-1.2-1.6 .8 2.8m1-3 .8 2.5" fill="none" stroke="#171411" stroke-width=".72" stroke-linecap="round"/>
+      </g>
+      <g fill="none" stroke-linecap="round" pointer-events="none">
+        <path id="avatar-wind" d="M12 73q15 5 31-3t35-4M20 56q14 5 27-2t25-3M14 82q14 2 24-3" stroke="#b5d9bb" stroke-width="1.25" opacity="0"/>
+        <path id="avatar-slash" d="M62 33Q87 44 76 63" stroke="#e8d9b8" stroke-width="1.6" opacity="0"/>
+        <g id="avatar-castSpark" opacity="0">
+          <path id="avatar-castPlume" d="M0 0Q10-2 19-8Q29-15 39-12Q35-7 42-4Q49-3 49 0Q46 3 39 5Q32 8 38 13Q25 14 18 8Q9 3 0 0Z" style="fill:var(--magic-outer,#b96e49)" opacity=".68"/>
+          <path d="M0 0Q13-4 25-6Q36-8 42-4Q33-5 27 0Q32 4 39 6Q24 7 17 4Z" style="fill:var(--magic-inner,#efaf72)" opacity=".83"/>
+          <path d="M2 0Q14-1 23-2Q15 2 4 1Z" style="fill:var(--magic-core,#f7d8a0)"/>
+          <path id="avatar-scorchingFront" d="M24-4q9-13 22-13l-3 5 8-1q10 5 10 12-3 8-13 11l-8-1 4 6Q32 14 24 5q11 3 18-3-8-8-18-6Z" fill="#df804b" opacity="0"/>
+          <path id="avatar-castWave" d="M37-13Q49-8 49 0Q48 8 37 14" fill="none" stroke="#f0c18d" stroke-width="1.25" opacity=".7"/>
+          <path d="m31-10 7-6m-9 26 7 4m8-21 5-3m-5 18 7 3" fill="none" stroke="#d5a275" stroke-width="1.15"/>
+          <circle cx="48" cy="-12" r="1.3" fill="#d6a980" opacity=".72"/>
+          <circle cx="51" cy="9" r="1.1" fill="#d6a980" opacity=".7"/>
+          <circle cx="37" cy="18" r="1.6" fill="#ba8b67" opacity=".55"/>
+        </g>
+        <g id="avatar-bloodWisp" opacity="0">
+          <path d="M-15 2Q-10-8-3-3T14 0M-9 4Q-2 9 7 1" stroke="#a33b4a" stroke-width="2"/>
+          <path d="M-5-1Q3-5 8 0t5 0" stroke="#db727b" stroke-width="1.15"/>
+          <circle cx="13" cy="0" r="2.4" fill="#e29091"/>
+          <circle cx="-12" cy="-4" r="1.25" fill="#933647"/>
+        </g>
+        <path id="avatar-rushDust" d="M23 91q-5-4-14-2m9 6q-6-2-13 0m43-2q-4-4-11-3" fill="none" stroke="#c0a482" stroke-width="1.4" opacity="0"/>
+        <g id="avatar-thrownNet" opacity="0" stroke="#c2ab81" stroke-width="1.05">
+          <path d="m-15 0 7-10 17 2L16 2l-8 8-16-1Z" fill="#7c6b4e" fill-opacity=".22"/>
+          <path d="m-14 0 22 10M-8-10 16 2M9-8-8 9M-15 0 9-8M16 2-8 9M-8-10 8 10" fill="none" opacity=".8"/>
+          <circle cx="-14" cy="0" r="1.5" fill="#847a66"/>
+          <circle cx="16" cy="2" r="1.5" fill="#847a66"/>
+          <circle cx="8" cy="10" r="1.35" fill="#847a66"/>
+          <circle cx="-8" cy="-10" r="1.35" fill="#847a66"/>
+        </g>
+        <path id="avatar-thrownStone" d="m-4 1 1-4 5-1 3 3-2 4-5 1Z" fill="#a59b87" stroke="#534a3d" stroke-width="1" opacity="0"/>
+        <path id="avatar-dirtPellet" d="M-3 1q-1-4 2-4 3-1 4 2 2 2-1 3Z" fill="#9c7755" opacity="0"/>
+        <g id="avatar-dirtDust" opacity="0">
+          <path d="M-18 3q-2-4 7-5-3-7 6-6 5-8 10-3 8-2 10 6 8 1 7 6Z" fill="#967e5f" opacity=".75"/>
+          <path d="m-15-4-4-3m10-4-2-5m21 5 4-5m1 9 5-2" stroke="#d0b08a" stroke-width="1"/>
+        </g>
+        <g id="avatar-targetRoots" opacity="0">
+          <path d="M18 95q11-8 17-4m10 4q10-8 18-2" stroke="#857558" stroke-width="1.25"/>
+          <path id="avatar-targetRootVines" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"
+            d="M20 95q6-14 17-13t6-10q-4-4-7 4t9 12q9 4 13-1M57 95q-2-11-13-13t-16 2q-3 5 5 7m11-7 7-10"
+            stroke="#b49d68" stroke-width="1.8"/>
+        </g>
+        <g id="avatar-emberKnit" opacity="0">
+          <path d="M0-6q15 13 29 0M4-10q13 6 23-1" stroke="#dc986a" stroke-width="1.25"/>
+          <path d="M11-11v-3m8 2v-6m9 5v-3" stroke="#f1b581" stroke-width="1.05"/>
+        </g>
+        <g id="avatar-enfeebleMist" opacity="0">
+          <path d="M-19 0q8-9 14-2t14 0q-6 9-13 5t-15-3Z" fill="#62684b" opacity=".66"/>
+          <path d="M-18 0q8-6 14-2t15 0m-20 6q9 4 15 0" stroke="#a3a584" stroke-width="1.25"/>
+          <path d="M7-6q-2 7 3 13m5-8q-3 6 0 10" stroke="#81846a" stroke-width="1.15"/>
+        </g>
+        <g id="avatar-scatterFlash" opacity="0">
+          <path d="M0 0 7-7 9-3 20-8 16-2 23 0 14 3 18 8 8 4 6 8Z" fill="#d9aa72"/>
+          <path d="M13-3 34-11m-17 11h23M13 4l20 9" fill="none" stroke="#dfc094" stroke-width="1.4"/>
+        </g>
+        <g id="avatar-driggsSmoke" opacity="0">
+          <path d="M-28 8q-7-8 6-14-2-12 11-12 6-10 16-2 10-4 17 6 12 1 14 11 9 5 3 12Z" fill="#68705d" opacity=".82"/>
+          <path d="M-23 2q11-9 23-3t26-1m-38-10q12 6 25 0" stroke="#a0a58a" stroke-width="1.3" fill="none" opacity=".68"/>
+        </g>
+        <g id="avatar-soulInhale" opacity="0" fill="none" stroke-linecap="round">
+          <path d="M47 32Q67 30 92 29L92 46Q66 38 47 32Z" style="fill:var(--drain-fog,#91b9d0)" fill-opacity=".055" stroke="none"/>
+          <path id="avatar-soulStream" style="stroke:var(--drain-light,#b5d0e1)" stroke-width="1.1" stroke-dasharray="8 5 3 6"/>
+          <path id="avatar-soulCoil" style="stroke:var(--drain-shadow,#81adca)" stroke-width=".9" stroke-dasharray="5 7 9 6" opacity=".7"/>
+          <g id="avatar-soulVapor" fill="none">
+            <path d="M-13-2q6-1 12 1m-8 4q6 0 9-1m5-4 7-1m-6 6 5-1m6-3 5-1" style="stroke:var(--drain-streak,#c1ddec)" stroke-width="1.05"/>
+          </g>
+        </g>
+        <g id="avatar-shadowTrail" opacity="0">
+          <path d="M-19 3Q-10-8 0-3q10-6 22 3Q13 8 2 5-10 10-19 3Z" fill="#494352" fill-opacity=".82"/>
+          <path d="M-15 3Q-6-3 2 0q7-5 13 0" stroke="#9d94ad" stroke-width="1.1"/>
+          <path d="m-8-5-7-3m1 13-8 2" stroke="#82798f" stroke-width="1"/>
+        </g>
+        <path id="avatar-shadowImpact" opacity="0" d="M-9 0Q0-7 10 0Q4 5-6 3Zm-2-5-5-3m23 4 6-2m-16 10-5 3" fill="#67616f" stroke="#aea6b7" stroke-width="1.3"/>
+        <g id="avatar-wailEcho" opacity="0">
+          <path d="M-4 0q14-8 27-7m-27 8q14 9 27 7M14-13q13 6 13 13t-13 14m12-19q11 6 11 19t-11 16" stroke="#ccd0d8" stroke-width="1.25"/>
+        </g>
+        <g id="avatar-unholyGround" opacity="0">
+          <ellipse cx="103" cy="94" rx="24" ry="4" fill="#483c34" fill-opacity=".85"/>
+          <path d="M79 94q8-7 16-2l7-4 7 3 10-3 8 6m-47 0 8 2m20 1 11-2" fill="none" stroke="#ac8a69" stroke-width="1.15"/>
+          <g id="avatar-graveBubbles" fill="#8d8061" stroke="#b6a17c" stroke-width=".85">
+            <circle cx="88" cy="90" r="2"/>
+            <circle cx="100" cy="87" r="2.9"/>
+            <circle cx="112" cy="91" r="2"/>
+            <circle cx="121" cy="87" r="1.45"/>
+          </g>
+          <g clip-path="url(#avatar-graveSurface)">
+          <g id="avatar-graveHands" fill="#a19477" stroke="#554a3f" stroke-width="1.05" stroke-linejoin="round">
+            <path d="M88 94l1-12-3-4 1-6 2 1v5l2 1 1-7 2 1-1 6 2 1 3-3 1 2-4 5-2 10Z"/>
+            <path d="M105 95l-2-12 2-6-4-5 1-2 4 4 2-6 2 1-1 6 3 1 3-5 2 1-3 7-5 5 2 11Z"/>
+            <path d="M118 95l3-8-1-5 3-6 2 1-2 5 2 1 3-3 1 2-3 6-3 7Z" fill="#7f7663"/>
+          </g>
+          </g>
+        </g>
+        <path id="avatar-heavyImpact" opacity="0" d="M0 0l7-6m-5 8h10m-11 2 7 5" fill="none" stroke="#ccb597" stroke-width="1.3"/>
+        <g id="avatar-tyrantCharges" opacity="0" fill="#b9d5b7" stroke="#eef0d1" stroke-width=".65">
+          <circle id="avatar-soulCharge1" cx="27" cy="30" r="1.6"/>
+          <circle id="avatar-soulCharge2" cx="23" cy="43" r="1.6"/>
+          <circle id="avatar-soulCharge3" cx="29" cy="55" r="1.6"/>
+          <circle id="avatar-soulCharge4" cx="51" cy="56" r="1.6"/>
+          <circle id="avatar-soulCharge5" cx="57" cy="38" r="1.6"/>
+        </g>
+        <g id="avatar-selfReanimate" opacity="0" fill="none" stroke-linecap="round">
+          <path d="M15 92q24 8 48-1m-45-4q17-8 40 0" stroke="#969c76" stroke-width="1.3"/>
+          <path d="M24 89q-10-9 1-17t4-17q10 9 1 20t-3 13m17 0q-5-12 6-21 6-6 4-16 10 11-2 21t-4 15" stroke="#b2c19a" stroke-width="1.55"/>
+          <path d="M33 73q-2-5 4-9m7-2 3-7m8 24 5-4" stroke="#ccd0ab" stroke-width="1.1"/>
+        </g>
+        <g id="avatar-graveGuardMend" opacity="0" fill="none" stroke="#9ebba5" stroke-linecap="round">
+          <path d="M-14 7Q-4-2 1 3T14-3m-25 1 3-4m10 0 3-4m7 1 2-5" stroke-width="1.3"/>
+          <path d="M-4-3h8M0-7v8" stroke="#c0ceb1" stroke-width="1.25"/>
+        </g>
+        <g id="avatar-graveGuardWard" opacity="0">
+          <path d="M-13-13H13L11 3Q8 10 0 14-8 10-11 3Z" fill="#829593" fill-opacity=".20" stroke="#a9b5ad" stroke-width="1.35"/>
+          <path d="M-8-8H8L7 2 0 8-7 2Z" fill="none" stroke="#889ca0" stroke-width=".95"/>
+          <path d="M-4-1H4M0-5v8" stroke="#c9c7a6" stroke-width="1.05"/>
+        </g>
+        <g id="avatar-graveDust" opacity="0">
+          <path d="M-22 1q4-7 13-7 3-6 11-4 9-5 19 4 9 2 8 7-5 4-17 4-10 5-20 1-10 1-14-5Z" fill="#a2977c" opacity=".48"/>
+          <path d="M-21 0q11-8 22-3t23 0m-29 8q10 1 21-3" stroke="#c4b89a" stroke-width="1.15" fill="none"/>
+          <path d="m-13-7-4-2m17-3 4-3m7 22 5 1m7-14 5-2" stroke="#d2c3a0" stroke-width="1" fill="none"/>
+          <circle cx="-5" cy="-10" r="1.1" fill="#ded0aa"/>
+          <circle cx="14" cy="-8" r="1.2" fill="#c7b898"/>
+          <circle cx="26" cy="5" r="1" fill="#b1a282"/>
+        </g>
+        <g id="avatar-infectionWisp" opacity="0">
+          <path d="M-14 1Q-5-6 1-1t12 2Q6 8-3 4Z" fill="#6a7154" opacity=".8"/>
+          <circle cx="-9" cy="-5" r="1.3" fill="#aaa67d"/>
+          <circle cx="3" cy="6" r="1.7" fill="#8b946f"/>
+          <circle cx="11" cy="-3" r="1.25" fill="#b1ad83"/>
+          <path d="M-8 0q5-3 9 0t9 1" fill="none" stroke="#bdba94" stroke-width="1"/>
+        </g>
+        <g id="avatar-darkSpirits" opacity="0">
+          <path d="M69 84q-7-11 4-16t4-19q13 10 2 23t-5 13M83 85q10-9 5-18t8-17q-5 10 1 17t-8 18" stroke="#a78cbb" stroke-width="1.5"/>
+          <path d="M62 89q17-10 38-4m-32 8q15-7 34-4" stroke="#824959" stroke-width="1.2"/>
+          <circle cx="77" cy="51" r="1.8" fill="#c7b3d4"/>
+          <circle cx="96" cy="54" r="1.4" fill="#c7b3d4"/>
+        </g>
+        <g id="avatar-resurrectLight" opacity="0">
+          <path d="M21 49q17 12 39 0M24 39q13 9 33 0" stroke="#c4e1b4" stroke-width="1.25"/>
+          <path d="M36 32v-8m7 5V17m7 15v-7" stroke="#f0e6ad" stroke-width="1.15"/>
+          <path d="M43 13v-7m-3 3.5h6" stroke="#f8ecc0" stroke-width="1.3"/>
+        </g>
+        <g id="avatar-mendBlessing" opacity="0">
+          <path d="M0-25v12m-5-10v6m10 1v8" stroke="#f5dfa1" stroke-width="1.2"/>
+          <path d="M0-9v8m-4-4h8" stroke="#fff0ba" stroke-width="1.5"/>
+          <circle cx="-5" cy="1" r="1" fill="#e9cd83"/>
+          <circle cx="6" cy="-2" r="1.1" fill="#e9cd83"/>
+        </g>
+        <path id="avatar-mendGlow" d="M25 35q12-8 25 0M27 51q12 7 23 0" stroke="#ebd38f" stroke-width="1.3" opacity="0"/>
+        <g id="avatar-hornSignal" opacity="0">
+          <path d="M0-4q6 4 0 8m5-12q10 8 0 16m7-20q13 12 0 24" stroke="#d8b77d" stroke-width="1.15"/>
+        </g>
+        <g id="avatar-shoutWave" opacity="0">
+          <path d="M0 0Q15-10 32-8M1 1Q15 11 34 10" stroke="#dbcdb3" stroke-width="1.15"/>
+          <path d="M12-1q10-3 18-2m-10 8 14 1" stroke="#bdb7a6" stroke-width="1"/>
+          <path d="M28-13q11 5 11 13t-10 14" stroke="#e8dec5" stroke-width="1.45"/>
+        </g>
+        <path id="avatar-chain" stroke="#a4adaa" stroke-width="1.35" stroke-dasharray="1.4 1" opacity="0"/>
+        <path id="avatar-grappleHook" d="M-5 0H2q5 0 5-4l-3 1M2 0q4 1 4 4L3 3" stroke="#d0d4c9" stroke-width="1.4" opacity="0"/>
+        <path id="avatar-bleedSlash" d="M60 37Q78 39 88 50Q77 46 72 47" stroke="#db927c" stroke-width="1.55" opacity="0"/>
+        <path id="avatar-backstabMark" d="M73 48l13-2m-11 5 8 2" stroke="#e9d1b5" stroke-width="1.55" opacity="0"/>
+        <path id="avatar-incoming" d="M0 0h13" stroke="#d2c3a6" stroke-width="1.3" opacity="0"/>
+        <path id="avatar-blockMark" d="m60 37 7-5m-5 9 9-1m-10 5 6 5" stroke="#eadab1" stroke-width="1.45" opacity="0"/>
+        <path id="avatar-hitMark" d="m50 41 6-3m-5 6 7-1" stroke="#d38b6c" stroke-width="1.7" opacity="0"/>
+        <g id="avatar-thrownKnife" opacity="0">
+          <path d="M-5 0h5" stroke="#9a7356" stroke-width="2"/>
+          <path d="M-1-2 8 0-1 2Z" fill="#d7d9ca"/>
+        </g>
+        <g id="avatar-boneShards" opacity="0" fill="#d9cfb2" stroke="#eee4c6" stroke-width=".72">
+          <path id="avatar-boneShardHigh" d="M-7 1-1-2 7 0-1 1Z"/>
+          <path id="avatar-boneShardMid" d="M-8 1-1-2 8 0 1 1Z"/>
+          <path id="avatar-boneShardLow" d="M-7 1-1-2 7 0-1 1Z"/>
+        </g>
+        <g id="avatar-arrow" opacity="0"><path d="M-13 0H7m-3-2 3 2-3 2m-14-2-3-2m3 2-3 2" stroke="#ece2c4" stroke-width="1"/></g>
+      </g>
+      </g>
+      </g>
+      <g id="avatar-graveMark" opacity="0" fill="none" stroke="#a7c2a4" stroke-width="1.15" pointer-events="none">
+        <circle r="13" stroke-dasharray="12 4 7 4" opacity=".75"/>
+        <circle r="7" stroke-opacity=".73"/>
+        <circle r="2.2" fill="#b8cfad" stroke="none"/>
+        <path d="M-18 0h7m22 0h7M0-18v7m0 22v7" stroke-linecap="round"/>
+      </g>
+    </svg>

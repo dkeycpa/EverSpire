@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#202b32"/><stop offset=".58" stop-color="#6b5842"/><stop offset="1" stop-color="#1a201e"/></linearGradient>
+ <linearGradient id="road" x2="0" y2="1"><stop stop-color="#777061"/><stop offset="1" stop-color="#302e2a"/></linearGradient>
+ <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#75634d"/><stop offset="1" stop-color="#302a25"/></linearGradient>
+ <radialGradient id="lamp"><stop stop-color="#ffd98b" stop-opacity=".85"/><stop offset="1" stop-color="#ffbd4d" stop-opacity="0"/></radialGradient>
+ <pattern id="stones" width="100" height="48" patternUnits="userSpaceOnUse"><path d="M0 1H100 M0 24H100 M0 47H100 M24 1V24 M72 24V47 M55 1V24" stroke="#c2b49a" stroke-opacity=".28" stroke-width="3" fill="none"/></pattern>
+</defs>
+<rect width="1600" height="700" fill="url(#sky)"/>
+<path d="M0 220L130 80 220 175 330 60 430 180 540 105 650 230 800 125 930 215 1050 95 1180 205 1310 80 1450 180 1600 90V390H0Z" fill="#182321" opacity=".9"/>
+<path d="M0 295L160 215 290 300 420 205 560 315 710 240 860 325 1010 220 1180 315 1320 220 1470 300 1600 240V430H0Z" fill="#27312b"/>
+<!-- left timber houses -->
+<g stroke="#1a1714" stroke-width="12" stroke-linejoin="round">
+ <path d="M-50 380V195L155 80 355 195V420Z" fill="url(#wall)"/><path d="M-65 205L155 55 380 205" fill="#392b22" stroke="#1c1713" stroke-width="22"/>
+ <path d="M25 240H95V325H25Z M170 240H245V325H170Z" fill="#b98b4d"/><path d="M15 235H105 M160 235H255" stroke="#211c18" stroke-width="16"/>
+ <path d="M75 390V320Q105 280 135 320V390Z" fill="#1b1713"/><path d="M-20 340H330" stroke="#8b6844" stroke-width="18"/>
+ <path d="M20 380H325V465H20Z" fill="#4b3526"/><path d="M0 370L350 370" stroke="#d0a66b" stroke-width="14"/>
+ <!-- right houses -->
+ <path d="M1250 390V190L1415 85 1610 190V440Z" fill="url(#wall)"/><path d="M1220 205L1415 55 1640 205" fill="#35271f" stroke-width="22"/>
+ <path d="M1300 240H1360V315H1300Z M1450 240H1510V315H1450Z" fill="#d1a15c"/><path d="M1288 235H1372 M1438 235H1522" stroke="#211c18" stroke-width="16"/>
+ <path d="M1370 435V335Q1415 285 1460 335V435Z" fill="#171410"/>
+</g>
+<!-- training hall in distance -->
+<g stroke="#171a18" stroke-width="13" stroke-linejoin="round"><path d="M620 330V165L800 40 980 165V350Z" fill="#5a5042"/><path d="M590 172L800 15 1010 172" fill="#292b28" stroke-width="24"/><path d="M755 350V245Q800 175 845 245V350Z" fill="#171916"/><path d="M675 210H720V260H675Z M880 210H925V260H880Z" fill="#e2ad59"/><path d="M800 80V145" stroke="#d4a44d" stroke-width="10"/></g>
+<!-- street perspective -->
+<path d="M650 315L950 315 1430 700H170Z" fill="url(#road)"/><path d="M650 315L950 315 1430 700H170Z" fill="url(#stones)" opacity=".9"/>
+<path d="M640 315L170 700 M960 315L1430 700" stroke="#c5a879" stroke-opacity=".35" stroke-width="10"/>
+<!-- market stalls -->
+<g stroke="#241b16" stroke-width="12" stroke-linejoin="round"><path d="M60 425V315H410V425Z" fill="#68442c"/><path d="M35 320L95 240H380L435 320Z" fill="#6f2e25"/><path d="M95 240L135 320H185L170 240 M245 240L260 320H310L320 240" fill="#c6a064" stroke-width="4"/><path d="M1180 430V320H1510V430Z" fill="#60432e"/><path d="M1150 325L1205 245H1485L1540 325Z" fill="#233f47"/><path d="M1205 245L1245 325H1295L1280 245 M1350 245L1365 325H1415L1425 245" fill="#b28b4e" stroke-width="4"/></g>
+<!-- glowing lamps -->
+<g><circle cx="125" cy="300" r="70" fill="url(#lamp)"/><circle cx="1480" cy="300" r="70" fill="url(#lamp)"/><circle cx="600" cy="335" r="45" fill="url(#lamp)"/><circle cx="1000" cy="335" r="45" fill="url(#lamp)"/><path d="M125 260V325 M1480 260V325 M600 310V355 M1000 310V355" stroke="#e3bd70" stroke-width="5"/><rect x="112" y="280" width="26" height="38" rx="4" fill="#e3a84f"/><rect x="1467" y="280" width="26" height="38" rx="4" fill="#e3a84f"/></g>
+<!-- barrels and flower beds -->
+<g><rect x="400" y="405" width="65" height="80" rx="8" fill="#4c3524" stroke="#211a15" stroke-width="8"/><path d="M400 430H465 M400 460H465" stroke="#a57b48" stroke-width="7"/><rect x="1130" y="405" width="65" height="80" rx="8" fill="#4c3524" stroke="#211a15" stroke-width="8"/><path d="M1130 430H1195 M1130 460H1195" stroke="#a57b48" stroke-width="7"/></g>
+<rect width="1600" height="700" fill="#080b0b" opacity=".2"/>
+</svg>

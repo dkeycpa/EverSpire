@@ -1,0 +1,2086 @@
+import { CARD_INFO, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, rollBetween, scaledEffect, scaledMana, swingBounds, WIND_REGEN_MULT } from "./data";
+import { banditAttackDeck, randomRankAndFile } from "./bandits";
+import { randomGoblinRank } from "./goblins";
+import { undeadSpec } from "./undead";
+import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
+
+export function shuffle<T>(list: T[]): T[] {
+  const next = [...list];
+  for (let index = next.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    const current = next[index]!;
+    next[index] = next[swap]!;
+    next[swap] = current;
+  }
+  return next;
+}
+
+export function drawCards(
+  draw: CardInst[],
+  discard: CardInst[],
+  count: number,
+): { draw: CardInst[]; discard: CardInst[]; drawn: CardInst[]; reshuffled: boolean } {
+  const pile = [...draw];
+  let bin = [...discard];
+  const drawn: CardInst[] = [];
+  let reshuffled = false;
+  while (drawn.length < count) {
+    if (pile.length === 0) {
+      if (bin.length === 0) break;
+      pile.push(...shuffle(bin));
+      bin = [];
+      reshuffled = true;
+    }
+    const card = pile.pop();
+    if (!card) break;
+    drawn.push(card);
+  }
+  return { draw: pile, discard: bin, drawn, reshuffled };
+}
+
+function living(list: Combatant[]): Combatant[] {
+  return list.filter((unit) => unit.alive).sort((a, b) => a.slot - b.slot);
+}
+
+function cloneCombatant(unit: Combatant): Combatant {
+  return {
+    ...unit,
+    mendEchoes: unit.mendEchoes?.map((echo) => ({ ...echo })),
+    windEchoes: unit.windEchoes?.map((echo) => ({ ...echo })),
+    tobyEchoes: unit.tobyEchoes?.map((echo) => ({ ...echo })),
+    fortitudes: unit.fortitudes?.map((echo) => ({ ...echo })),
+    backpack: [unit.backpack?.[0] ?? null, unit.backpack?.[1] ?? null],
+    bandit: unit.bandit ? { ...unit.bandit } : undefined,
+    banditDraw: unit.banditDraw ? [...unit.banditDraw] : undefined,
+    banditDiscard: unit.banditDiscard ? [...unit.banditDiscard] : undefined,
+    goblin: unit.goblin ? { ...unit.goblin, waves: unit.goblin.waves?.map((wave) => ({ ...wave })) } : undefined,
+    undead: unit.undead ? { ...unit.undead } : undefined,
+  };
+}
+
+function isBossCorpse(unit: Combatant): boolean {
+  return unit.ai === "boss" || unit.bandit?.tier === "boss" || unit.goblin?.tier === "boss" || unit.undead?.tier === "boss";
+}
+
+function attackMissesInSmoke(actor: Combatant, target: Combatant, label: string, events: CombatEvent[]): boolean {
+  const smokeApplies = actor.side === "ally" || Boolean(target.raisedFromId);
+  if (!smokeApplies || !target.goblin?.smokeTurns || Math.random() >= 2 / 3) return false;
+  events.push({ kind: "info", text: `${actor.name}'s ${label} misses in ${target.name}'s smoke screen.`, sourceId: actor.id, targetId: target.id, missed: true, updates: [snap(target), snap(actor)] });
+  return true;
+}
+
+function snap(unit: Combatant): CombatUpdate {
+  return {
+    id: unit.id,
+    hp: unit.hp,
+    barrier: unit.barrier,
+    mana: unit.mana,
+    alive: unit.alive,
+    justGuarded: unit.justGuarded,
+    slot: unit.slot,
+    stunned: Boolean(unit.stunned),
+    sheltered: Boolean(unit.sheltered),
+    bleed: unit.bleed ?? 0,
+    bleedTurns: unit.bleedTurns ?? 0,
+    windEchoes: (unit.windEchoes ?? []).map((echo) => ({ ...echo })),
+    tobyEchoes: (unit.tobyEchoes ?? []).map((echo) => ({ ...echo })),
+    mendEchoes: (unit.mendEchoes ?? []).map((echo) => ({ ...echo })),
+    maxHp: unit.maxHp,
+    asleep: unit.asleep ?? 0,
+    weakenedTurns: unit.weakenedTurns ?? 0,
+    rooted: Boolean(unit.rooted),
+    fortitudes: (unit.fortitudes ?? []).map((echo) => ({ ...echo })),
+    banditDraw: [...(unit.banditDraw ?? [])],
+    banditDiscard: [...(unit.banditDiscard ?? [])],
+    goblin: unit.goblin ? { ...unit.goblin, waves: unit.goblin.waves?.map((wave) => ({ ...wave })) } : undefined,
+    undead: unit.undead ? { ...unit.undead } : undefined,
+    infection: unit.infection ?? 0,
+    burnTurns: unit.burnTurns ?? 0,
+    tangled: Boolean(unit.tangled),
+  };
+}
+
+function weakenedPower(actor: Combatant, power: number): number {
+  return actor.side === "enemy" && (actor.weakenedTurns ?? 0) > 0 ? Math.round(power * 0.75) : power;
+}
+
+function applyDamage(target: Combatant, amount: number): { dealt: number; absorbed: number } {
+  const incoming = Math.max(0, Math.round(amount));
+  // Armor trims up to half of each hit, so even heavily armored Heroes remain
+  // vulnerable to repeated attacks. Block absorbs what is left afterwards.
+  const armored = Math.min(Math.max(0, target.armor ?? 0), Math.floor(incoming / 2));
+  let remaining = incoming - armored;
+  const barrierAbsorbed = Math.min(target.barrier, remaining);
+  target.barrier -= barrierAbsorbed;
+  remaining -= barrierAbsorbed;
+  const absorbed = armored + barrierAbsorbed;
+  const dealt = Math.min(target.hp, remaining);
+  target.hp -= dealt;
+  if (target.hp <= 0) {
+    target.hp = 0;
+    target.alive = false;
+    target.barrier = 0;
+    target.mendEchoes = [];
+    target.windEchoes = [];
+    target.tobyEchoes = [];
+  }
+  return { dealt, absorbed };
+}
+
+function weakest(list: Combatant[]): Combatant | undefined {
+  const pool = living(list);
+  pool.sort((a, b) => a.hp - b.hp || a.slot - b.slot);
+  return pool[0];
+}
+
+function strongest(list: Combatant[]): Combatant | undefined {
+  const pool = living(list);
+  pool.sort((a, b) => b.hp - a.hp || a.slot - b.slot);
+  return pool[0];
+}
+
+function mostWounded(list: Combatant[]): Combatant | undefined {
+  const pool = living(list);
+  pool.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot);
+  return pool[0];
+}
+
+function pickFoe(enemies: Combatant[]): Combatant | undefined {
+  return living(enemies)[0];
+}
+
+function chosenFoe(enemies: Combatant[], aim: string | undefined): Combatant | undefined {
+  const selectedId = aim && aim !== "auto" && aim !== "closest" ? aim : undefined;
+  return (selectedId ? living(enemies).find((unit) => unit.id === selectedId) : undefined) ?? pickFoe(enemies);
+}
+
+function exposed(allies: Combatant[]): Combatant[] {
+  return living(allies).filter((unit) => !unit.sheltered);
+}
+
+function closestFighter(allies: Combatant[], taunters: ReadonlySet<string>): Combatant | undefined {
+  const pool = exposed(allies);
+  const marked = pool.filter((unit) => taunters.has(unit.id));
+  return marked[0] ?? pool[0];
+}
+
+function rangedAim(
+  actor: Combatant,
+  enemies: Combatant[],
+  aim: string | undefined,
+): { target: Combatant | undefined; label: string } {
+  const nearest = living(enemies)[0];
+  if (!nearest) return { target: undefined, label: "ranged" };
+  const automatic = (): Combatant | undefined =>
+    huntsWeakest(actor.classId) ? weakest(enemies) : huntsStrongest(actor.classId) ? strongest(enemies) : nearest;
+  const chosen = !aim || aim === "auto" ? "auto" : aim;
+  if (chosen === "auto") {
+    const target = automatic();
+    if (!target) return { target: undefined, label: "ranged" };
+    const word = huntsWeakest(actor.classId) ? "weakest" : huntsStrongest(actor.classId) ? "strongest" : "";
+    return { target, label: word && target.id !== nearest.id ? `ranged, ${word}` : "ranged" };
+  }
+  if (chosen === "closest") return { target: nearest, label: "ranged, closest" };
+  const picked = living(enemies).find((unit) => unit.id === chosen);
+  if (!picked) {
+    const target = automatic();
+    return { target, label: target ? `ranged, ${target.name}` : "ranged" };
+  }
+  return { target: picked, label: `ranged, ${picked.name}` };
+}
+
+function pushStrike(
+  events: CombatEvent[],
+  actor: Combatant,
+  target: Combatant,
+  kind: "melee" | "magic",
+  power: number,
+  label: string,
+  level: number,
+): number {
+  if (attackMissesInSmoke(actor, target, label, events)) return 0;
+  if (power <= 0) {
+    events.push({
+      kind: "info",
+      text:
+        kind === "melee"
+          ? label.startsWith("ranged")
+            ? `${actor.name} looses a shot, but Strength grants no ranged damage.`
+            : `${actor.name} swings, but Strength grants no melee damage.`
+          : `${actor.name} looses a shot, but Wisdom grants no range damage.`,
+      sourceId: actor.id,
+      targetId: target.id,
+      updates: [],
+    });
+    return 0;
+  }
+  let swingNote = "";
+  if (kind === "melee" && actor.side === "ally" && !label.startsWith("ranged") && actor.melee > 0) {
+    const bounds = swingBounds(power, actor.melee, actor.dexterity ?? 0);
+    power = rollBetween(bounds.low, bounds.high);
+    if (bounds.low !== bounds.high) swingNote = ` Swing ${power}, from ${bounds.low} to ${bounds.high}.`;
+  }
+  power = weakenedPower(actor, power);
+  const result = applyDamage(target, power);
+  const normalizedLabel = label.toLowerCase();
+  const avatarAction = actor.goblin
+    ? normalizedLabel.includes("backstab") ? "backstab" : normalizedLabel.includes("fireball") ? "goblinFire" : kind === "magic" ? "magic" : "melee"
+    : actor.side === "enemy" && !actor.bandit
+      ? kind === "magic" ? "magic" : "melee"
+      : normalizedLabel.includes("grappl") ? "grapple"
+    : normalizedLabel.includes("backstab") ? "backstab"
+    : normalizedLabel.includes("scorching wave") ? "scorch"
+    : normalizedLabel.includes("take blood") ? "takeBlood"
+    : normalizedLabel.includes("piercing wind") ? "bow"
+    : normalizedLabel.includes("ranged") ? (kind === "magic" ? "magic" : "bow")
+    : kind === "magic" ? "magic" : "melee";
+  const parts = [`${actor.name} hits ${target.name} (${label}) for ${result.dealt}`];
+  if (result.absorbed > 0) parts.push(`— ${result.absorbed} caught on a barrier`);
+  let stolen = 0;
+  if (actor.classId === "rogue" && result.dealt > 0) {
+    stolen = Math.round(actor.blockPower * 0.2);
+    if (stolen > 0) parts.push(`— lifts ${stolen} credits`);
+  }
+  if (!target.alive) parts.push(`— ${target.name} falls`);
+  events.push({
+    kind,
+    avatarAction,
+    targetAction: result.absorbed > 0 && result.dealt === 0 ? "block" : target.alive ? "hit" : "fall",
+    attackSound: kind === "magic" ? "spell" : label.startsWith("ranged") ? "arrow" : "metal",
+    text: `${parts.join(" ")}.${swingNote}`,
+    sourceId: actor.id,
+    targetId: target.id,
+    amount: result.dealt,
+    absorbed: result.absorbed,
+    stolen,
+    updates: actor.id === target.id ? [snap(actor)] : [snap(target), snap(actor)],
+  });
+  return stolen;
+}
+
+function noteMana(events: CombatEvent[], cost: number) {
+  const last = events[events.length - 1];
+  if (!last || last.kind === "info") return;
+  last.text = last.text.replace(/\.$/, ` — spends ${cost} mana.`);
+}
+
+function payMana(actor: Combatant, cost: number, events: CombatEvent[], what: string): boolean {
+  if (cost <= 0) return true;
+  if (actor.mana < cost) {
+    events.push({
+      kind: "info",
+      text: "Not enough mana.",
+      sourceId: actor.id,
+      updates: [snap(actor)],
+    });
+    return false;
+  }
+  actor.mana -= cost;
+  return true;
+}
+
+function graft(actor: Combatant, allies: Combatant[], events: CombatEvent[]) {
+  if (actor.classId !== "necromancer" || actor.healPower <= 0) return;
+  const last = events[events.length - 1];
+  if (!last || last.kind !== "magic" || !last.amount) return;
+  const target = mostWounded(allies);
+  if (!target) return;
+  const before = target.hp;
+  target.hp = Math.min(target.maxHp, target.hp + actor.healPower);
+  const gained = target.hp - before;
+  if (gained <= 0) return;
+  events.push({
+    kind: "heal",
+    text: `${actor.name} pulls the wound back. ${target.name} regains ${gained}.`,
+    sourceId: actor.id,
+    targetId: target.id,
+    amount: gained,
+    updates: [snap(target)],
+  });
+}
+
+function thickenTaunts(
+  allies: Combatant[],
+  taunters: ReadonlySet<string>,
+  gains: { id: string; amount: number }[],
+  events: CombatEvent[],
+) {
+  for (const id of taunters) {
+    const actor = allies.find((unit) => unit.id === id && unit.alive);
+    if (!actor) continue;
+    const bonus = gains.filter((gain) => gain.id === id).reduce((sum, gain) => sum + Math.round(gain.amount * 0.1), 0);
+    if (bonus <= 0) continue;
+    actor.barrier += bonus;
+    events.push({
+      kind: "block",
+      avatarAction: "block",
+      targetAction: "block",
+      text: `${actor.name}'s taunt adds 10% to the barrier received this turn. +${bonus}, ${actor.barrier} in all.`,
+      sourceId: actor.id,
+      amount: bonus,
+      updates: [snap(actor)],
+    });
+  }
+}
+
+function resolveAlly(
+  actor: Combatant,
+  card: CardInst,
+  allies: Combatant[],
+  enemies: Combatant[],
+  events: CombatEvent[],
+  wards: Record<string, string>,
+  aims: Record<string, string>,
+  gifts: Record<string, string>,
+  taunters: Set<string>,
+  gains: { id: string; amount: number }[],
+  raisedCorpses: Combatant[],
+  level: number,
+): number {
+  const printed = cardRank(card);
+  const rank = effectiveRank(printed, actor.characterLevel ?? 1);
+  if (card.kind === "block" || card.kind === "taunt") {
+    if (card.kind === "taunt" && !payMana(actor, scaledMana(MANA_COST.taunt, rank), events, "Taunt")) return 0;
+    const lead = living(allies)[0];
+    const wanted = canWard(actor.classId) ? wards[actor.id] : actor.id;
+    const recipient = allies.find((unit) => unit.id === wanted && unit.alive) ?? actor;
+    const barrier = scaledEffect(actor.blockPower, rank);
+    recipient.barrier += barrier;
+    if (barrier > 0) gains.push({ id: recipient.id, amount: barrier });
+    let healed = 0;
+    if (actor.classId === "paladin" && actor.alive && actor.healPower > 0) {
+      const before = actor.hp;
+      actor.hp = Math.min(actor.maxHp, actor.hp + actor.healPower);
+      healed = actor.hp - before;
+    }
+    const placed = recipient.id === actor.id ? "" : ` on ${recipient.name}`;
+    const stacked = recipient.barrier > barrier ? `, ${recipient.barrier} in all` : "";
+    const mend = healed > 0 ? ` He mends himself for ${healed}.` : "";
+    const verb = card.kind === "taunt" ? "taunts" : actor.blockPower > 0 ? "blocks" : "guards";
+    const guard =
+      actor.blockPower > 0
+        ? `${verb}${placed}. Barrier ${barrier}${stacked}.${mend}`
+        : `${verb}, but Agility grants no block.${mend}`;
+    const pull = card.kind === "taunt" ? " Foes who strike the closest fighter turn on the nearest taunt this turn." : "";
+    if (card.kind === "taunt") taunters.add(actor.id);
+    events.push({
+      kind: "block",
+      text: `${actor.name} ${guard}${pull}`,
+      sourceId: actor.id,
+      targetId: recipient.id,
+      amount: barrier,
+      healing: healed,
+      healTargetId: healed > 0 ? actor.id : undefined,
+      updates: [snap(recipient), ...(recipient.id === actor.id ? [] : [snap(actor)])],
+    });
+    if (card.kind === "taunt") noteMana(events, scaledMana(MANA_COST.taunt, rank));
+    return 0;
+  }
+  if (card.kind === "grappling") {
+    if (!isTankClass(actor.classId)) {
+      events.push({ kind: "info", text: `${actor.name} cannot use Grappling.`, sourceId: actor.id, updates: [snap(actor)] });
+      return 0;
+    }
+    const target = chosenFoe(enemies, aims[actor.id]);
+    if (!target) return 0;
+    const start = events.length;
+    const stolen = pushStrike(events, actor, target, "melee", scaledEffect(actor.melee * 0.5, rank), "grappling", level);
+    if (events.slice(start).some((event) => event.missed) || !target.alive) return stolen;
+    target.stunned = true;
+    const boss = isBossCorpse(target);
+    const blockedByRoot = target.rooted || living(enemies).some((unit) => unit.id !== target.id && unit.slot < target.slot && unit.rooted);
+    if (!boss && !blockedByRoot) {
+      const priorSlot = target.slot;
+      for (const foe of living(enemies).filter((unit) => unit.id !== target.id && unit.slot < priorSlot).sort((a, b) => b.slot - a.slot)) foe.slot += 1;
+      target.slot = 1;
+    }
+    events.push({
+      kind: "info",
+      avatarAction: "enfeeble",
+      targetAction: "enfeeble",
+      text: boss ? `${target.name} is stunned by Grappling but holds its ground.` : blockedByRoot ? `${target.name} is stunned, but Root keeps it in place.` : `${target.name} is stunned and dragged to the front of the enemy line.`,
+      sourceId: actor.id,
+      targetId: target.id,
+      updates: living(enemies).map(snap),
+    });
+    return stolen;
+  }
+  if (card.kind === "enfeeble") {
+    if (actor.classId !== "shamon") {
+      events.push({ kind: "info", text: `${actor.name} cannot use Enfeeble.`, sourceId: actor.id, updates: [snap(actor)] });
+      return 0;
+    }
+    const target = rangedAim(actor, enemies, aims[actor.id]).target;
+    if (!target) return 0;
+    target.weakenedTurns = 4;
+    events.push({
+      kind: "info",
+      avatarAction: "root",
+      targetAction: "root",
+      text: `${actor.name} enfeebles ${target.name}. Its attacks deal 25% less damage for four turns.`,
+      sourceId: actor.id,
+      targetId: target.id,
+      updates: [snap(target), snap(actor)],
+    });
+    return 0;
+  }
+  if (card.kind === "root") {
+    if (!isCaster(actor.classId) && !isHealer(actor.classId)) {
+      events.push({ kind: "info", text: `${actor.name} cannot use Root.`, sourceId: actor.id, updates: [snap(actor)] });
+      return 0;
+    }
+    const target = rangedAim(actor, enemies, aims[actor.id]).target;
+    if (!target) return 0;
+    target.rooted = true;
+    events.push({
+      kind: "info",
+      text: `${actor.name} roots ${target.name}. It cannot move or make melee attacks this turn, but can still attack at range.`,
+      sourceId: actor.id,
+      targetId: target.id,
+      updates: [snap(target), snap(actor)],
+    });
+    return 0;
+  }
+  if (card.kind === "resurrect") {
+    if (actor.classId === "necromancer") {
+      const alreadyRaised = new Set([...allies, ...raisedCorpses].map((unit) => unit.raisedFromId).filter((id): id is string => Boolean(id)));
+      const fallen = enemies.filter((unit) => !unit.alive && !isBossCorpse(unit) && !alreadyRaised.has(unit.id));
+      const chosen = gifts[actor.id] ? fallen.find((unit) => unit.id === gifts[actor.id]) : undefined;
+      const target = chosen ?? [...fallen].sort((a, b) => a.slot - b.slot)[0];
+      if (!target) {
+        events.push({ kind: "info", text: `${actor.name} calls to the fallen, but no eligible enemy corpse answers.`, sourceId: actor.id, updates: [snap(actor)] });
+        return 0;
+      }
+      const occupied = new Set([...allies, ...raisedCorpses].filter((unit) => unit.alive).map((unit) => unit.slot));
+      const slot = [5, 6, 7].find((candidate) => !occupied.has(candidate));
+      if (slot == null) {
+        events.push({ kind: "info", text: `${actor.name} cannot make room for another risen corpse. Slots 5, 6, and 7 are occupied.`, sourceId: actor.id, updates: [snap(actor)] });
+        return 0;
+      }
+      const safeHp = Math.ceil(actor.maxHp * 0.1);
+      const bloodAvailable = Math.max(0, actor.hp - safeHp);
+      const raisedHp = Math.min(target.maxHp, bloodAvailable * 2);
+      const bloodSpent = Math.min(bloodAvailable, Math.ceil(raisedHp / 2));
+      if (raisedHp <= 0 || bloodSpent <= 0) {
+        events.push({ kind: "info", text: `${actor.name} is too weak to give blood without falling below 10% of his hit points.`, sourceId: actor.id, updates: [snap(actor)] });
+        return 0;
+      }
+      if (!payMana(actor, scaledMana(MANA_COST.resurrect, rank), events, "Resurrect")) return 0;
+      actor.hp -= bloodSpent;
+      const corpse: Combatant = {
+        ...target,
+        id: `risen-${target.id}`,
+        raisedFromId: target.id,
+        name: `Risen ${target.name}`,
+        subtitle: "Bound corpse",
+        side: "ally",
+        slot,
+        hp: raisedHp,
+        maxHp: target.maxHp,
+        mana: 0,
+        maxMana: 0,
+        barrier: 0,
+        alive: true,
+        stunned: false,
+        sheltered: false,
+        bleed: 0,
+        bleedTurns: 0,
+        asleep: 0,
+        infection: 0,
+        burnTurns: 0,
+        tangled: false,
+        banditDraw: target.banditDraw ? [...target.banditDraw] : undefined,
+        banditDiscard: target.banditDiscard ? [...target.banditDiscard] : undefined,
+        bandit: target.bandit ? { ...target.bandit, backupEvery: 0 } : undefined,
+        goblin: target.goblin ? { ...target.goblin, waves: undefined, smokeTurns: 0, focusTargetId: undefined } : undefined,
+      };
+      raisedCorpses.push(corpse);
+      events.push({
+        kind: "heal",
+        avatarAction: "resurrect",
+        targetAction: "resurrect",
+        text: `${actor.name} breathes blood and will into ${target.name}, giving ${bloodSpent} HP. The corpse rises with ${raisedHp} HP and will join at the end of the turn.`,
+        sourceId: actor.id,
+        // Animate the original defeated combatant: the risen ally is added to
+        // its new formation slot after this turn has finished.
+        targetId: target.id,
+        amount: raisedHp,
+        updates: [snap(actor), snap(corpse)],
+      });
+      noteMana(events, scaledMana(MANA_COST.resurrect, rank));
+      return 0;
+    }
+    if (!isHealer(actor.classId)) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} cannot use this rite. Only a Cleric, Shaman, or Necromancer can resurrect.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    const fallen = allies.filter((unit) => !unit.alive && unit.id !== actor.id);
+    const chosen = gifts[actor.id] ? fallen.find((unit) => unit.id === gifts[actor.id]) : undefined;
+    const target = chosen ?? [...fallen].sort((a, b) => a.slot - b.slot)[0];
+    if (!target) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} reaches to resurrect, but no ally has fallen.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    if (!payMana(actor, scaledMana(MANA_COST.resurrect, rank), events, "Resurrect")) return 0;
+    const hp = Math.min(target.maxHp, Math.max(1, Math.round(target.maxHp * 0.5 * effectFactor(rank))));
+    target.alive = true;
+    target.hp = Math.min(target.maxHp, hp);
+    target.barrier = 0;
+    target.bleed = 0;
+    target.bleedTurns = 0;
+    target.stunned = true;
+    target.sheltered = true;
+    events.push({
+      kind: "heal",
+      avatarAction: "resurrect",
+      targetAction: "resurrect",
+      text: `${actor.name} resurrects ${target.name} at ${target.hp} hit points. ${target.name} is stunned, and foes cannot single them out this turn.`,
+      sourceId: actor.id,
+      targetId: target.id,
+      amount: target.hp,
+      updates: [snap(actor), snap(target)],
+    });
+    noteMana(events, scaledMana(MANA_COST.resurrect, rank));
+    return 0;
+  }
+  if (card.kind === "backstab") {
+    if (actor.classId !== "rogue") {
+      events.push({
+        kind: "info",
+        text: `${actor.name} cannot backstab. Only a Rogue can.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    const target = chosenFoe(enemies, aims[actor.id]);
+    if (!target) return 0;
+    if (!payMana(actor, scaledMana(MANA_COST.backstab, rank), events, "Backstab")) return 0;
+    const stolen = pushStrike(events, actor, target, "melee", scaledEffect(actor.melee * 2, rank), "backstab", level);
+    if (actor.melee > 0) noteMana(events, scaledMana(MANA_COST.backstab, rank));
+    return stolen;
+  }
+  if (card.kind === "piercing-wind") {
+    if (actor.classId !== "ranger") {
+      events.push({
+        kind: "info",
+        text: `${actor.name} cannot catch Piercing Wind. Only a Ranger can.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    if (!payMana(actor, scaledMana(MANA_COST["piercing-wind"], rank), events, "Piercing Wind")) return 0;
+    const tick = scaledEffect((actor.manaRegen ?? 0) * WIND_REGEN_MULT, rank);
+    const bonus = 0.5 * effectFactor(rank);
+    const gained = grantFlatMana(actor, tick);
+    actor.windEchoes = [...(actor.windEchoes ?? []), { left: 3, amount: tick, bonus, rank: printed, no: card.no }];
+    events.push({
+      kind: "recover",
+      avatarAction: "wind",
+      text:
+        gained > 0
+          ? `${actor.name} catches Piercing Wind and draws back ${gained} mana. Ranged attacks deal half again as much while it lasts. It returns at the start of the next three turns.`
+          : `${actor.name} catches Piercing Wind, but mana is already full. Ranged attacks deal half again as much while it lasts. It returns at the start of the next three turns.`,
+      sourceId: actor.id,
+      amount: gained,
+      updates: [snap(actor)],
+    });
+    noteMana(events, scaledMana(MANA_COST["piercing-wind"], rank));
+    return 0;
+  }
+  if (card.kind === "old-toby") {
+    if (actor.cast <= 0) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} calls on Old Toby, but Wisdom grants no mana.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    if (!payMana(actor, scaledMana(MANA_COST["old-toby"], rank), events, "Old Toby")) return 0;
+    const pool = living(allies);
+    const chosen = isCaster(actor.classId) && gifts[actor.id] ? pool.find((unit) => unit.id === gifts[actor.id]) : undefined;
+    const target = chosen ?? actor;
+    if (!target.alive) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} finds no one who can take Old Toby. The ${scaledMana(MANA_COST["old-toby"], rank)} mana is still spent.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    const gift = scaledEffect(actor.cast, rank);
+    const gained = grantFlatMana(target, gift);
+    const linger = isCaster(actor.classId);
+    if (linger) {
+      target.tobyEchoes = [...(target.tobyEchoes ?? []), { left: 3, amount: gift, classId: actor.classId ?? undefined, rank: printed, no: card.no }];
+    }
+    const who = target.id === actor.id ? "" : ` for ${target.name}`;
+    const again = linger ? " It returns at the start of the next three turns." : "";
+    events.push({
+      kind: "recover",
+      avatarAction: "oldToby",
+      text:
+        gained > 0
+          ? `${actor.name} invokes Old Toby${who} and draws back ${gained} mana.${again}`
+          : `${target.id === actor.id ? actor.name : target.name} is already full of mana.${again}`,
+      sourceId: actor.id,
+      targetId: target.id,
+      amount: gained,
+      updates: target.id === actor.id ? [snap(actor)] : [snap(target), snap(actor)],
+    });
+    noteMana(events, scaledMana(MANA_COST["old-toby"], rank));
+    return 0;
+  }
+  if (card.kind === "scorching-wave") {
+    if (actor.classId !== "wizard") {
+      events.push({
+        kind: "info",
+        text: `${actor.name} cannot unleash a Scorching Wave. Only a Wizard can.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    const foes = living(enemies);
+    const first = foes[0];
+    if (!first) return 0;
+    if (actor.cast <= 0) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} looses a Scorching Wave, but Wisdom grants no range damage.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    if (!payMana(actor, scaledMana(MANA_COST["scorching-wave"], rank), events, "Scorching Wave")) return 0;
+    const primary = Math.round(actor.cast * 1.1 * effectFactor(rank));
+    const spill = Math.round(actor.cast * 0.5 * effectFactor(rank));
+    let stolen = 0;
+    foes.forEach((foe, index) => {
+      if (!foe.alive) return;
+      const power = index === 0 ? primary : spill;
+      stolen += pushStrike(events, actor, foe, "magic", power, index === 0 ? "scorching wave" : "scorching wave, wash", level);
+      if (index === 0) noteMana(events, scaledMana(MANA_COST["scorching-wave"], rank));
+    });
+    return stolen;
+  }
+  if (card.kind === "give-blood") {
+    if (actor.classId !== "necromancer") {
+      events.push({
+        kind: "info",
+        text: `${actor.name} cannot give blood. Only a Necromancer can.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    const others = living(allies).filter((unit) => unit.id !== actor.id);
+    const chosen = gifts[actor.id] ? others.find((unit) => unit.id === gifts[actor.id]) : undefined;
+    const target = chosen ?? [...others].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
+    if (!target) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} has no one left to give blood to.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    if (!payMana(actor, scaledMana(MANA_COST["give-blood"], rank), events, "Give Blood")) return 0;
+    const offered = Math.round(actor.hp * 0.2 * effectFactor(rank));
+    const payable = Math.min(offered, Math.max(0, actor.hp - 1));
+    const room = Math.max(0, target.maxHp - target.hp);
+    const gained = Math.min(payable * 2, room);
+    const paid = gained > 0 ? Math.max(1, Math.round(gained / 2)) : 0;
+    if (paid <= 0 || gained <= 0) {
+      events.push({
+        kind: "info",
+        text: payable <= 0 ? `${actor.name} is too weak to give blood. The ${scaledMana(MANA_COST["give-blood"], rank)} mana is still spent.` : `${target.name} is already whole. The blood stays, and ${scaledMana(MANA_COST["give-blood"], rank)} mana is spent.`,
+        sourceId: actor.id,
+        targetId: target.id,
+        updates: [snap(actor), snap(target)],
+      });
+      return 0;
+    }
+    actor.hp -= paid;
+    target.hp += gained;
+    events.push({
+      kind: "heal",
+      avatarAction: "giveBlood",
+      targetAction: "bless",
+      text: `${actor.name} gives ${paid} hit points. ${target.name} receives ${gained}.`,
+      sourceId: actor.id,
+      targetId: target.id,
+      amount: gained,
+      updates: [snap(actor), snap(target)],
+    });
+    noteMana(events, scaledMana(MANA_COST["give-blood"], rank));
+    return 0;
+  }
+  if (card.kind === "take-blood") {
+    if (actor.classId !== "necromancer") {
+      events.push({
+        kind: "info",
+        text: `${actor.name} cannot take blood. Only a Necromancer can.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    const aimed = rangedAim(actor, enemies, aims[actor.id]);
+    const target = aimed.target;
+    if (!target) return 0;
+    if (actor.cast <= 0) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} reaches to take blood, but Wisdom grants no range damage.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    if (!payMana(actor, scaledMana(MANA_COST["take-blood"], rank), events, "Take Blood")) return 0;
+    const power = scaledEffect(actor.cast, rank);
+    const label = aimed.label.replace(/^ranged/, "take blood");
+    pushStrike(events, actor, target, "magic", power, label, level);
+    noteMana(events, scaledMana(MANA_COST["take-blood"], rank));
+    const dealt = events[events.length - 1]?.amount ?? 0;
+    const wanted = dealt * 2;
+    if (wanted > 0 && actor.alive) {
+      const before = actor.hp;
+      actor.hp = Math.min(actor.maxHp, actor.hp + wanted);
+      const gained = actor.hp - before;
+      if (gained > 0) {
+        events.push({
+          kind: "heal",
+          text: gained === wanted ? `${actor.name} takes ${gained}, twice the wound.` : `${actor.name} takes ${gained}. The pool is full.`,
+          sourceId: actor.id,
+          targetId: actor.id,
+          amount: gained,
+          updates: [snap(actor)],
+        });
+      }
+    }
+    return 0;
+  }
+  if (card.kind === "mend") {
+    const chosenId = isHealer(actor.classId) ? gifts[actor.id] : undefined;
+    const chosen = chosenId ? allies.find((unit) => unit.id === chosenId && unit.alive) : undefined;
+    if (isHealer(actor.classId) && chosenId && !chosen) {
+      if (!payMana(actor, scaledMana(MANA_COST.mend, rank), events, "Mend")) return 0;
+      events.push({
+        kind: "info",
+        text: `${actor.name}'s Mend was for a fighter who has fallen. It does not pass to anyone else.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return 0;
+    }
+    const target = isHealer(actor.classId) ? (chosen ?? mostWounded(allies)) : mostWounded(allies);
+    if (!target || actor.healPower <= 0) {
+      events.push({
+        kind: "info",
+        text:
+          actor.healPower <= 0
+            ? `${actor.name} reaches to mend, but Charisma grants no heal.`
+            : `${actor.name} finds no one to mend.`,
+        sourceId: actor.id,
+        updates: [],
+      });
+      return 0;
+    }
+    if (!payMana(actor, scaledMana(MANA_COST.mend, rank), events, "Mend")) return 0;
+    const heal = scaledEffect(actor.healPower, rank);
+    const gained = applyMend(target, heal);
+    const infectionRemoved = Math.min(5, target.infection ?? 0);
+    if (infectionRemoved > 0) target.infection = Math.max(0, (target.infection ?? 0) - infectionRemoved);
+    const extinguished = (target.burnTurns ?? 0) > 0;
+    if (extinguished) target.burnTurns = 0;
+    if (isHealer(actor.classId)) {
+      actor.mendEchoes = [...(actor.mendEchoes ?? []), { targetId: target.id, left: 3, amount: heal, rank: printed, no: card.no }];
+    }
+    const who = target.id === actor.id ? "himself" : target.name;
+    const linger = isHealer(actor.classId) ? " It returns at the start of the next three turns." : "";
+    events.push({
+      kind: "heal",
+      avatarAction: target.id === actor.id ? "bless" : "mend",
+      targetAction: target.id === actor.id ? undefined : "mendReceive",
+      text: `${gained > 0 ? `${actor.name} mends ${who} for ${gained}` : `${target.id === actor.id ? actor.name : target.name} is already whole`}, spending ${scaledMana(MANA_COST.mend, rank)} mana.${infectionRemoved ? ` Removes ${infectionRemoved} infection stack${infectionRemoved === 1 ? "" : "s"}.` : ""}${extinguished ? " The fire is extinguished." : ""}${linger}`,
+      sourceId: actor.id,
+      targetId: target.id,
+      amount: gained,
+      updates: actor.id === target.id ? [snap(actor)] : [snap(target), snap(actor)],
+    });
+    return 0;
+  }
+  const nearest = living(enemies)[0];
+  if (!nearest) return 0;
+  if (card.kind === "melee") {
+    const target = chosenFoe(enemies, aims[actor.id]);
+    if (!target) return 0;
+    const stolen = pushStrike(events, actor, target, "melee", scaledEffect(actor.melee, rank), "melee", level);
+    if (actor.classId === "paladin" && actor.alive && actor.healPower > 0) {
+      const before = actor.hp;
+      actor.hp = Math.min(actor.maxHp, actor.hp + actor.healPower);
+      const healed = actor.hp - before;
+      if (healed > 0) {
+        events.push({
+          kind: "heal",
+          text: `${actor.name} mends himself for ${healed}.`,
+          sourceId: actor.id,
+          targetId: actor.id,
+          amount: healed,
+          updates: [snap(actor)],
+        });
+      }
+    }
+    return stolen;
+  }
+  const casting = castsWithRanged(actor.classId);
+  const aimed = rangedAim(actor, enemies, aims[actor.id]);
+  const target = aimed.target;
+  if (!target) return 0;
+  const raw = casting ? actor.cast : actor.melee;
+  const base = scaledEffect(raw, rank);
+  const bonus = actor.classId === "ranger" ? actor.gustBonus ?? 0 : 0;
+  const power = bonus > 0 && base > 0 ? Math.round(base * (1 + bonus)) : base;
+  const manaCost = scaledMana(MANA_COST.ranged, rank);
+  if (!payMana(actor, manaCost, events, "A ranged attack")) return 0;
+  const label = bonus > 0 ? `${aimed.label}, wind` : aimed.label;
+  if (casting) {
+    const stolen = pushStrike(events, actor, target, "magic", power, label, level);
+    if (power > 0) noteMana(events, manaCost);
+    graft(actor, allies, events);
+    return stolen;
+  }
+  const stolen = pushStrike(events, actor, target, "melee", power, label, level);
+  if (power > 0) noteMana(events, manaCost);
+  return stolen;
+}
+
+function knifeTarget(allies: Combatant[]): Combatant | undefined {
+  const pool = exposed(allies);
+  return pool.find((unit) => !isTankClass(unit.classId)) ?? pool[0];
+}
+
+function banditBlow(enemy: Combatant, play: BanditPlay): { power: number; ranged: boolean; label: string } {
+  const mark = enemy.bandit!;
+  if (play === "melee") return { power: enemy.melee, ranged: false, label: "strike" };
+  if (play === "ranged") return { power: enemy.cast, ranged: true, label: "shot" };
+  if (mark.ability === "dirt") return { power: enemy.cast, ranged: true, label: "dirt bomb" };
+  if (mark.ability === "knife") return { power: enemy.cast, ranged: true, label: "thrown knife" };
+  if (mark.ability === "bleed") return { power: enemy.melee, ranged: false, label: "bleed strike" };
+  if (mark.ability === "pilfer") return { power: enemy.melee, ranged: false, label: "pilfer" };
+  if (mark.ability === "rush") return { power: enemy.melee, ranged: false, label: "bum rush" };
+  return { power: enemy.melee, ranged: false, label: "strike" };
+}
+
+function drawBanditPlay(enemy: Combatant): BanditPlay {
+  const mark = enemy.bandit!;
+  let draw = [...(enemy.banditDraw ?? [])];
+  let discard = [...(enemy.banditDiscard ?? [])];
+  if (draw.length === 0) {
+    draw = shuffle(discard.length > 0 ? discard : banditAttackDeck(mark));
+    discard = [];
+  }
+  const play = draw.pop() ?? "melee";
+  discard.push(play);
+  if (draw.length === 0) {
+    draw = shuffle(discard);
+    discard = [];
+  }
+  enemy.banditDraw = draw;
+  enemy.banditDiscard = discard;
+  return play;
+}
+
+function missAsleep(enemy: Combatant, events: CombatEvent[]): boolean {
+  const left = enemy.asleep ?? 0;
+  if (left <= 0) return false;
+  enemy.asleep = left - 1;
+  const tail = enemy.asleep > 0 ? ` ${enemy.asleep} ${enemy.asleep === 1 ? "turn remains" : "turns remain"}.` : " They wake.";
+  events.push({
+    kind: "info",
+    text: `${enemy.name} is asleep and misses the turn.${tail}`,
+    sourceId: enemy.id,
+    missed: true,
+    updates: [snap(enemy)],
+  });
+  return true;
+}
+
+function drinkPotion(
+  actor: Combatant,
+  potion: PotionId,
+  aim: string | undefined,
+  enemies: Combatant[],
+  events: CombatEvent[],
+): boolean {
+  if (potion === "heal") {
+    const gained = Math.min(POTION_RESTORE, Math.max(0, actor.maxHp - actor.hp));
+    if (gained <= 0) {
+      events.push({
+        kind: "info",
+        text: `${actor.name} is already at the top of the pool. Heal stays in the pack.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return false;
+    }
+    actor.hp += gained;
+    events.push({
+      kind: "heal",
+      text: `${actor.name} drinks Heal and regains ${gained}.`,
+      sourceId: actor.id,
+      amount: gained,
+      updates: [snap(actor)],
+    });
+    return true;
+  }
+  if (potion === "mana-juice") {
+    const gained = Math.min(POTION_RESTORE, Math.max(0, actor.maxMana - actor.mana));
+    if (gained <= 0) {
+      events.push({
+        kind: "info",
+        text: `${actor.name}'s mana is already full. Mana Juice stays in the pack.`,
+        sourceId: actor.id,
+        updates: [snap(actor)],
+      });
+      return false;
+    }
+    actor.mana += gained;
+    events.push({
+      kind: "recover",
+      text: `${actor.name} drinks Mana Juice and regains ${gained} mana.`,
+      sourceId: actor.id,
+      amount: gained,
+      updates: [snap(actor)],
+    });
+    return true;
+  }
+  if (potion === "fortitude") {
+    if (actor.hpBase == null) actor.hpBase = actor.maxHp;
+    const bonus = Math.max(1, Math.round(actor.hpBase * 0.1));
+    actor.maxHp += bonus;
+    actor.hp += bonus;
+    actor.fortitudes = [...(actor.fortitudes ?? []), { bonus, left: 5 }];
+    events.push({
+      kind: "heal",
+      text: `${actor.name} drinks Fortitude. The pool grows by ${bonus} for five turns.`,
+      sourceId: actor.id,
+      amount: bonus,
+      updates: [snap(actor)],
+    });
+    return true;
+  }
+  const cost = MANA_COST.ranged;
+  const foes = living(enemies);
+  const picked = aim ? foes.find((unit) => unit.id === aim) : undefined;
+  const target = picked ?? foes[0];
+  if (!target) {
+    events.push({
+      kind: "info",
+      text: `${actor.name} has no one left to throw Sleep at. It stays in the pack.`,
+      sourceId: actor.id,
+      updates: [snap(actor)],
+    });
+    return false;
+  }
+  if (!payMana(actor, cost, events, "Sleep")) return false;
+  target.asleep = 2;
+  events.push({
+    kind: "magic",
+    text: `${actor.name} throws Sleep at ${target.name}${cost > 0 ? `, spending ${cost} mana` : ""}. ${target.name} sleeps for two turns.`,
+    sourceId: actor.id,
+    targetId: target.id,
+    updates: [snap(target), snap(actor)],
+  });
+  return true;
+}
+
+function tickFortitude(allies: Combatant[], events: CombatEvent[]) {
+  for (const ally of allies) {
+    if (!ally.alive || !ally.fortitudes?.length) continue;
+    const next = [];
+    let lost = 0;
+    for (const echo of ally.fortitudes) {
+      const left = echo.left - 1;
+      if (left > 0) next.push({ bonus: echo.bonus, left });
+      else lost += echo.bonus;
+    }
+    ally.fortitudes = next;
+    if (lost <= 0) continue;
+    ally.maxHp = Math.max(ally.hpBase ?? 1, ally.maxHp - lost);
+    if (ally.hp > ally.maxHp) ally.hp = ally.maxHp;
+    events.push({
+      kind: "info",
+      text: `${ally.name}'s fortitude fades. The pool loses ${lost}.`,
+      sourceId: ally.id,
+      updates: [snap(ally)],
+    });
+  }
+}
+
+function banditStrike(
+  enemy: Combatant,
+  allies: Combatant[],
+  events: CombatEvent[],
+  purse: { left: number; taken: number },
+  level: number,
+  forced?: BanditPlay,
+  taunters: ReadonlySet<string> = new Set(),
+) {
+  const mark = enemy.bandit;
+  if (!mark) return;
+  if (missAsleep(enemy, events)) return;
+  const play = forced ?? drawBanditPlay(enemy);
+  const special = play === "special";
+  const knife = special && mark.ability === "knife";
+  const blow = banditBlow(enemy, play);
+  if (enemy.rooted && !blow.ranged) {
+    events.push({ kind: "info", text: `${enemy.name} strains against Root and cannot make a melee attack.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    return;
+  }
+  const target = knife ? knifeTarget(allies) : closestFighter(allies, taunters);
+  if (!target) {
+    if (living(allies).some((unit) => unit.sheltered)) {
+      events.push({
+        kind: "info",
+        text: `${enemy.name} cannot single anyone out.`,
+        sourceId: enemy.id,
+        updates: [],
+      });
+    }
+    return;
+  }
+  if (blow.power <= 0) return;
+  if (attackMissesInSmoke(enemy, target, blow.label, events)) return;
+  const result = applyDamage(target, weakenedPower(enemy, blow.power));
+  const avatarAction = blow.label === "dirt bomb" ? "dirtBomb"
+    : blow.label === "thrown knife" ? "knife"
+    : blow.label === "bleed strike" ? "bleed"
+    : blow.label === "pilfer" ? "pilfer"
+    : blow.label === "bum rush" ? "rush"
+    : blow.ranged ? "bow" : "melee";
+  const parts = [`${enemy.name} hits ${target.name} (${blow.label}) for ${result.dealt}`];
+  if (result.absorbed > 0) parts.push(`— ${result.absorbed} caught on a barrier`);
+  if (special && mark.ability === "pilfer" && result.dealt > 0 && purse.left > 0) {
+    const got = Math.min(purse.left, Math.round(purse.left * 0.02));
+    if (got > 0) {
+      purse.left -= got;
+      purse.taken += got;
+      parts.push(`— pilfers ${got} credits`);
+    }
+  }
+  if (mark.ability === "bleed" && result.dealt > 0) {
+    target.bleed = (target.bleed ?? 0) + 5;
+    target.bleedTurns = target.bleed;
+    parts.push(`— bleed ${target.bleed}`);
+  }
+  if (special && mark.ability === "dirt") {
+    if (result.dealt > 0 && result.absorbed === 0) {
+      target.stunned = true;
+      parts.push("— stunned for a turn");
+    } else if (result.absorbed > 0) {
+      parts.push("— the dirt bomb is blocked");
+    }
+  }
+  if (!target.alive) parts.push(`— ${target.name} falls`);
+  events.push({
+    kind: blow.ranged ? "magic" : "melee",
+    avatarAction,
+    targetAction: result.absorbed > 0 && result.dealt === 0 ? "block" : target.alive ? "hit" : "fall",
+    attackSound: blow.ranged ? "arrow" : "metal",
+    text: `${parts.join(" ")}.`,
+    sourceId: enemy.id,
+    targetId: target.id,
+    amount: result.dealt,
+    absorbed: result.absorbed,
+    updates: [snap(target), snap(enemy)],
+  });
+}
+
+function goblinTarget(enemy: Combatant, allies: Combatant[], taunters: ReadonlySet<string>): Combatant | undefined {
+  const focused = enemy.goblin?.focusTargetId ? allies.find((unit) => unit.id === enemy.goblin?.focusTargetId && unit.alive && !unit.sheltered) : undefined;
+  if (focused) return focused;
+  const pool = exposed(allies);
+  if (enemy.goblin?.id === "skirmisher" && Math.random() < 2 / 3) {
+    const soft = pool.find((unit) => !isTankClass(unit.classId));
+    if (soft) return soft;
+  }
+  return closestFighter(allies, taunters);
+}
+
+function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[], taunters: ReadonlySet<string>) {
+  const mark = enemy.undead;
+  if (!mark || missAsleep(enemy, events)) return;
+  const spec = undeadSpec(mark.id);
+  const special = Math.random() < (mark.tier === "boss" ? .38 : .28);
+  if (special && mark.id === "unhallowed") {
+    const guards = living(enemies).filter((unit) => unit.id !== enemy.id);
+    for (const guard of guards) {
+      const healed = Math.min(enemy.healPower || 240, guard.maxHp - guard.hp);
+      guard.hp += healed;
+      guard.barrier = Math.min(guard.maxHp * .15, guard.barrier + Math.round((enemy.healPower || 240) * .35));
+    }
+    events.push({ kind: "heal", avatarAction: "mendGuards", text: `${enemy.name} calls Unholy Restoration; nearby Undead recover and gain a bone ward.`, sourceId: enemy.id, targetId: guards[0]?.id, amount: enemy.healPower, updates: [...guards.map(snap), snap(enemy)] });
+    return;
+  }
+  if (special && mark.id === "grave-abomination") {
+    const healed = Math.min(160, enemy.maxHp - enemy.hp);
+    enemy.hp += healed;
+    enemy.barrier = Math.min(enemy.maxHp * .2, enemy.barrier + 120);
+    events.push({ kind: "heal", avatarAction: "unholyGround", text: `${enemy.name} raises Unholy Ground beneath itself, restoring ${healed} HP and gathering a ward of bone.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(enemy)] });
+    return;
+  }
+  if (special && mark.id === "gravebound") {
+    enemy.barrier = Math.min(enemy.maxHp * .25, enemy.barrier + 180);
+    events.push({ kind: "block", avatarAction: "unholyGround", text: `${enemy.name} anchors itself in Unholy Ground and gains ${enemy.barrier} barrier.`, sourceId: enemy.id, targetId: enemy.id, amount: enemy.barrier, updates: [snap(enemy)] });
+    return;
+  }
+  const target = closestFighter(allies, taunters);
+  if (!target) return;
+  if (enemy.rooted && mark.id === "rotting-zombie") {
+    events.push({ kind: "info", text: `${enemy.name} strains against Root and cannot lunge.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    return;
+  }
+  if (special && mark.id === "banshee") {
+    for (const victim of exposed(allies)) {
+      const result = applyDamage(victim, weakenedPower(enemy, Math.round(enemy.cast * .68)));
+      if (result.dealt > 0) victim.weakenedTurns = Math.max(victim.weakenedTurns ?? 0, 1);
+      events.push({ kind: "magic", avatarAction: "wail", targetAction: !victim.alive ? "fall" : result.absorbed ? "block" : "hit", attackSound: "spell", text: `${enemy.name}'s Wail strikes ${victim.name} for ${result.dealt}${result.absorbed ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: victim.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(victim), snap(enemy)] });
+    }
+    return;
+  }
+  let action: CombatEvent["avatarAction"] = mark.id === "specter" || mark.id === "undead-necromancer" || mark.id === "deathless" ? "shadow" : "melee";
+  let kind: CombatEvent["kind"] = "melee";
+  let power = enemy.melee;
+  let label = "melee attack";
+  if (special) {
+    if (mark.id === "rotting-zombie" || mark.id === "plaguebearer") { action = "rotGrab"; power = Math.round(enemy.melee * 1.45); label = "Rot Grab"; }
+    else if (mark.id === "skeleton-soldier") { action = "graveDust"; power = Math.round(enemy.melee * 1.35); label = "Grave Dust"; }
+    else if (mark.id === "skeletal-archer" || mark.id === "ancient") { action = mark.graveMarked ? "boneVolley" : "markGrave"; kind = "magic"; power = Math.round(enemy.cast * (mark.graveMarked ? 1.5 : .8)); label = mark.graveMarked ? "Bone Volley" : "Mark of the Grave"; mark.graveMarked = !mark.graveMarked; }
+    else if (mark.id === "wraith" || mark.id === "soul-eater") { action = mark.id === "wraith" ? "consumeSoul" : "lifeSiphon"; kind = "magic"; power = Math.round(enemy.cast * 1.15); label = mark.id === "wraith" ? "Consume Soul" : "Life Siphon"; }
+    else if (mark.id === "soul-tyrant") { action = "soulHarvest"; kind = "magic"; power = Math.round(enemy.cast * 1.4 * (1 + (mark.soulCharges ?? 0) * .12)); label = "Soul Harvest"; mark.soulCharges = Math.min(5, (mark.soulCharges ?? 0) + 1); }
+    else if (mark.id === "banshee") { action = "wail"; kind = "magic"; power = enemy.cast; label = "Wail"; }
+    else if (mark.id === "gravebound") { action = "unholyGround"; power = Math.round(enemy.melee * 1.2); label = "Unholy Ground"; }
+  } else if (["specter", "undead-necromancer", "deathless", "soul-tyrant"].includes(mark.id)) { kind = "magic"; power = enemy.cast; label = "shadow bolt"; action = "shadow"; }
+  if (enemy.rooted && kind === "melee") return;
+  const result = applyDamage(target, weakenedPower(enemy, power));
+  const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
+  if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
+  if (action === "rotGrab" && result.dealt > 0) { target.bleed = Math.max(target.bleed ?? 0, 15); target.bleedTurns = 3; parts.push("— rot festers for 3 turns"); }
+  if ((action === "consumeSoul" || action === "lifeSiphon" || action === "soulHarvest") && result.dealt > 0) {
+    const healed = Math.min(Math.round(result.dealt * .55), enemy.maxHp - enemy.hp);
+    enemy.hp += healed;
+    if (action === "soulHarvest") parts.push(`— draws ${healed} life; Soul Harvest grows stronger`);
+    else parts.push(`— drains ${healed} life`);
+  }
+  if (!target.alive) parts.push(`— ${target.name} falls`);
+  events.push({ kind, avatarAction: action, targetAction: !target.alive ? "fall" : result.absorbed && !result.dealt ? "block" : "hit", attackSound: kind === "magic" ? "spell" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+}
+
+function throwGoblinNets(enemies: Combatant[], allies: Combatant[], events: CombatEvent[]) {
+  for (const enemy of living(enemies)) {
+    if (enemy.goblin?.id !== "trapper" || Math.random() >= 0.25) continue;
+    const pool = exposed(allies);
+    const target = pool[Math.floor(Math.random() * pool.length)];
+    if (!target) continue;
+    target.stunned = true;
+    target.tangled = true;
+    events.push({ kind: "info", avatarAction: "net", targetAction: "snared", text: `${enemy.name} throws a net. ${target.name} is tangled and will miss the turn.`, sourceId: enemy.id, targetId: target.id, updates: [snap(target), snap(enemy)] });
+  }
+}
+
+function openGoblinSlot(enemies: Combatant[]): number | null {
+  const occupied = new Set(enemies.filter((unit) => unit.alive).map((unit) => unit.slot));
+  for (let slot = 1; slot <= 7; slot += 1) if (!occupied.has(slot)) return slot;
+  return null;
+}
+
+function addGoblinWave(enemies: Combatant[], events: CombatEvent[], amount: number, level: number, attackMultiplier: number, hpMultiplier: number, caller: Combatant) {
+  let spawned = 0;
+  for (let index = 0; index < amount; index += 1) {
+    const slot = openGoblinSlot(enemies);
+    if (slot == null) break;
+    const fresh = randomGoblinRank(level, slot, `${slot}-${Math.floor(Math.random() * 1_000_000)}`);
+    fresh.hp = fresh.maxHp = Math.round(fresh.maxHp * hpMultiplier);
+    fresh.melee = Math.round(fresh.melee * attackMultiplier);
+    fresh.cast = Math.round(fresh.cast * attackMultiplier);
+    enemies.push(fresh);
+    spawned += 1;
+    events.push({ kind: "heal", avatarAction: "backup", text: `${caller.name} calls a rank-and-file goblin into spot ${slot}.`, sourceId: caller.id, targetId: fresh.id, amount: fresh.maxHp, updates: [snap(fresh), snap(caller)] });
+  }
+  if (spawned < amount) events.push({ kind: "info", text: `${caller.name}'s call brings ${spawned} of ${amount} goblins; all seven spots are occupied.`, sourceId: caller.id, updates: [snap(caller)] });
+}
+
+function callGoblinThresholdWaves(enemies: Combatant[], events: CombatEvent[], level: number, attackMultiplier: number, hpMultiplier: number) {
+  const dead = enemies.filter((unit) => unit.goblin && !unit.alive).length;
+  const keeper = enemies.find((unit) => unit.goblin?.waves?.some((wave) => !wave.fired));
+  if (!keeper?.goblin?.waves) return;
+  for (const wave of keeper.goblin.waves) {
+    if (wave.fired || dead < wave.at) continue;
+    wave.fired = true;
+    addGoblinWave(enemies, events, wave.amount, level, attackMultiplier, hpMultiplier, keeper);
+  }
+}
+
+function callGoblinChanceBackups(enemies: Combatant[], events: CombatEvent[], round: number, level: number, attackMultiplier: number, hpMultiplier: number) {
+  for (const caller of living(enemies)) {
+    const chance = caller.goblin?.id === "warboss" || caller.goblin?.id === "elder" ? 1 / 3
+      : caller.goblin?.id === "shaman" || caller.goblin?.id === "soothsayer" ? 1 / 4 : 0;
+    if (chance > 0 && Math.random() < chance) addGoblinWave(enemies, events, 1, level, attackMultiplier, hpMultiplier, caller);
+  }
+  void round;
+}
+
+function goblinMend(enemy: Combatant, enemies: Combatant[], events: CombatEvent[]) {
+  const target = mostWounded(enemies);
+  if (!target || target.hp >= target.maxHp) {
+    events.push({ kind: "info", text: `${enemy.name} searches for a wound to mend, but the warband is whole.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    return;
+  }
+  const gained = Math.min(enemy.healPower, target.maxHp - target.hp);
+  target.hp += gained;
+  events.push({ kind: "heal", avatarAction: "knit", text: `${enemy.name} mends ${target.name} for ${gained}.`, sourceId: enemy.id, targetId: target.id, amount: gained, updates: [snap(target), snap(enemy)] });
+}
+
+function goblinInfect(enemy: Combatant, target: Combatant, events: CombatEvent[]) {
+  target.infection = (target.infection ?? 0) + 1;
+  events.push({ kind: "info", avatarAction: "infect", text: `${enemy.name} infects ${target.name}. Infection rises to ${target.infection} stack${target.infection === 1 ? "" : "s"}.`, sourceId: enemy.id, targetId: target.id, updates: [snap(target), snap(enemy)] });
+}
+
+function goblinFocus(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[]) {
+  const target = living(allies)[Math.floor(Math.random() * living(allies).length)];
+  if (!target) return;
+  for (const unit of living(enemies)) if (unit.goblin) unit.goblin.focusTargetId = target.id;
+  events.push({ kind: "info", avatarAction: "focus", text: `${enemy.name} points at ${target.name}. The warband focuses on that fighter this turn.`, sourceId: enemy.id, targetId: target.id, updates: living(enemies).map(snap) });
+}
+
+function goblinSacrifice(enemy: Combatant, enemies: Combatant[], events: CombatEvent[]) {
+  const adjacent = living(enemies).filter((unit) => unit.id !== enemy.id && unit.goblin && Math.abs(unit.slot - enemy.slot) === 1);
+  const victim = adjacent[0];
+  if (!victim) {
+    events.push({ kind: "info", text: `${enemy.name} reaches for a nearby goblin, but none can be sacrificed.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    return;
+  }
+  victim.hp = 0;
+  victim.alive = false;
+  const healed = Math.min(300, enemy.maxHp - enemy.hp);
+  enemy.hp += healed;
+  events.push({ kind: "heal", avatarAction: "sacrifice", text: `${enemy.name} sacrifices ${victim.name} and regains ${healed} HP.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(victim), snap(enemy)] });
+}
+
+function goblinShotgun(enemy: Combatant, allies: Combatant[], events: CombatEvent[]) {
+  for (const target of living(allies)) {
+    if (attackMissesInSmoke(enemy, target, "shotgun blast", events)) continue;
+    const scaledCap = Math.round(50 * enemy.cast / 132);
+    const result = applyDamage(target, weakenedPower(enemy, Math.min(scaledCap, enemy.cast)));
+    events.push({ kind: "magic", avatarAction: "shotgun", attackSound: "arrow", text: `${enemy.name}'s shotgun blasts ${target.name} for ${result.dealt}${result.absorbed > 0 ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+  }
+}
+
+function goblinSmoke(enemy: Combatant, enemies: Combatant[], events: CombatEvent[]) {
+  for (const unit of living(enemies)) if (unit.goblin) unit.goblin.smokeTurns = 1;
+  const subject = enemy.side === "ally" ? "Enemy attacks" : "Hero attacks";
+  events.push({ kind: "info", avatarAction: "smokeScreen", attackSound: "smoke", text: `${enemy.name} casts Smoke Screen! The battlefield fills with choking green-gray smoke; ${subject} have a 2-in-3 chance to miss until the next turn.`, sourceId: enemy.id, updates: living(enemies).map(snap) });
+}
+
+function goblinFire(enemy: Combatant, target: Combatant, events: CombatEvent[], level: number) {
+  pushStrike(events, enemy, target, "magic", enemy.cast, "fireball", level);
+  target.burnTurns = 3;
+  const last = events[events.length - 1];
+  if (last) {
+    last.text = `${last.text.replace(/\.$/, "")}. ${target.name} is burning for 50 damage at each of the next three turn ends.`;
+    last.updates = [...last.updates.filter((update) => update.id !== target.id), snap(target)];
+  }
+}
+
+function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[], taunters: ReadonlySet<string>, level: number) {
+  if (missAsleep(enemy, events)) return;
+  const id = enemy.goblin?.id;
+  const special = Math.random();
+  if (id === "cutthroat" && special < 0.25) {
+    if (enemy.rooted) {
+      events.push({ kind: "info", text: `${enemy.name} is held fast and cannot backstab.`, sourceId: enemy.id, updates: [snap(enemy)] });
+      return;
+    }
+    const target = goblinTarget(enemy, allies, taunters);
+    if (!target) return;
+    pushStrike(events, enemy, target, "melee", Math.round(enemy.melee * 1.75), "backstab", level);
+    return;
+  }
+  if (id === "shaman" && special < 0.25) {
+    goblinMend(enemy, enemies, events);
+    return;
+  }
+  if (id === "soothsayer" && special < 0.25) {
+    const target = goblinTarget(enemy, allies, taunters);
+    if (target) goblinInfect(enemy, target, events);
+    return;
+  }
+  if (id === "guntak" && special < 0.25) {
+    goblinShotgun(enemy, allies, events);
+    return;
+  }
+  if (id === "varkish" && special < 0.25) {
+    goblinSacrifice(enemy, enemies, events);
+    return;
+  }
+  if (id === "driggs" && special < 0.5) {
+    if (special < 0.25) goblinSmoke(enemy, enemies, events);
+    else {
+      const target = goblinTarget(enemy, allies, taunters);
+      if (target) goblinFire(enemy, target, events, level);
+    }
+    return;
+  }
+  const target = goblinTarget(enemy, allies, taunters);
+  if (!target) return;
+  const ranged = Math.random() < 0.5;
+  const power = ranged ? enemy.cast : enemy.melee;
+  if (enemy.rooted && !ranged) {
+    events.push({ kind: "info", text: `${enemy.name} strains against Root and cannot make a melee attack.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    return;
+  }
+  if (attackMissesInSmoke(enemy, target, ranged ? "ranged attack" : "melee attack", events)) return;
+  const result = applyDamage(target, weakenedPower(enemy, power));
+  const label = ranged ? "ranged attack" : "melee attack";
+  const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
+  if (result.absorbed > 0) parts.push(`— ${result.absorbed} absorbed`);
+  if (id === "soothsayer" && result.dealt > 0) {
+    target.infection = (target.infection ?? 0) + 1;
+    parts.push(`— infection ${target.infection}`);
+  }
+  if (!target.alive) parts.push(`— ${target.name} falls`);
+  events.push({ kind: ranged ? "magic" : "melee", avatarAction: ranged ? id === "scrapper" || id === "skirmisher" ? "bow" : "magic" : "melee", attackSound: ranged ? "arrow" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+}
+
+function reformRanks(enemies: Combatant[], events: CombatEvent[]) {
+  const ranks = enemies.filter((unit) => unit.alive && unit.bandit?.tier === "rank");
+  if (ranks.some((unit) => unit.rooted)) return;
+  if (ranks.length < 2) return;
+  const slots = ranks.map((unit) => unit.slot).sort((a, b) => a - b);
+  const byHp = [...ranks].sort((a, b) => b.hp - a.hp || a.slot - b.slot);
+  const changed = byHp.some((unit, index) => unit.slot !== slots[index]);
+  if (!changed) return;
+  byHp.forEach((unit, index) => {
+    unit.slot = slots[index]!;
+  });
+  events.push({
+    kind: "info",
+    text: `The rank and file shift. ${byHp[0]!.name} steps nearest the gap, and the wounded fall back.`,
+    updates: ranks.map(snap),
+  });
+}
+
+function openBanditSlot(enemies: Combatant[]): { slot: number; fallen?: Combatant } | null {
+  const livingSlots = new Set(enemies.filter((unit) => unit.alive).map((unit) => unit.slot));
+  if (livingSlots.size >= 7) return null;
+  for (let slot = 1; slot <= 7; slot += 1) {
+    if (livingSlots.has(slot)) continue;
+    const fallen = enemies.find((unit) => unit.slot === slot && !unit.alive);
+    return { slot, fallen };
+  }
+  return null;
+}
+
+function callBackup(enemies: Combatant[], events: CombatEvent[], round: number, level: number, attackMultiplier = 1, hpMultiplier = 1) {
+  for (const enemy of enemies) {
+    if (!enemy.alive || !enemy.bandit || enemy.bandit.backupEvery <= 0) continue;
+    if (round % enemy.bandit.backupEvery !== 0) continue;
+    const opening = openBanditSlot(enemies);
+    if (!opening) {
+      events.push({
+        kind: "info",
+        avatarAction: "backup",
+        text: `${enemy.name} calls for backup, but all seven spots are filled.`,
+        sourceId: enemy.id,
+        updates: [snap(enemy)],
+      });
+      continue;
+    }
+    const fresh = randomRankAndFile(level, opening.slot);
+    fresh.hp = fresh.maxHp = Math.round(fresh.maxHp * hpMultiplier);
+    fresh.melee = Math.round(fresh.melee * attackMultiplier);
+    fresh.cast = Math.round(fresh.cast * attackMultiplier);
+    fresh.banditDraw = shuffle(banditAttackDeck(fresh.bandit!));
+    fresh.banditDiscard = [];
+    if (opening.fallen) {
+      const index = enemies.indexOf(opening.fallen);
+      if (index >= 0) enemies[index] = fresh;
+      else enemies.push(fresh);
+    } else enemies.push(fresh);
+    const cleared = opening.fallen ? `${opening.fallen.name} is cleared from the spot. ` : "";
+    events.push({
+      kind: "heal",
+      avatarAction: "backup",
+      text: `${enemy.name} calls for backup. ${cleared}A ${fresh.name} takes spot ${opening.slot}.`,
+      sourceId: enemy.id,
+      targetId: fresh.id,
+      amount: fresh.maxHp,
+      updates: [snap(fresh), snap(enemy)],
+    });
+  }
+}
+
+function resolveEnemy(
+  enemy: Combatant,
+  allies: Combatant[],
+  enemies: Combatant[],
+  events: CombatEvent[],
+  taunters: ReadonlySet<string>,
+) {
+  if (missAsleep(enemy, events)) return;
+  const target = closestFighter(allies, taunters);
+  if (!target) {
+    if (living(allies).some((unit) => unit.sheltered)) {
+      events.push({
+        kind: "info",
+        text: `${enemy.name} cannot single anyone out.`,
+        sourceId: enemy.id,
+        updates: [],
+      });
+    }
+    return;
+  }
+
+  if (enemy.ai === "hex") {
+    const wounded = living(enemies)
+      .filter((unit) => unit.hp / unit.maxHp <= 0.35)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    if (wounded && enemy.healPower > 0) {
+      const before = wounded.hp;
+      wounded.hp = Math.min(wounded.maxHp, wounded.hp + enemy.healPower);
+      events.push({
+        kind: "heal",
+        avatarAction: "knit",
+        text: `${enemy.name} knits ${wounded.name} for ${wounded.hp - before}.`,
+        sourceId: enemy.id,
+        targetId: wounded.id,
+        amount: wounded.hp - before,
+        updates: [snap(wounded)],
+      });
+      return;
+    }
+    pushStrike(events, enemy, target, "magic", enemy.cast, "spell", 1);
+    return;
+  }
+
+  const canGuard = (enemy.ai === "guard" || enemy.ai === "boss") && enemy.blockPower > 0;
+  if (canGuard && !enemy.justGuarded && enemy.hp / enemy.maxHp <= 0.5) {
+    enemy.justGuarded = true;
+    enemy.barrier = enemy.blockPower;
+    events.push({
+      kind: "block",
+      avatarAction: "block",
+      text: `${enemy.name} braces. Barrier ${enemy.blockPower}.`,
+      sourceId: enemy.id,
+      amount: enemy.blockPower,
+      updates: [snap(enemy)],
+    });
+    return;
+  }
+  enemy.justGuarded = false;
+  if (enemy.rooted) {
+    events.push({ kind: "info", text: `${enemy.name} is held fast and cannot make a melee attack.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    return;
+  }
+  pushStrike(events, enemy, target, "melee", enemy.melee, "strike", 1);
+}
+
+function applyMend(target: Combatant, amount: number): number {
+  const before = target.hp;
+  target.hp = Math.min(target.maxHp, target.hp + Math.max(0, amount));
+  return target.hp - before;
+}
+
+function grantMana(ally: Combatant, mult: number): number {
+  const tick = (ally.manaRegen ?? 0) * mult;
+  if (!ally.alive || tick <= 0 || ally.mana >= ally.maxMana) return 0;
+  const before = ally.mana;
+  ally.mana = Math.min(ally.maxMana, ally.mana + tick);
+  return ally.mana - before;
+}
+
+function restoreMana(allies: Combatant[], events: CombatEvent[]) {
+  for (const ally of allies) {
+    const gained = grantMana(ally, 1);
+    if (gained <= 0) continue;
+    events.push({
+      kind: "recover",
+      text: `${ally.name} draws back ${gained} mana.`,
+      silent: true,
+      sourceId: ally.id,
+      targetId: ally.id,
+      amount: gained,
+      updates: [snap(ally)],
+    });
+  }
+}
+
+function grantFlatMana(ally: Combatant, amount: number): number {
+  if (!ally.alive || amount <= 0 || ally.mana >= ally.maxMana) return 0;
+  const before = ally.mana;
+  ally.mana = Math.min(ally.maxMana, ally.mana + amount);
+  return ally.mana - before;
+}
+
+function effectsSince(events: CombatEvent[], from: number): Pick<CardPlay, "damage" | "healing" | "barrier" | "mana"> {
+  let damage = 0;
+  let healing = 0;
+  let barrier = 0;
+  let mana = 0;
+  for (const event of events.slice(from)) {
+    const amount = event.amount ?? 0;
+    if (event.kind === "melee" || event.kind === "magic") damage += amount;
+    else if (event.kind === "heal") healing += amount;
+    else if (event.kind === "block") barrier += amount;
+    else if (event.kind === "recover") mana += amount;
+  }
+  return { damage, healing, barrier, mana };
+}
+
+function noteEcho(
+  plays: CardPlay[],
+  classId: ClassId | null,
+  kind: CardPlay["kind"],
+  rank: number | undefined,
+  effect: { healing?: number; mana?: number },
+  serial?: number,
+) {
+  if (!classId) return;
+  const healing = effect.healing ?? 0;
+  const mana = effect.mana ?? 0;
+  if (healing <= 0 && mana <= 0) return;
+  plays.push({
+    classId,
+    kind,
+    rank: cardRank({ rank }),
+    serial: serial && serial > 0 ? Math.floor(serial) : 0,
+    uses: 0,
+    damage: 0,
+    healing,
+    barrier: 0,
+    mana,
+  });
+}
+
+function tickTobyEchoes(allies: Combatant[], events: CombatEvent[], plays: CardPlay[]) {
+  for (const ally of allies) {
+    if (!ally.alive) continue;
+    const queue = (ally.tobyEchoes ?? []).map((echo) => ({ ...echo }));
+    if (queue.length === 0) continue;
+    const done: TobyEcho[] = [];
+    for (let index = 0; index < queue.length; index += 1) {
+      const echo = queue[index]!;
+      const remain = echo.left - 1;
+      if (remain > 0) done.push({ left: remain, amount: echo.amount, classId: echo.classId, rank: echo.rank, no: echo.no });
+      ally.tobyEchoes = [...done, ...queue.slice(index + 1)];
+      const gained = grantFlatMana(ally, echo.amount);
+      const tail = remain > 1 ? `${remain} turns remain.` : remain === 1 ? "1 turn remains." : "Old Toby's aid ends.";
+      events.push({
+        kind: "recover",
+        text:
+          gained > 0
+            ? `${ally.name} draws ${gained} mana from Old Toby. ${tail}`
+            : `${ally.name}'s Old Toby returns, but mana is already full. ${tail}`,
+        silent: true,
+        sourceId: ally.id,
+        targetId: ally.id,
+        amount: gained,
+        updates: [snap(ally)],
+      });
+      noteEcho(plays, echo.classId ?? ally.classId, "old-toby", echo.rank, { mana: gained }, echo.no);
+    }
+  }
+}
+
+function tickWindEchoes(allies: Combatant[], events: CombatEvent[], plays: CardPlay[]) {
+  for (const ally of allies) {
+    if (!ally.alive) continue;
+    const queue = (ally.windEchoes ?? []).map((echo) => ({ ...echo }));
+    if (queue.length === 0) continue;
+    const done: WindEcho[] = [];
+    for (let index = 0; index < queue.length; index += 1) {
+      const echo = queue[index]!;
+      const remain = echo.left - 1;
+      if (remain > 0) done.push({ left: remain, amount: echo.amount, bonus: echo.bonus, rank: echo.rank, no: echo.no });
+      ally.windEchoes = [...done, ...queue.slice(index + 1)];
+      const gained = grantFlatMana(ally, echo.amount);
+      const tail = remain > 1 ? `${remain} turns remain.` : remain === 1 ? "1 turn remains." : "That wind ends.";
+      events.push({
+        kind: "recover",
+        text:
+          gained > 0
+            ? `${ally.name}'s Piercing Wind draws back ${gained} mana. ${tail}`
+            : `${ally.name}'s Piercing Wind returns, but mana is already full. ${tail}`,
+        silent: true,
+        sourceId: ally.id,
+        targetId: ally.id,
+        amount: gained,
+        updates: [snap(ally)],
+      });
+      noteEcho(plays, ally.classId, "piercing-wind", echo.rank, { mana: gained }, echo.no);
+    }
+  }
+}
+
+function stripFallenMends(allies: Combatant[], events: CombatEvent[]) {
+  const changed: Combatant[] = [];
+  const names: string[] = [];
+  for (const actor of allies) {
+    const echoes = actor.mendEchoes ?? [];
+    if (echoes.length === 0) continue;
+    const kept: MendEcho[] = [];
+    for (const echo of echoes) {
+      const target = allies.find((unit) => unit.id === echo.targetId);
+      if (target?.alive) kept.push(echo);
+      else if (target && !names.includes(target.name)) names.push(target.name);
+    }
+    if (kept.length === echoes.length) continue;
+    actor.mendEchoes = kept;
+    changed.push(actor);
+  }
+  if (changed.length === 0) return;
+  const who = names.length > 0 ? names.join(" and ") : "a fallen fighter";
+  events.push({
+    kind: "info",
+    text: names.length === 1 ? `${who} has fallen. The mend on them is lost.` : `The mend on ${who} is lost.`,
+    updates: changed.map(snap),
+  });
+}
+
+function tickMendEchoes(allies: Combatant[], events: CombatEvent[], plays: CardPlay[]) {
+  stripFallenMends(allies, events);
+  for (const actor of allies) {
+    if (!actor.alive || !isHealer(actor.classId)) continue;
+    const queue = (actor.mendEchoes ?? []).map((echo) => ({ ...echo }));
+    if (queue.length === 0) continue;
+    const done: MendEcho[] = [];
+    for (let index = 0; index < queue.length; index += 1) {
+      const echo = queue[index]!;
+      const target = allies.find((unit) => unit.id === echo.targetId && unit.alive);
+      if (!target) {
+        actor.mendEchoes = [...done, ...queue.slice(index + 1)];
+        events.push({
+          kind: "info",
+          text: `${actor.name}'s mend was for a fighter who has fallen. It does not pass to anyone else.`,
+          sourceId: actor.id,
+          updates: [snap(actor)],
+        });
+        continue;
+      }
+      const remain = echo.left - 1;
+      if (remain > 0) done.push({ targetId: echo.targetId, left: remain, amount: echo.amount, rank: echo.rank, no: echo.no });
+      actor.mendEchoes = [...done, ...queue.slice(index + 1)];
+      const tail = remain > 1 ? `${remain} turns remain.` : remain === 1 ? "1 turn remains." : "That blessing ends.";
+      if (echo.amount <= 0) continue;
+      const gained = applyMend(target, echo.amount);
+      const who = target.id === actor.id ? "himself" : target.name;
+      events.push({
+        kind: "heal",
+        text: `${gained > 0 ? `${actor.name}'s mend returns and heals ${who} for ${gained}.` : `${actor.name}'s mend returns, but ${target.id === actor.id ? actor.name : target.name} is already whole.`} ${tail}`,
+        silent: true,
+        sourceId: actor.id,
+        targetId: target.id,
+        amount: gained,
+        updates: actor.id === target.id ? [snap(actor)] : [snap(target), snap(actor)],
+      });
+      noteEcho(plays, actor.classId, "mend", echo.rank, { healing: gained }, echo.no);
+    }
+  }
+}
+
+export type RoundResult = {
+  events: CombatEvent[];
+  stolen: number;
+  pilfered: number;
+  allies: Combatant[];
+  enemies: Combatant[];
+  consumed: { fighterId: string; slot: 0 | 1 }[];
+  plays: CardPlay[];
+  /** Party state after automatic start-of-turn recovery, before any actions resolve. */
+  startAllies: Combatant[];
+};
+
+function carryBarrier(allies: Combatant[], events: CombatEvent[]) {
+  const changed: Combatant[] = [];
+  for (const ally of allies) {
+    if (!ally.alive || ally.barrier <= 0) continue;
+    ally.barrier = Math.floor(ally.barrier / 2);
+    changed.push(ally);
+  }
+  if (changed.length === 0) return;
+  const parts = changed.map((ally) => (ally.barrier > 0 ? `${ally.name} keeps ${ally.barrier} barrier` : `${ally.name}'s barrier fades`));
+  events.push({
+    kind: "info",
+    text: `${parts.join(". ")}.`,
+    updates: changed.map(snap),
+  });
+}
+
+export function simulateRound(
+  alliesIn: Combatant[],
+  enemiesIn: Combatant[],
+  assignments: { fighterId: string; card: CardInst }[],
+  wards: Record<string, string> = {},
+  aims: Record<string, string> = {},
+  level = 1,
+  round = 1,
+  credits = 0,
+  potionUses: Record<string, { slot: 0 | 1; aim?: string }> = {},
+  gifts: Record<string, string> = {},
+  enemyAttackMultiplier = 1,
+  enemyHpMultiplier = 1,
+): RoundResult {
+  const allies: Combatant[] = alliesIn.map(cloneCombatant);
+  const enemies = enemiesIn.map((unit) => ({
+    ...unit,
+    asleep: unit.asleep ?? 0,
+    bandit: unit.bandit ? { ...unit.bandit } : undefined,
+    banditDraw: unit.banditDraw ? [...unit.banditDraw] : undefined,
+    banditDiscard: unit.banditDiscard ? [...unit.banditDiscard] : undefined,
+    goblin: unit.goblin ? { ...unit.goblin, waves: unit.goblin.waves?.map((wave) => ({ ...wave })) } : undefined,
+    undead: unit.undead ? { ...unit.undead } : undefined,
+  }));
+  // Resolve all target choices against the opening formation and HP values.
+  // Keeping these IDs fixed prevents earlier strikes from changing a later
+  // Hero's automatic target while the round is already underway.
+  const roundAims = { ...aims };
+  for (const action of assignments) {
+    const actor = allies.find((unit) => unit.id === action.fighterId);
+    if (!actor) continue;
+    const kind = action.card.kind;
+    if (kind === "melee" || kind === "backstab") {
+      const target = pickFoe(enemies);
+      if (target) roundAims[actor.id] = target.id;
+    } else if (["ranged", "take-blood", "enfeeble", "root"].includes(kind)) {
+      const target = rangedAim(actor, enemies, aims[actor.id]).target;
+      if (target) roundAims[actor.id] = target.id;
+    } else if (kind === "grappling") {
+      const target = chosenFoe(enemies, aims[actor.id]);
+      if (target) roundAims[actor.id] = target.id;
+    }
+  }
+  const smokeAtStart = new Set([...enemies, ...allies].filter((unit) => (unit.goblin?.smokeTurns ?? 0) > 0).map((unit) => unit.id));
+  const burnAtStart = new Set(allies.filter((unit) => (unit.burnTurns ?? 0) > 0).map((unit) => unit.id));
+  const events: CombatEvent[] = [];
+  const plays: CardPlay[] = [];
+  const raisedCorpses: Combatant[] = [];
+  let stolen = 0;
+  const purse = { left: Math.max(0, Math.floor(credits)), taken: 0 };
+  const done = (): RoundResult => {
+    for (const corpse of raisedCorpses) {
+      if (!allies.some((unit) => unit.id === corpse.id)) allies.push(corpse);
+    }
+    for (const enemy of enemies) {
+      if (smokeAtStart.has(enemy.id) && enemy.goblin?.smokeTurns) enemy.goblin.smokeTurns = Math.max(0, enemy.goblin.smokeTurns - 1);
+      if (enemy.goblin) delete enemy.goblin.focusTargetId;
+      if (enemy.rooted) {
+        enemy.rooted = false;
+        events.push({ kind: "info", text: `${enemy.name} breaks free of Root.`, targetId: enemy.id, updates: [snap(enemy)] });
+      }
+    }
+    for (const ally of allies) {
+      if (smokeAtStart.has(ally.id) && ally.goblin?.smokeTurns) ally.goblin.smokeTurns = Math.max(0, ally.goblin.smokeTurns - 1);
+      if (ally.goblin) delete ally.goblin.focusTargetId;
+      if (!ally.sheltered) continue;
+      ally.sheltered = false;
+      ally.stunned = false;
+    }
+    for (const ally of allies) delete ally.gustBonus;
+    return { events, stolen, pilfered: purse.taken, allies, enemies, consumed, plays, startAllies };
+  };
+
+  restoreMana(allies, events);
+  for (const ally of allies) {
+    const bonus = Math.max(0, ...(ally.windEchoes ?? []).map((echo) => echo.bonus));
+    if (bonus > 0) ally.gustBonus = bonus;
+  }
+  tickWindEchoes(allies, events, plays);
+  tickTobyEchoes(allies, events, plays);
+  tickMendEchoes(allies, events, plays);
+  const startAllies = allies.map(cloneCombatant);
+
+  throwGoblinNets(enemies, allies, events);
+  throwGoblinNets(allies.filter((unit) => unit.alive && unit.raisedFromId), enemies, events);
+  const missed = new Set<string>();
+  for (const ally of allies) {
+    if (!ally.alive || !ally.stunned) continue;
+    ally.stunned = false;
+    missed.add(ally.id);
+    events.push({
+      kind: "info",
+      text: ally.tangled ? `${ally.name} is tangled in a net and misses the turn.` : `${ally.name} is stunned and misses the turn.`,
+      sourceId: ally.id,
+      updates: [snap(ally)],
+    });
+    ally.tangled = false;
+  }
+
+  const taunters = new Set<string>();
+  const grappledTargets = new Set<string>();
+  const gains: { id: string; amount: number }[] = [];
+  const consumed: { fighterId: string; slot: 0 | 1 }[] = [];
+
+  // Root lands before any enemy action, including the opening Bum Rush.
+  const rootActions = [...assignments]
+    .filter((action) => action.card.kind === "root")
+    .sort((a, b) => (allies.find((unit) => unit.id === a.fighterId)?.slot ?? 9) - (allies.find((unit) => unit.id === b.fighterId)?.slot ?? 9));
+  for (const action of rootActions) {
+    const actor = allies.find((unit) => unit.id === action.fighterId);
+    if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
+    const start = events.length;
+    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level);
+    stripFallenMends(allies, events);
+    if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRank(action.card), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
+  }
+
+  if (round === 1) {
+    for (const enemy of living(enemies)) {
+      if (enemy.bandit?.ability !== "rush") continue;
+      if (living(allies).length === 0) break;
+      banditStrike(enemy, allies, events, purse, level, "special");
+    }
+  }
+
+  const ordered = [...assignments].sort((a, b) => {
+    const left = allies.find((unit) => unit.id === a.fighterId);
+    const right = allies.find((unit) => unit.id === b.fighterId);
+    return (left?.slot ?? 9) - (right?.slot ?? 9);
+  });
+  const actorIds = new Set<string>([...ordered.map((action) => action.fighterId), ...Object.keys(potionUses)]);
+  const acting = [...actorIds].sort((a, b) => {
+    const left = allies.find((unit) => unit.id === a);
+    const right = allies.find((unit) => unit.id === b);
+    return (left?.slot ?? 9) - (right?.slot ?? 9);
+  });
+
+  // Grappling resolves after recovery and opening rushes, before any Hero's
+  // ordinary action, so attacks from behind the Tank see the pulled foe.
+  for (const action of ordered.filter((entry) => entry.card.kind === "grappling")) {
+    const actor = allies.find((unit) => unit.id === action.fighterId);
+    if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
+    const target = chosenFoe(enemies, roundAims[actor.id]);
+    const start = events.length;
+    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level);
+    if (target?.alive && target.stunned && events.slice(start).some((event) => event.targetId === target.id && event.kind === "info")) grappledTargets.add(target.id);
+    stripFallenMends(allies, events);
+    if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRank(action.card), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
+  }
+
+  for (const fighterId of acting) {
+    if (living(allies).length === 0) break;
+    const actor = allies.find((unit) => unit.id === fighterId);
+    if (!actor || !actor.alive || missed.has(actor.id)) continue;
+    const use = potionUses[fighterId];
+    const potion = use ? actor.backpack?.[use.slot] : null;
+    if (use && potion) {
+      const spent = drinkPotion(actor, potion, use.aim, enemies, events);
+      if (spent) {
+        const pack: [PotionId | null, PotionId | null] = [actor.backpack?.[0] ?? null, actor.backpack?.[1] ?? null];
+        pack[use.slot] = null;
+        actor.backpack = pack;
+        consumed.push({ fighterId, slot: use.slot });
+      }
+    }
+    const action = ordered.find((entry) => entry.fighterId === fighterId);
+    if (!action) continue;
+    if (action.card.kind === "root") continue;
+    if (action.card.kind === "grappling") continue;
+    const from = events.length;
+    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level);
+    if (events.length === from) {
+      const reason = living(enemies).length === 0 ? "the battle is already won" : "there is no available target";
+      events.push({ kind: "info", text: `${actor.name}'s turn with ${CARD_INFO[action.card.kind].name} passes; ${reason}.`, sourceId: actor.id, updates: [snap(actor)] });
+    }
+    stripFallenMends(allies, events);
+    if (actor.classId) {
+      plays.push({
+        classId: actor.classId,
+        kind: action.card.kind,
+        rank: cardRank(action.card),
+        serial: action.card.no || 0,
+        uses: 1,
+        ...effectsSince(events, from),
+      });
+    }
+  }
+
+  const thickened = events.length;
+  thickenTaunts(allies, taunters, gains, events);
+  for (const event of events.slice(thickened)) {
+    if (event.kind !== "block" || !event.sourceId) continue;
+    const actor = allies.find((unit) => unit.id === event.sourceId);
+    const action = ordered.find((entry) => entry.fighterId === event.sourceId && entry.card.kind === "taunt");
+    if (!actor?.classId || !action) continue;
+    plays.push({
+      classId: actor.classId,
+      kind: "taunt",
+      rank: cardRank(action.card),
+      serial: action.card.no || 0,
+      uses: 0,
+      damage: 0,
+      healing: 0,
+      barrier: event.amount ?? 0,
+      mana: 0,
+    });
+  }
+
+  if (living(enemies).length === 0 || living(allies).length === 0) return done();
+
+  const guarded = enemies.filter((unit) => unit.barrier > 0);
+  if (guarded.length > 0) {
+    for (const unit of guarded) unit.barrier = 0;
+    events.push({
+      kind: "info",
+      text: "Enemy barriers fall away.",
+      updates: guarded.map(snap),
+    });
+  }
+
+  for (const enemy of living(enemies).filter((unit) => unit.goblin?.id === "grukk")) {
+    if (Math.random() < 0.25) goblinFocus(enemy, allies, enemies, events);
+  }
+
+  for (const enemy of living(enemies)) {
+    if (living(allies).length === 0) break;
+    if (enemy.stunned) {
+      const tangled = enemy.tangled;
+      enemy.stunned = false;
+      enemy.tangled = false;
+      events.push({ kind: "info", text: tangled ? `${enemy.name} is tangled and misses the turn.` : `${enemy.name} is stunned and misses the turn.`, sourceId: enemy.id, updates: [snap(enemy)] });
+      continue;
+    }
+    if (round === 1 && enemy.bandit?.ability === "rush") continue;
+    if (enemy.bandit) banditStrike(enemy, allies, events, purse, level, undefined, taunters);
+    else if (enemy.goblin) {
+      if (enemy.goblin.id === "grukk" && enemy.goblin.focusTargetId) continue;
+      goblinStrike(enemy, allies, enemies, events, taunters, level);
+    }
+    else if (enemy.undead) undeadStrike(enemy, allies, enemies, events, taunters);
+    else resolveEnemy(enemy, allies, enemies, events, taunters);
+    stripFallenMends(allies, events);
+  }
+
+  for (const corpse of living(allies).filter((unit) => unit.raisedFromId)) {
+    if (living(enemies).length === 0) break;
+    if (corpse.goblin?.id === "grukk" && Math.random() < 0.25) goblinFocus(corpse, enemies, allies, events);
+    if (corpse.bandit) banditStrike(corpse, enemies, events, { left: 0, taken: 0 }, level, undefined, new Set());
+    else if (corpse.goblin) goblinStrike(corpse, enemies, allies, events, new Set(), level);
+    else if (corpse.undead) undeadStrike(corpse, enemies, allies, events, new Set());
+    else resolveEnemy(corpse, enemies, allies, events, new Set());
+  }
+
+  for (const enemy of enemies) {
+    if ((enemy.weakenedTurns ?? 0) <= 0) continue;
+    enemy.weakenedTurns = Math.max(0, enemy.weakenedTurns! - 1);
+    events.push({
+      kind: "info",
+      text: enemy.weakenedTurns > 0
+        ? `${enemy.name} has ${enemy.weakenedTurns} turns of weakened attacks remaining.`
+        : `${enemy.name} recovers its full attack strength.`,
+      targetId: enemy.id,
+      updates: [snap(enemy)],
+    });
+  }
+
+  if (living(allies).length === 0) return done();
+
+  callBackup(enemies, events, round, level, enemyAttackMultiplier, enemyHpMultiplier);
+  callGoblinChanceBackups(enemies, events, round, level, enemyAttackMultiplier, enemyHpMultiplier);
+  // Threshold waves arrive after the enemy phase, so a kill during the Hero phase
+  // brings reinforcements in on the turn transition instead of mid-action.
+  callGoblinThresholdWaves(enemies, events, level, enemyAttackMultiplier, enemyHpMultiplier);
+  reformRanks(enemies, events);
+  for (const id of grappledTargets) {
+    const target = enemies.find((unit) => unit.id === id && unit.alive);
+    if (!target || isBossCorpse(target) || target.slot === 1) continue;
+    const oldSlot = target.slot;
+    for (const foe of living(enemies).filter((unit) => unit.id !== target.id && unit.slot < oldSlot).sort((a, b) => b.slot - a.slot)) foe.slot += 1;
+    target.slot = 1;
+    events.push({ kind: "info", text: `${target.name} remains at the front after the enemy line shifts.`, targetId: target.id, updates: living(enemies).map(snap) });
+  }
+
+  for (const ally of allies) {
+    if (!ally.alive || (ally.bleed ?? 0) <= 0) continue;
+    const tick = ally.bleed ?? 0;
+    ally.hp = Math.max(0, ally.hp - tick);
+    if (ally.hp <= 0) {
+      ally.hp = 0;
+      ally.alive = false;
+      ally.barrier = 0;
+      ally.bleed = 0;
+      ally.bleedTurns = 0;
+      ally.mendEchoes = [];
+      ally.windEchoes = [];
+      ally.tobyEchoes = [];
+    } else {
+      ally.bleed = tick - 1;
+      ally.bleedTurns = ally.bleed;
+    }
+    const left = ally.bleed ?? 0;
+    events.push({
+      kind: "melee",
+      text: ally.alive
+        ? `${ally.name} bleeds for ${tick}.${left > 0 ? ` Bleed is now ${left}.` : " The bleeding stops."}`
+        : `${ally.name} bleeds for ${tick} and falls.`,
+      targetId: ally.id,
+      amount: tick,
+      updates: [snap(ally)],
+    });
+  }
+  stripFallenMends(allies, events);
+
+  for (const ally of allies) {
+    if (!ally.alive || (ally.infection ?? 0) <= 0) continue;
+    const tick = (ally.infection ?? 0) * 6;
+    const result = applyDamage(ally, tick);
+    events.push({ kind: "magic", text: ally.alive ? `${ally.name} suffers ${tick} infection damage (${ally.infection} stacks).` : `${ally.name} succumbs to ${tick} infection damage.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
+  }
+  for (const ally of allies) {
+    if (!ally.alive || !burnAtStart.has(ally.id) || (ally.burnTurns ?? 0) <= 0) continue;
+    const result = applyDamage(ally, 50);
+    ally.burnTurns = Math.max(0, (ally.burnTurns ?? 0) - 1);
+    events.push({ kind: "magic", text: ally.alive ? `${ally.name} burns for ${result.dealt} damage.${ally.burnTurns ? ` ${ally.burnTurns} turns of fire remain.` : " The flames die out."}` : `${ally.name} burns for ${result.dealt} damage and falls.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
+  }
+
+  if (living(allies).length === 0) return done();
+
+  for (const ally of allies) {
+    if (!ally.alive || ally.recovery <= 0 || ally.hp >= ally.maxHp) continue;
+    const before = ally.hp;
+    ally.hp = Math.min(ally.maxHp, ally.hp + ally.recovery);
+    const gained = ally.hp - before;
+    if (gained <= 0) continue;
+    events.push({
+      kind: "recover",
+      text: `${ally.name} recovers ${gained}.`,
+      silent: true,
+      sourceId: ally.id,
+      targetId: ally.id,
+      amount: gained,
+      updates: [snap(ally)],
+    });
+  }
+
+  tickFortitude(allies, events);
+  carryBarrier(allies, events);
+  return done();
+}

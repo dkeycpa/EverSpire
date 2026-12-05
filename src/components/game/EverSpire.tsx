@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from "react";
+import { useGame } from "@/game/store";
+import { AscendScreen } from "./AscendScreen";
+import { BattleScreen } from "./BattleScreen";
+import { CampScreen } from "./CampScreen";
+import { CodexScreen } from "./CodexScreen";
+import { DraftScreen } from "./DraftScreen";
+import { HomeScreen } from "./HomeScreen";
+import { RunMapScreen } from "./RunMapScreen";
+import { PointsScreen } from "./PointsScreen";
+import { TreasureScreen } from "./TreasureScreen";
+
+export function EverSpire() {
+  const boot = useGame((state) => state.boot);
+  const screen = useGame((state) => state.screen);
+  const faction = useGame((state) => state.faction);
+  const musicOn = useGame((state) => state.musicOn);
+  const setMusicOn = useGame((state) => state.setMusicOn);
+  const [musicVolume, setMusicVolume] = useState(24);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    boot();
+  }, [boot]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = musicVolume / 100;
+    if (musicOn) {
+      void audio.play().catch(() => setMusicOn(false));
+    } else {
+      audio.pause();
+    }
+  }, [musicOn, musicVolume, faction]);
+
+  let page;
+  if (screen === "draft") page = <DraftScreen />;
+  else if (screen === "points") page = <PointsScreen />;
+  else if (screen === "camp") page = <CampScreen />;
+  else if (screen === "map") page = <RunMapScreen />;
+  else if (screen === "treasure") page = <TreasureScreen />;
+  else if (screen === "battle") page = <BattleScreen />;
+  else if (screen === "ascend") page = <AscendScreen />;
+  else if (screen === "codex") page = <CodexScreen />;
+  else page = <HomeScreen musicVolume={musicVolume} setMusicVolume={setMusicVolume} />;
+
+  return (
+    <>
+      <audio
+        ref={audioRef}
+        src={faction === "computer" ? "/audio/spire-ambience.wav" : faction === "undead" ? "/audio/spire-ambience.wav" : "/audio/bandit-forest.wav"}
+        loop
+        preload="auto"
+        aria-hidden="true"
+      />
+      {page}
+    </>
+  );
+}

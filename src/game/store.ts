@@ -1,0 +1,1772 @@
+import { create } from "zustand";
+import { assignCard, dealHand, marchIn, setBatchAudio, setMuted, sfx, sfxAvatarAction, sfxForEvent, unlockAudio } from "./audio";
+import { foldStats } from "./stats";
+import { drawCards, shuffle, simulateRound } from "./combat";
+import { banditAttackDeck } from "./bandits";
+import { makeGoblinEncounter } from "./goblins";
+import { GEAR, canEquipGear, eligibleGearForFaction, gearById, gearPurchasePrice, gearSlots, pickTreasureGear, preferUnownedGear } from "./items";
+import type { GearItem } from "./items";
+import {
+  allyFromFighter,
+  canAim,
+  canWard,
+  isBarrier,
+  isCaster,
+  isHealer,
+  CLASSES,
+  DRAW_COUNT,
+  emptyBackpack,
+  emptyPoints,
+  emptyPotionStock,
+  fighterGearStats,
+  characterLevel,
+  makeEncounter,
+  PARTY_SIZE,
+  SHOP,
+  STARTING_POINTS,
+  startingDeck,
+  suggest,
+  suggestedAllocation,
+  POTION_COST,
+  potionName,
+  removalCost,
+  CARD_INFO,
+  cardRank,
+  cardManaCost,
+  effectiveRank,
+  pointCost,
+  upgradeCost,
+  type ShopId,
+} from "./data";
+import { applyDefeat, applyVictory } from "./progress";
+import { createRunTree } from "./runTree";
+import { loadSave, normalizeProfile, writeSave } from "./save";
+import type {
+  Attribute,
+  BattleState,
+  CardKind,
+  ClassId,
+  Combatant,
+  FactionId,
+  FightStats,
+  FightRecord,
+  Fighter,
+  GearItemId,
+  GearSlot,
+  PotionId,
+  Profile,
+  Screen,
+  TaskMode,
+  RunRoomStats,
+} from "./types";
+import { ATTRIBUTES, CLASS_IDS } from "./types";
+
+const emptyFightStats = (): FightStats => ({ rounds: 0, enemiesDowned: 0, heroesDowned: 0, damageGivenHit: 0, damageGivenBlocked: 0, damageGivenMissed: 0, damageReceivedHit: 0, damageReceivedBlocked: 0, damageReceivedMissed: 0, mending: 0 });
+
+function fightRecord(profile: Profile, battle: BattleState, faction: FactionId, outcome: FightRecord["outcome"]): FightRecord {
+  const node = profile.runTree?.nodes.find((entry) => entry.id === profile.runTree?.currentNodeId);
+  return {
+    faction,
+    level: node?.level ?? battle.level,
+    combatRoom: battle.room,
+    kind: node?.kind ?? "fight",
+    outcome,
+    stats: { ...battle.fightStats },
+    log: [...battle.log],
+  };
+}
+
+function installGear(equipment: Partial<Record<GearSlot, GearItemId>>, item: GearItem, slot: GearSlot) {
+  const occupied = new Set(gearSlots(item));
+  const displaced = new Set<GearItemId>();
+  for (const [equippedSlot, id] of Object.entries(equipment) as [GearSlot, GearItemId][]) {
+    const oldItem = gearById(id);
+    if (occupied.has(equippedSlot) || oldItem && gearSlots(oldItem).some((oldSlot) => occupied.has(oldSlot))) displaced.add(id);
+  }
+  const next = { ...equipment };
+  for (const [equippedSlot, id] of Object.entries(next) as [GearSlot, GearItemId][]) {
+    if (occupied.has(equippedSlot) || displaced.has(id)) delete next[equippedSlot];
+  }
+  next[slot] = item.id;
+  return { equipment: next, displaced: [...displaced] };
+}
+
+function removeEquippedGear(equipment: Partial<Record<GearSlot, GearItemId>>, slot: GearSlot) {
+  const id = equipment[slot];
+  if (!id) return { equipment: { ...equipment }, removed: undefined };
+  const next = { ...equipment };
+  for (const [equippedSlot, equippedId] of Object.entries(next) as [GearSlot, GearItemId][]) {
+    if (equippedId === id) delete next[equippedSlot];
+  }
+  return { equipment: next, removed: id };
+}
+
+function addFightStats(left: FightStats | undefined, right: FightStats): FightStats {
+  const base = left ?? emptyFightStats();
+  return {
+    rounds: base.rounds + right.rounds,
+    enemiesDowned: base.enemiesDowned + right.enemiesDowned,
+    heroesDowned: base.heroesDowned + right.heroesDowned,
+    damageGivenHit: base.damageGivenHit + right.damageGivenHit,
+    damageGivenBlocked: base.damageGivenBlocked + right.damageGivenBlocked,
+    damageGivenMissed: base.damageGivenMissed + right.damageGivenMissed,
+    damageReceivedHit: base.damageReceivedHit + right.damageReceivedHit,
+    damageReceivedBlocked: base.damageReceivedBlocked + right.damageReceivedBlocked,
+    damageReceivedMissed: base.damageReceivedMissed + right.damageReceivedMissed,
+    mending: base.mending + right.mending,
+  };
+}
+
+function tallyRound(battle: BattleState, events: BattleState["queue"]): { stats: FightStats; alive: Record<string, boolean> } {
+  const stats = emptyFightStats();
+  stats.rounds = 1;
+  const alive = { ...battle.statsAlive };
+  const allies = new Set(battle.allies.map((unit) => unit.id));
+  const heroes = new Set(battle.allies.filter((unit) => !unit.raisedFromId).map((unit) => unit.id));
+  const corpses = new Set(battle.allies.filter((unit) => unit.raisedFromId).map((unit) => unit.id));
+  for (const event of events) {
+    if (event.missed && event.sourceId) {
+      const given = allies.has(event.sourceId);
+      stats[given ? "damageGivenMissed" : "damageReceivedMissed"] += 1;
+    }
+    if ((event.kind === "melee" || event.kind === "magic") && event.targetId) {
+      const given = !allies.has(event.targetId);
+      stats[given ? "damageGivenHit" : "damageReceivedHit"] += event.amount ?? 0;
+      stats[given ? "damageGivenBlocked" : "damageReceivedBlocked"] += event.absorbed ?? 0;
+    }
+    if (event.kind === "heal" && event.targetId && heroes.has(event.targetId)) stats.mending += event.amount ?? 0;
+    if (event.healing && event.healTargetId && heroes.has(event.healTargetId)) stats.mending += event.healing;
+    for (const update of event.updates) {
+      const wasAlive = alive[update.id] ?? true;
+      if (wasAlive && !update.alive) {
+        if (heroes.has(update.id)) stats.heroesDowned += 1;
+        else if (!corpses.has(update.id)) stats.enemiesDowned += 1;
+      }
+      alive[update.id] = update.alive;
+    }
+  }
+  return { stats, alive };
+}
+
+type GameState = {
+  booted: boolean;
+  screen: Screen;
+  profiles: Profile[];
+  activeId: string | null;
+  battle: BattleState | null;
+  codexReturn: Screen | null;
+  notice: string | null;
+  task: TaskMode;
+  selectedFighterId: string | null;
+  muted: boolean;
+  musicOn: boolean;
+  faction: FactionId;
+  boot: () => void;
+  setNotice: (notice: string | null) => void;
+  toggleMuted: () => void;
+  toggleMusic: () => void;
+  setMusicOn: (enabled: boolean) => void;
+  setFaction: (faction: FactionId) => void;
+  createProfile: (name: string) => void;
+  openProfile: (id: string) => void;
+  deleteProfile: (id: string) => void;
+  goHome: () => void;
+  openCodex: () => void;
+  closeCodex: () => void;
+  toggleDraft: (classId: ClassId) => void;
+  toggleExpedition: () => void;
+  renameDraft: (classId: ClassId, name: string) => void;
+  confirmDraft: () => void;
+  backToDraft: () => void;
+  applySuggestedAllocation: (fighterId: string) => void;
+  changePoint: (fighterId: string, attr: Attribute, delta: number) => void;
+  suggestFighter: (fighterId: string) => void;
+  renameFighter: (fighterId: string, name: string) => void;
+  lockGifts: () => void;
+  selectFighter: (id: string | null) => void;
+  swapFighters: (id: string) => void;
+  moveSlot: (id: string, dir: -1 | 1) => void;
+  tend: () => void;
+  setTask: (task: TaskMode) => void;
+  useTonic: (fighterId: string) => void;
+  buy: (id: ShopId) => void;
+  buyPotion: (id: PotionId) => void;
+  buyPoint: () => void;
+  upgradeCard: (uid: string) => void;
+  removeCard: (kind: CardKind) => void;
+  packPotion: (fighterId: string, id: PotionId) => void;
+  unpackPotion: (fighterId: string, slot: 0 | 1) => void;
+  startBattle: () => void;
+  openRunMap: () => void;
+  selectRunNode: (nodeId: string) => void;
+  enterRunNode: () => void;
+  claimTreasure: (choice: "item" | "potion" | "credits") => void;
+  claimBossReward: (choice: "item" | "card" | "credits") => void;
+  claimFightGear: (itemId: GearItemId | null) => void;
+  equipGear: (fighterId: string, slot: GearSlot, itemId: GearItemId | "") => void;
+  sellStashedGear: (stashIndex: number) => void;
+  sellEquippedGear: (fighterId: string, slot: GearSlot) => void;
+  buyRunTonic: () => void;
+  buyRunCard: () => void;
+  buyRunGear: (fighterId: string) => void;
+  ensureRunStoreStock: () => void;
+  selectCard: (uid: string | null) => void;
+  assignTo: (fighterId: string) => void;
+  setWard: (actorId: string, targetId: string) => void;
+  setAim: (actorId: string, aim: string) => void;
+  setGift: (actorId: string, targetId: string) => void;
+  setRite: (actorId: string, targetId: string) => void;
+  setToby: (actorId: string, targetId: string) => void;
+  setMend: (actorId: string, targetId: string) => void;
+  armPotion: (fighterId: string, slot: 0 | 1) => void;
+  aimSleep: (fighterId: string, enemyId: string) => void;
+  clearAssign: (fighterId: string) => void;
+  commit: () => void;
+  advance: () => void;
+  skip: () => void;
+  retreat: () => void;
+  continueAfterBattle: () => void;
+  importSave: (text: string) => string | null;
+};
+
+let bound = false;
+
+function runStoreCardPool(profile: Profile): CardKind[] {
+  const classes = new Set(profile.fighters.map((fighter) => fighter.classId));
+  return SHOP.filter((item) => item.cost === 250)
+    .filter((item) => {
+      switch (item.id) {
+        case "backstab": return classes.has("rogue");
+        case "piercing-wind": return classes.has("ranger");
+        case "take-blood": return classes.has("necromancer");
+        case "resurrect": return classes.has("cleric") || classes.has("shamon") || classes.has("necromancer");
+        case "scorching-wave": return classes.has("wizard");
+        case "grappling": return classes.has("warrior") || classes.has("paladin");
+        case "enfeeble": return classes.has("shamon");
+        case "old-toby": return true;
+        default: return false;
+      }
+    })
+    .map((item) => item.id as CardKind);
+}
+
+function activeProfile(state: Pick<GameState, "profiles" | "activeId">): Profile | null {
+  return state.profiles.find((profile) => profile.id === state.activeId) ?? null;
+}
+
+function persist(
+  set: (partial: Partial<GameState>) => void,
+  get: () => GameState,
+  profiles: Profile[],
+  activeId?: string | null,
+) {
+  const id = activeId === undefined ? get().activeId : activeId;
+  set({ profiles, activeId: id });
+  try {
+    writeSave(profiles, id, get().muted, get().faction);
+  } catch {
+    set({ notice: "The ledger could not be saved in this browser." });
+  }
+}
+
+function touch(profile: Profile, patch: Partial<Profile>): Profile {
+  return { ...profile, ...patch, updatedAt: Date.now() };
+}
+
+function settle(battle: BattleState): BattleState {
+  if (!battle.resolvedAllies || !battle.resolvedEnemies) return battle;
+  return {
+    ...battle,
+    allies: battle.resolvedAllies,
+    enemies: battle.resolvedEnemies,
+    resolvedAllies: null,
+    resolvedEnemies: null,
+  };
+}
+
+function withHpForPoints(fighter: Fighter, previous: Fighter, ready: boolean): Fighter {
+  if (!ready) return fighter;
+  const level = characterLevel(fighter);
+  const before = fighterGearStats(previous).hp;
+  const after = fighterGearStats(fighter).hp;
+  const hp = after >= before ? Math.min(after, previous.hp + (after - before)) : Math.min(previous.hp, after);
+  return { ...fighter, hp: Math.max(0, hp) };
+}
+
+export const useGame = create<GameState>((set, get) => {
+  function finishIfReady() {
+    const raw = get().battle;
+    const profile = activeProfile(get());
+    if (!raw || !profile || raw.outcome || raw.phase === "victory" || raw.phase === "defeat") return;
+    const battle = settle(raw);
+    if (battle !== raw) set({ battle });
+    const enemiesAlive = battle.enemies.some((unit) => unit.alive);
+    const alliesAlive = battle.allies.some((unit) => unit.alive);
+    if (enemiesAlive && alliesAlive) {
+      const folded = drawCards(battle.draw, [...battle.discard, ...battle.hand], DRAW_COUNT);
+      const line = folded.reshuffled ? "The discard pile is shuffled back into the draw." : "Five cards come up.";
+      set({
+        battle: {
+          ...battle,
+          phase: "assign",
+          draw: folded.draw,
+          discard: folded.discard,
+          hand: folded.drawn,
+          assignments: {},
+          wards: {},
+          aims: {},
+          gifts: {},
+          potions: {},
+          confirmEnd: false,
+          selectedUid: folded.drawn[0]?.uid ?? null,
+          queue: [],
+          cursor: 0,
+          round: battle.round + 1,
+          flashId: null,
+          log: [...battle.log, line],
+        },
+      });
+      dealHand(folded.drawn.length);
+      return;
+    }
+    if (!enemiesAlive && alliesAlive) {
+      const result = applyVictory(profile, battle.allies, battle.stolen, get().faction, battle.pilfered ?? 0);
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? result.profile : entry));
+      persist(set, get, profiles);
+      const current = get().battle ?? battle;
+      const dust = current.allies.some((unit) => unit.raisedFromId) ? " The risen corpses fall back to dust." : "";
+      set({
+        battle: {
+          ...current,
+          allies: current.allies.filter((unit) => !unit.raisedFromId),
+          log: dust ? [...current.log, dust.trim()] : current.log,
+          phase: "victory",
+          outcome: {
+            kind: "victory",
+            credits: result.credits,
+            tonic: result.tonic,
+            ascended: result.ascended,
+            penalty: 0,
+            stolen: battle.stolen,
+            pilfered: battle.pilfered ?? 0,
+            prize: result.prize,
+            xp: result.xp,
+            equipmentChoices: result.equipmentChoices,
+          },
+        },
+      });
+      sfx("win");
+      return;
+    }
+    const result = applyDefeat(profile, battle.allies);
+    const profiles = get().profiles.map((entry) => (entry.id === profile.id ? result.profile : entry));
+    persist(set, get, profiles);
+    const current = get().battle ?? battle;
+    const dust = current.allies.some((unit) => unit.raisedFromId) ? " The risen corpses fall back to dust." : "";
+    set({
+      battle: {
+        ...current,
+        allies: current.allies.filter((unit) => !unit.raisedFromId),
+        log: dust ? [...current.log, dust.trim()] : current.log,
+        phase: "defeat",
+        outcome: { kind: "defeat", credits: 0, tonic: false, ascended: false, penalty: result.penalty, stolen: 0, pilfered: battle.pilfered ?? 0, prize: "", xp: "" },
+      },
+    });
+    sfx("lose");
+  }
+
+  return {
+    booted: false,
+    screen: "home",
+    profiles: [],
+    activeId: null,
+    battle: null,
+    codexReturn: null,
+    notice: null,
+    task: "none",
+    selectedFighterId: null,
+    muted: false,
+    musicOn: false,
+    faction: "computer",
+
+    boot: () => {
+      if (get().booted) return;
+      const loaded = loadSave();
+      setMuted(loaded.muted);
+      set({
+        booted: true,
+        profiles: loaded.profiles,
+        activeId: loaded.activeId,
+        muted: loaded.muted,
+        faction: loaded.faction,
+        screen: "home",
+      });
+      if (!bound && typeof document !== "undefined") {
+        bound = true;
+        const flush = () => {
+          const state = get();
+          try {
+            writeSave(state.profiles, state.activeId, state.muted, state.faction);
+          } catch {
+            /* quota or private mode */
+          }
+        };
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden") flush();
+        });
+        window.addEventListener("pagehide", flush);
+      }
+    },
+
+    setNotice: (notice) => set({ notice }),
+    setFaction: (faction) => {
+      set({ faction });
+      try {
+        writeSave(get().profiles, get().activeId, get().muted, faction);
+      } catch {
+        /* ignore */
+      }
+    },
+    toggleMuted: () => {
+      const muted = !get().muted;
+      setMuted(muted);
+      set({ muted });
+      try {
+        writeSave(get().profiles, get().activeId, muted, get().faction);
+      } catch {
+        /* ignore */
+      }
+    },
+    toggleMusic: () => set((state) => ({ musicOn: !state.musicOn })),
+    setMusicOn: (enabled) => set({ musicOn: enabled }),
+
+    createProfile: (name) => {
+      const profile: Profile = {
+        version: 1,
+        id: crypto.randomUUID(),
+        name: name.trim().slice(0, 24) || "Climber",
+        campaignLevel: 1,
+        room: 1,
+        credits: 100,
+        removals: 0,
+        tonics: 0,
+        potions: emptyPotionStock(),
+        deck: startingDeck(),
+        nextCard: 11,
+        fightLog: [],
+        pointPool: 0,
+        pointPurchases: 0,
+        fighters: [],
+        setup: "draft",
+        draftPicks: [],
+        draftNames: {},
+        expedition: false,
+        tended: false,
+        wins: 0,
+        losses: 0,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        banditPrize: false,
+        prizeNote: "",
+      cardStats: {},
+      itemStash: [],
+      };
+      persist(set, get, [profile, ...get().profiles], profile.id);
+      set({ screen: "draft", battle: null, notice: null, task: "none", selectedFighterId: null });
+    },
+
+    openProfile: (id) => {
+      const profile = get().profiles.find((entry) => entry.id === id);
+      if (!profile) return;
+      const activeNode = profile.runTree?.nodes.find((node) => node.id === profile.runTree?.currentNodeId);
+      const screen: Screen = profile.setup === "draft" ? "draft" : profile.setup === "points" ? "points" : profile.bossReward && !profile.bossReward.claimed ? "ascend" : activeNode?.kind === "treasure" && !activeNode.rewardClaimed ? "treasure" : profile.runTree ? "map" : "camp";
+      const front = profile.fighters.find((fighter) => fighter.slot === 1) ?? profile.fighters[0];
+      set({ activeId: id, screen, battle: null, notice: null, task: "none", selectedFighterId: front?.id ?? null });
+      try {
+        writeSave(get().profiles, id, get().muted, get().faction);
+      } catch {
+        /* ignore */
+      }
+    },
+
+    deleteProfile: (id) => {
+      const profiles = get().profiles.filter((profile) => profile.id !== id);
+      const activeId = get().activeId === id ? null : get().activeId;
+      persist(set, get, profiles, activeId);
+      set({ screen: "home", battle: null });
+    },
+
+    goHome: () => set({ screen: "home", battle: null, task: "none", notice: null }),
+    openCodex: () => {
+      const screen = get().screen;
+      set({ codexReturn: screen === "codex" ? get().codexReturn : screen, screen: "codex" });
+    },
+    closeCodex: () => set({ screen: get().codexReturn ?? "home", codexReturn: null }),
+
+    toggleDraft: (classId) => {
+      const profile = activeProfile(get());
+      if (!profile || profile.setup !== "draft" || profile.expedition) return;
+      const picks = profile.draftPicks.includes(classId)
+        ? profile.draftPicks.filter((id) => id !== classId)
+        : profile.draftPicks.length >= PARTY_SIZE
+          ? profile.draftPicks
+          : [...profile.draftPicks, classId];
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { draftPicks: picks }) : entry));
+      persist(set, get, profiles);
+    },
+
+    toggleExpedition: () => {
+      const profile = activeProfile(get());
+      if (!profile || profile.setup !== "draft") return;
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { expedition: !profile.expedition }) : entry,
+      );
+      persist(set, get, profiles);
+    },
+
+    renameDraft: (classId, name) => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { draftNames: { ...entry.draftNames, [classId]: name.slice(0, 16) } }) : entry,
+      );
+      persist(set, get, profiles);
+    },
+
+    confirmDraft: () => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      const classIds = profile.expedition ? [...CLASS_IDS] : profile.draftPicks;
+      if (!profile.expedition && classIds.length !== PARTY_SIZE) return;
+      const fighters: Fighter[] = classIds.map((classId, index) => ({
+        id: crypto.randomUUID(),
+        name: profile.draftNames[classId]?.trim() || CLASSES[classId].defaultName,
+        classId,
+        points: emptyPoints(),
+        unspent: STARTING_POINTS,
+        level: 1,
+        xp: 0,
+        slot: index < PARTY_SIZE ? ((index + 1) as Fighter["slot"]) : null,
+        hp: 0,
+        backpack: emptyBackpack(),
+      }));
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, setup: "points" }) : entry));
+      persist(set, get, profiles);
+      set({ screen: "points", selectedFighterId: fighters[0]?.id ?? null, notice: null });
+    },
+
+    backToDraft: () => {
+      const profile = activeProfile(get());
+      if (!profile || profile.setup !== "points") return;
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { setup: "draft" }) : entry,
+      );
+      persist(set, get, profiles);
+      set({ screen: "draft", battle: null, task: "none", notice: null });
+    },
+
+    applySuggestedAllocation: (fighterId) => {
+      const profile = activeProfile(get());
+      if (!profile || profile.setup !== "points") return;
+      const fighters = profile.fighters.map((fighter) => {
+        if (fighter.id !== fighterId) return fighter;
+        const points = suggestedAllocation(fighter.classId);
+        const placed = ATTRIBUTES.reduce((sum, attr) => sum + points[attr], 0);
+        const next = { ...fighter, points, unspent: Math.max(0, STARTING_POINTS - placed) };
+        return withHpForPoints(next, fighter, false);
+      });
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters }) : entry));
+      persist(set, get, profiles);
+    },
+
+    changePoint: (fighterId, attr, delta) => {
+      const profile = activeProfile(get());
+      if (!profile || delta === 0) return;
+      const open = profile.setup !== "ready";
+      if (delta < 0 && !open) return;
+      let pool = profile.pointPool ?? 0;
+      let changed = false;
+      const fighters = profile.fighters.map((fighter) => {
+        if (fighter.id !== fighterId) return fighter;
+        if (delta < 0) {
+          if (fighter.points[attr] <= 0) return fighter;
+          const points = { ...fighter.points, [attr]: fighter.points[attr] - 1 };
+          changed = true;
+          return { ...fighter, points, unspent: fighter.unspent + 1 };
+        }
+        const feedsMana = attr === "wisdom" || attr === "charisma" || attr === "intelligence";
+        if (CLASSES[fighter.classId].mult[attr] <= 0 && !feedsMana) return fighter;
+        if (fighter.unspent <= 0 && pool <= 0) return fighter;
+        const fromPool = fighter.unspent <= 0;
+        if (fromPool) pool -= 1;
+        const points = { ...fighter.points, [attr]: fighter.points[attr] + 1 };
+        const next = { ...fighter, points, unspent: fromPool ? fighter.unspent : fighter.unspent - 1 };
+        changed = true;
+        return withHpForPoints(next, fighter, profile.setup === "ready");
+      });
+      if (!changed) return;
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, pointPool: pool }) : entry));
+      persist(set, get, profiles);
+    },
+
+    suggestFighter: (fighterId) => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      const fighters = profile.fighters.map((fighter) => {
+        if (fighter.id !== fighterId || fighter.unspent <= 0) return fighter;
+        const extra = suggest(fighter.classId, fighter.unspent);
+        const points = { ...fighter.points };
+        for (const attr of ATTRIBUTES) points[attr] += extra[attr];
+        const next = { ...fighter, points, unspent: 0 };
+        return withHpForPoints(next, fighter, profile.setup === "ready");
+      });
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters }) : entry));
+      persist(set, get, profiles);
+    },
+
+    renameFighter: (fighterId, name) => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      const fighters = profile.fighters.map((fighter) => {
+        if (fighter.id !== fighterId) return fighter;
+        const trimmed = name.slice(0, 16);
+        return { ...fighter, name: trimmed.trim() ? trimmed : fighter.name };
+      });
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters }) : entry));
+      persist(set, get, profiles);
+    },
+
+    lockGifts: () => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      if (profile.fighters.some((fighter) => fighter.unspent !== 0)) {
+        set({ notice: "Place every class point on each fighter before the first room." });
+        return;
+      }
+      const fighters = profile.fighters.map((fighter) => ({
+        ...fighter,
+        hp: fighterGearStats(fighter).hp,
+      }));
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { fighters, setup: "ready" }) : entry,
+      );
+      persist(set, get, profiles);
+      set({
+        screen: "camp",
+        notice: profile.expedition
+          ? "The company is gathered. Choose which four enter, then march."
+          : "The line is set. Order them, then march.",
+        selectedFighterId: fighters.find((fighter) => fighter.slot === 1)?.id ?? null,
+      });
+    },
+
+    selectFighter: (id) => set({ selectedFighterId: id }),
+
+    swapFighters: (id) => {
+      const profile = activeProfile(get());
+      const selected = get().selectedFighterId;
+      if (!profile || !selected || selected === id) {
+        set({ selectedFighterId: id });
+        return;
+      }
+      const left = profile.fighters.find((fighter) => fighter.id === selected);
+      const right = profile.fighters.find((fighter) => fighter.id === id);
+      if (!left || !right) return;
+      const fighters = profile.fighters.map((fighter) => {
+        if (fighter.id === left.id) return { ...fighter, slot: right.slot };
+        if (fighter.id === right.id) return { ...fighter, slot: left.slot };
+        return fighter;
+      });
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters }) : entry));
+      persist(set, get, profiles);
+      set({ selectedFighterId: id });
+    },
+
+    moveSlot: (id, dir) => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      const fighter = profile.fighters.find((entry) => entry.id === id);
+      if (!fighter || fighter.slot == null) return;
+      const nextSlot = fighter.slot + dir;
+      if (nextSlot < 1 || nextSlot > PARTY_SIZE) return;
+      const other = profile.fighters.find((entry) => entry.slot === nextSlot);
+      const fighters = profile.fighters.map((entry) => {
+        if (entry.id === fighter.id) return { ...entry, slot: nextSlot as Fighter["slot"] };
+        if (other && entry.id === other.id) return { ...entry, slot: fighter.slot };
+        return entry;
+      });
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters }) : entry));
+      persist(set, get, profiles);
+    },
+
+    tend: () => {
+      const profile = activeProfile(get());
+      if (!profile || profile.tended) return;
+      let healed = false;
+      const fighters = profile.fighters.map((fighter) => {
+        const stats = fighterGearStats(fighter);
+        const hp = Math.min(stats.hp, fighter.hp + stats.recovery * 3);
+        if (hp > fighter.hp) healed = true;
+        return { ...fighter, hp };
+      });
+      if (!healed) {
+        set({ notice: "No one is bleeding." });
+        return;
+      }
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { fighters, tended: true }) : entry,
+      );
+      persist(set, get, profiles);
+      set({ notice: "Three breaths of recovery settle over the line." });
+    },
+
+    setTask: (task) => set({ task, notice: null }),
+
+    useTonic: (fighterId) => {
+      const profile = activeProfile(get());
+      if (!profile || profile.tonics <= 0) return;
+      let used = false;
+      const fighters = profile.fighters.map((fighter) => {
+        if (fighter.id !== fighterId) return fighter;
+        const stats = fighterGearStats(fighter);
+        if (fighter.hp >= stats.hp) return fighter;
+        used = true;
+        return { ...fighter, hp: Math.min(stats.hp, fighter.hp + Math.max(1, Math.round(stats.hp * 0.3))) };
+      });
+      if (!used) {
+        set({ notice: "That fighter is already whole." });
+        return;
+      }
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { fighters, tonics: profile.tonics - 1 }) : entry,
+      );
+      persist(set, get, profiles);
+      set({ task: "none", notice: "The tonic takes." });
+    },
+
+    buy: (id) => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      const item = SHOP.find((entry) => entry.id === id);
+      if (!item) return;
+      if (profile.credits < item.cost) {
+        set({ notice: "Not enough credits." });
+        return;
+      }
+      const deck = [...profile.deck];
+      let tonics = profile.tonics;
+      let nextCard = profile.nextCard ?? 1;
+      if (item.id === "tonic") tonics += 1;
+      else {
+        deck.push({ uid: crypto.randomUUID(), kind: item.id as CardKind, rank: 1, no: nextCard });
+        nextCard += 1;
+      }
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { deck, tonics, nextCard, credits: profile.credits - item.cost }) : entry,
+      );
+      persist(set, get, profiles);
+      set({ notice: `${item.name} is yours.` });
+    },
+
+    buyPotion: (id) => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      if (profile.credits < POTION_COST) {
+        set({ notice: "Not enough credits." });
+        return;
+      }
+      const potions = { ...profile.potions, [id]: (profile.potions[id] ?? 0) + 1 };
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { potions, credits: profile.credits - POTION_COST }) : entry,
+      );
+      persist(set, get, profiles);
+      set({ notice: `${potionName(id)} is in the company stock. Pack it before the next room.` });
+    },
+
+    buyPoint: () => {
+      const profile = activeProfile(get());
+      if (!profile || get().screen !== "camp") return;
+      const purchaseNumber = (profile.pointPurchases ?? 0) + 1;
+      const cost = pointCost(purchaseNumber);
+      if (profile.credits < cost) {
+        set({ notice: `Not enough credits. The next class point costs ${cost}.` });
+        return;
+      }
+      const pointPool = (profile.pointPool ?? 0) + 1;
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id
+          ? touch(entry, { pointPool, pointPurchases: purchaseNumber, credits: profile.credits - cost })
+          : entry,
+      );
+      persist(set, get, profiles);
+      set({ notice: `A class point joins the company pool for ${cost} credits. ${pointPool} unplaced. The next point costs ${pointCost(purchaseNumber + 1)}.` });
+    },
+
+    upgradeCard: (uid) => {
+      const profile = activeProfile(get());
+      if (!profile || get().screen !== "camp") return;
+      const card = profile.deck.find((entry) => entry.uid === uid);
+      if (!card) return;
+      const rank = cardRank(card);
+      const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
+      if (rank >= highestHeroLevel) {
+        set({ notice: `Cards cannot be upgraded beyond your highest Hero's level (${highestHeroLevel}).` });
+        return;
+      }
+      const cost = upgradeCost(rank);
+      if (profile.credits < cost) {
+        set({ notice: `Not enough credits. Upgrading this card costs ${cost}.` });
+        return;
+      }
+      const deck = profile.deck.map((entry) => (entry.uid === uid ? { ...entry, rank: rank + 1 } : entry));
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { deck, credits: profile.credits - cost }) : entry,
+      );
+      persist(set, get, profiles);
+      set({ notice: `${CARD_INFO[card.kind].name} is now level ${rank + 1} for ${cost} credits. The next upgrade of this card costs ${upgradeCost(rank + 1)}.` });
+    },
+
+    removeCard: (kind) => {
+      const profile = activeProfile(get());
+      const storeNode = profile?.runTree?.nodes.find((entry) => entry.id === profile.runTree?.currentNodeId);
+      if (!profile || get().screen !== "map" || storeNode?.kind !== "store") return;
+      const cost = removalCost(profile.removals ?? 0);
+      if (profile.deck.length <= 1) {
+        set({ notice: "The deck must keep one card." });
+        return;
+      }
+      if (!profile.deck.some((card) => card.kind === kind)) return;
+      if (profile.credits < cost) {
+        set({ notice: "Not enough credits." });
+        return;
+      }
+      const index = profile.deck.reduce((lowest, card, cardIndex) => {
+        if (card.kind !== kind) return lowest;
+        if (lowest < 0) return cardIndex;
+        const rankDiff = cardRank(card) - cardRank(profile.deck[lowest]!);
+        if (rankDiff !== 0) return rankDiff < 0 ? cardIndex : lowest;
+        return (card.no || 0) < (profile.deck[lowest]!.no || 0) ? cardIndex : lowest;
+      }, -1);
+      const removed = profile.deck[index];
+      const deck = profile.deck.filter((_, cardIndex) => cardIndex !== index);
+      const removals = (profile.removals ?? 0) + 1;
+      const profiles = get().profiles.map((entry) =>
+        entry.id === profile.id ? touch(entry, { deck, removals, credits: profile.credits - cost }) : entry,
+      );
+      persist(set, get, profiles);
+      set({
+        notice: `${CARD_INFO[kind].name}, level ${cardRank(removed)}, leaves the deck. The lowest copy is always the one removed. The next removal costs ${removalCost(removals)}.`,
+      });
+    },
+
+    packPotion: (fighterId, id) => {
+      const profile = activeProfile(get());
+      if (!profile || get().screen !== "camp") return;
+      if ((profile.potions[id] ?? 0) <= 0) return;
+      const fighter = profile.fighters.find((entry) => entry.id === fighterId);
+      if (!fighter) return;
+      const backpack: Fighter["backpack"] = [fighter.backpack?.[0] ?? null, fighter.backpack?.[1] ?? null];
+      if (backpack[0] == null) backpack[0] = id;
+      else if (backpack[1] == null) backpack[1] = id;
+      else {
+        set({ notice: `${fighter.name}'s backpack is full.` });
+        return;
+      }
+      const potions = { ...profile.potions, [id]: profile.potions[id] - 1 };
+      const fighters = profile.fighters.map((entry) => (entry.id === fighterId ? { ...entry, backpack } : entry));
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, potions }) : entry));
+      persist(set, get, profiles);
+    },
+
+    unpackPotion: (fighterId, slot) => {
+      const profile = activeProfile(get());
+      if (!profile || get().screen !== "camp") return;
+      const fighter = profile.fighters.find((entry) => entry.id === fighterId);
+      const item = fighter?.backpack?.[slot];
+      if (!fighter || !item) return;
+      const backpack = [fighter.backpack[0], fighter.backpack[1]] as Fighter["backpack"];
+      backpack[slot] = null;
+      const potions = { ...profile.potions, [item]: (profile.potions[item] ?? 0) + 1 };
+      const fighters = profile.fighters.map((entry) => (entry.id === fighterId ? { ...entry, backpack } : entry));
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, potions }) : entry));
+      persist(set, get, profiles);
+    },
+
+    openRunMap: () => {
+      const profile = activeProfile(get());
+      if (!profile || profile.setup !== "ready") return;
+      const runTree = profile.runTree ?? createRunTree();
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, profile.runTree ? { runTree } : { runTree, fightRecords: [], lastFightStats: undefined, completedRunStats: undefined, completedRoomStats: undefined }) : entry);
+      persist(set, get, profiles);
+      set({ screen: "map", battle: null, task: "none", notice: null });
+    },
+
+    selectRunNode: (nodeId) => {
+      const profile = activeProfile(get());
+      const tree = profile?.runTree;
+      if (!profile || !tree) return;
+      const node = tree.nodes.find((entry) => entry.id === nodeId);
+      const current = tree.currentNodeId ? tree.nodes.find((entry) => entry.id === tree.currentNodeId) : null;
+      const allowed = tree.currentLevel === 0
+        ? node?.level === 1
+        : node?.level === tree.currentLevel + 1 && Boolean(current?.links.includes(nodeId));
+      if (!allowed) return;
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { runTree: { ...tree, selectedNodeId: nodeId } })
+        : entry);
+      persist(set, get, profiles);
+    },
+
+    enterRunNode: () => {
+      const profile = activeProfile(get());
+      const tree = profile?.runTree;
+      const node = tree?.nodes.find((entry) => entry.id === tree.selectedNodeId);
+      if (!profile || !tree || !node) return;
+      const isCombat = node.kind === "fight" || node.kind === "elite" || node.kind === "boss";
+      const party = profile.fighters.filter((fighter) => fighter.slot != null);
+      const heldGearIds = profile.fighters.flatMap((fighter) => Object.values(fighter.equipment ?? {}));
+      const eligibleItems = preferUnownedGear(
+        eligibleGearForFaction(get().faction, (party.length ? party : profile.fighters).map((fighter) => fighter.classId), node.level),
+        profile.itemStash,
+        heldGearIds,
+      );
+      const eligibleStoreGear = preferUnownedGear(
+        eligibleGearForFaction(get().faction, profile.fighters.map((fighter) => fighter.classId), node.level),
+        profile.itemStash,
+        heldGearIds,
+      );
+      const storeCards = runStoreCardPool(profile);
+      const offeredStoreCard = node.kind === "store"
+        ? node.storeCardId ?? storeCards[Math.floor(Math.random() * storeCards.length)]
+        : node.storeCardId;
+      const offeredStoreGear = node.kind === "store"
+        ? node.storeGearId ?? pickTreasureGear(eligibleStoreGear, node.level)?.id
+        : node.storeGearId;
+      const offeredItem = node.kind === "treasure"
+        ? node.rewardItemId ?? pickTreasureGear(eligibleItems, node.level)?.id ?? GEAR[0]!.id
+        : node.rewardItemId;
+      const offeredPotion = node.kind === "treasure"
+        ? node.rewardPotionId ?? (["heal", "fortitude", "mana-juice", "sleep"] as PotionId[])[Math.floor(Math.random() * 4)]
+        : node.rewardPotionId;
+      const currentTree = {
+        ...tree,
+        currentLevel: node.level,
+        currentNodeId: node.id,
+        selectedNodeId: null,
+        completedNodeIds: isCombat || node.kind === "treasure" ? tree.completedNodeIds : [...new Set([...tree.completedNodeIds, node.id])],
+        nodes: tree.nodes.map((entry) => entry.id === node.id ? {
+          ...entry,
+          hidden: false,
+          rewardItemId: offeredItem,
+          rewardPotionId: offeredPotion,
+          storeCardId: offeredStoreCard,
+          storeGearId: offeredStoreGear,
+        } : entry),
+      };
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree: currentTree }) : entry);
+      persist(set, get, profiles);
+      if (node.kind === "fight" || node.kind === "elite" || node.kind === "boss") {
+        set({ screen: "map", notice: null });
+      } else if (node.kind === "treasure") {
+        set({ screen: "treasure", notice: null });
+      } else if (node.kind === "rest") {
+        get().tend();
+        set({ screen: "map" });
+      } else {
+        set({ screen: "map", notice: "A traveling store opens for the party. One card, one piece of gear, and a field tonic are in stock." });
+      }
+    },
+
+    claimTreasure: (choice) => {
+      const profile = activeProfile(get());
+      const tree = profile?.runTree;
+      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
+      if (!profile || !tree || node?.kind !== "treasure" || node.rewardClaimed) return;
+      const itemStash = [...(profile.itemStash ?? [])];
+      const potions = { ...profile.potions };
+      let credits = profile.credits;
+      let notice = "";
+      if (choice === "item" && node.rewardItemId) {
+        itemStash.push(node.rewardItemId);
+        notice = `${GEAR.find((item) => item.id === node.rewardItemId)?.name ?? "Gear"} added to the stash.`;
+      } else if (choice === "potion" && node.rewardPotionId) {
+        potions[node.rewardPotionId] += 1;
+        notice = `${node.rewardPotionId === "mana-juice" ? "Mana Juice" : node.rewardPotionId[0]!.toUpperCase() + node.rewardPotionId.slice(1)} added to the supplies.`;
+      } else if (choice === "credits") {
+        credits += 50;
+        notice = "You pocket 50 credits.";
+      } else return;
+      const runTree = {
+        ...tree,
+        completedNodeIds: [...new Set([...tree.completedNodeIds, node.id])],
+        nodes: tree.nodes.map((entry) => entry.id === node.id ? { ...entry, rewardClaimed: true } : entry),
+      };
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { credits, potions, itemStash, runTree }) : entry);
+      persist(set, get, profiles);
+      set({ screen: "map", notice });
+    },
+
+    claimBossReward: (choice) => {
+      const profile = activeProfile(get());
+      const reward = profile?.bossReward;
+      if (!profile || !reward || reward.claimed || get().screen !== "ascend") return;
+      const itemStash = [...(profile.itemStash ?? [])];
+      const deck = [...profile.deck];
+      let nextCard = profile.nextCard ?? 1;
+      let credits = profile.credits;
+      let notice = "";
+      if (choice === "item") {
+        itemStash.push(reward.itemId);
+        notice = `${GEAR.find((item) => item.id === reward.itemId)?.name ?? "Gear"} added to the stash.`;
+      } else if (choice === "card") {
+        deck.push({ uid: crypto.randomUUID(), kind: reward.cardKind, rank: 1, no: nextCard });
+        nextCard += 1;
+        notice = `${CARD_INFO[reward.cardKind].name} added to the deck for ${CLASSES[reward.cardClassId].name}.`;
+      } else {
+        credits += 250;
+        notice = "250 credits added to the company purse.";
+      }
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { itemStash, credits, deck, nextCard, bossReward: { ...reward, claimed: true }, prizeNote: `Boss prize chosen: ${notice}` })
+        : entry);
+      persist(set, get, profiles);
+      set({ notice });
+    },
+
+    claimFightGear: (itemId) => {
+      const battle = get().battle;
+      const profile = activeProfile(get());
+      const outcome = battle?.outcome;
+      if (!battle || !profile || outcome?.kind !== "victory" || !outcome.equipmentChoices?.length || outcome.equipmentClaimed) return;
+      if (itemId !== null && (!outcome.equipmentChoices.includes(itemId) || !GEAR.some((item) => item.id === itemId))) return;
+      const itemStash = [...(profile.itemStash ?? [])];
+      if (itemId) itemStash.push(itemId);
+      const creditBonus = itemId === null ? 75 : 0;
+      const pickedName = itemId ? GEAR.find((item) => item.id === itemId)?.name ?? "equipment" : "75 credits instead of equipment";
+      const prizeNote = profile.prizeNote.replace(/Choose one piece of equipment:[^.]+/, `Equipment selected: ${pickedName}`);
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { itemStash, credits: profile.credits + creditBonus, prizeNote })
+        : entry);
+      persist(set, get, profiles);
+      const latest = get().battle ?? battle;
+      set({ battle: { ...latest, outcome: { ...outcome, equipmentClaimed: true, equipmentChoice: itemId ?? "rejected" } } });
+    },
+
+    equipGear: (fighterId, slot, itemId) => {
+      const profile = activeProfile(get());
+      if (!profile) return;
+      const fighter = profile.fighters.find((entry) => entry.id === fighterId);
+      if (!fighter) return;
+      const stash = [...(profile.itemStash ?? [])];
+      let equipment = { ...(fighter.equipment ?? {}) };
+      if (itemId) {
+        const item = GEAR.find((entry) => entry.id === itemId);
+        const stashIndex = stash.indexOf(itemId);
+        if (!item || stashIndex < 0 || !canEquipGear(item, fighter.classId, slot)) return;
+        stash.splice(stashIndex, 1);
+        const installed = installGear(equipment, item, slot);
+        equipment = installed.equipment;
+        stash.push(...installed.displaced);
+      } else {
+        const removed = removeEquippedGear(equipment, slot);
+        if (!removed.removed) return;
+        equipment = removed.equipment;
+        stash.push(removed.removed);
+      }
+      const updated = { ...fighter, equipment };
+      const beforeHp = fighterGearStats(fighter).hp;
+      const afterHp = fighterGearStats(updated).hp;
+      updated.hp = Math.min(afterHp, Math.max(0, fighter.hp + afterHp - beforeHp));
+      const fighters = profile.fighters.map((entry) => entry.id === fighterId ? updated : entry);
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fighters, itemStash: stash }) : entry);
+      persist(set, get, profiles);
+    },
+
+    sellStashedGear: (stashIndex) => {
+      const profile = activeProfile(get());
+      if (!profile || get().screen !== "camp") return;
+      const stash = [...(profile.itemStash ?? [])];
+      const [itemId] = stash.splice(stashIndex, 1);
+      const item = gearById(itemId);
+      if (!item) return;
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { itemStash: stash, credits: entry.credits + item.sellPrice })
+        : entry);
+      persist(set, get, profiles);
+      set({ notice: `${item.name} sold for ${item.sellPrice} credits.` });
+    },
+
+    sellEquippedGear: (fighterId, slot) => {
+      const profile = activeProfile(get());
+      if (!profile || get().screen !== "camp") return;
+      const fighter = profile.fighters.find((entry) => entry.id === fighterId);
+      const itemId = fighter?.equipment?.[slot];
+      const item = gearById(itemId);
+      if (!fighter || !item) return;
+      const { equipment } = removeEquippedGear(fighter.equipment ?? {}, slot);
+      const updated = { ...fighter, equipment };
+      const beforeHp = fighterGearStats(fighter).hp;
+      const afterHp = fighterGearStats(updated).hp;
+      updated.hp = Math.min(afterHp, Math.max(0, fighter.hp + afterHp - beforeHp));
+      const fighters = profile.fighters.map((entry) => entry.id === fighterId ? updated : entry);
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { fighters, credits: entry.credits + item.sellPrice })
+        : entry);
+      persist(set, get, profiles);
+      set({ notice: `${item.name} sold for ${item.sellPrice} credits.` });
+    },
+
+    buyRunTonic: () => {
+      const profile = activeProfile(get());
+      const tree = profile?.runTree;
+      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
+      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || profile.credits < 18) {
+        set({ notice: "A field tonic costs 18 credits." });
+        return;
+      }
+      if (node.stockUsed) {
+        set({ notice: "The Scout Guild cache is empty." });
+        return;
+      }
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, {
+            credits: entry.credits - 18,
+            tonics: entry.tonics + 1,
+            runTree: { ...tree, nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, stockUsed: true } : room) },
+          })
+        : entry);
+      persist(set, get, profiles);
+      set({ notice: "A field tonic is packed for the road." });
+    },
+
+    ensureRunStoreStock: () => {
+      const profile = activeProfile(get());
+      const tree = profile?.runTree;
+      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
+      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || (node.storeCardId && node.storeGearId)) return;
+      const cardPool = runStoreCardPool(profile);
+      const gearPool = preferUnownedGear(
+        eligibleGearForFaction(get().faction, profile.fighters.map((fighter) => fighter.classId), node.level),
+        profile.itemStash,
+        profile.fighters.flatMap((fighter) => Object.values(fighter.equipment ?? {})),
+      );
+      const storeCardId = node.storeCardId ?? cardPool[Math.floor(Math.random() * cardPool.length)];
+      const storeGearId = node.storeGearId ?? pickTreasureGear(gearPool, node.level)?.id;
+      const runTree = {
+        ...tree,
+        nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, storeCardId, storeGearId } : room),
+      };
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree }) : entry);
+      persist(set, get, profiles);
+    },
+
+    buyRunCard: () => {
+      const profile = activeProfile(get());
+      const tree = profile?.runTree;
+      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
+      const kind = node?.storeCardId;
+      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || !kind) return;
+      if (node.storeCardBought) {
+        set({ notice: "This store's card has already been claimed." });
+        return;
+      }
+      if (profile.credits < 250) {
+        set({ notice: "The featured card costs 250 credits." });
+        return;
+      }
+      const nextCard = profile.nextCard ?? 1;
+      const deck = [...profile.deck, { uid: crypto.randomUUID(), kind, rank: 1, no: nextCard }];
+      const runTree = {
+        ...tree,
+        nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, storeCardBought: true } : room),
+      };
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { deck, nextCard: nextCard + 1, credits: profile.credits - 250, runTree })
+        : entry);
+      persist(set, get, profiles);
+      set({ notice: `${CARD_INFO[kind].name} joins the deck for 250 credits.` });
+    },
+
+    buyRunGear: (fighterId) => {
+      const profile = activeProfile(get());
+      const tree = profile?.runTree;
+      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
+      const item = gearById(node?.storeGearId);
+      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || !item) return;
+      if (node.storeGearBought) {
+        set({ notice: "This store's equipment has already been claimed." });
+        return;
+      }
+      const fighter = profile.fighters.find((entry) => entry.id === fighterId);
+      if (!fighter) {
+        set({ notice: "That fighter cannot use this equipment." });
+        return;
+      }
+      const targetSlot = item.slot;
+      if (!canEquipGear(item, fighter.classId, targetSlot)) {
+        set({ notice: "That fighter cannot use this equipment." });
+        return;
+      }
+      const cost = gearPurchasePrice(item);
+      if (profile.credits < cost) {
+        set({ notice: `${item.name} costs ${cost} credits.` });
+        return;
+      }
+      const itemStash = [...(profile.itemStash ?? [])];
+      const installed = installGear(fighter.equipment ?? {}, item, targetSlot);
+      itemStash.push(...installed.displaced);
+      const equipment = installed.equipment;
+      const updated = { ...fighter, equipment };
+      const beforeHp = fighterGearStats(fighter).hp;
+      const afterHp = fighterGearStats(updated).hp;
+      updated.hp = Math.min(afterHp, Math.max(0, fighter.hp + afterHp - beforeHp));
+      const fighters = profile.fighters.map((entry) => entry.id === fighterId ? updated : entry);
+      const runTree = {
+        ...tree,
+        nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, storeGearBought: true } : room),
+      };
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { fighters, itemStash, credits: profile.credits - cost, runTree })
+        : entry);
+      persist(set, get, profiles);
+      set({ notice: `${item.name} equipped by ${fighter.name} for ${cost} credits.` });
+    },
+
+    startBattle: () => {
+      const profile = activeProfile(get());
+      if (!profile || profile.setup !== "ready" || get().battle) return;
+      const field = profile.fighters.filter((fighter) => fighter.slot != null);
+      if (field.length !== PARTY_SIZE) {
+        set({ notice: "Choose four to enter the room." });
+        return;
+      }
+      if (field.every((fighter) => fighter.hp <= 0)) {
+        set({ notice: "No one in the line can stand. Tend them, use a tonic, or send in someone else." });
+        return;
+      }
+      unlockAudio();
+      marchIn();
+      const piled = drawCards(shuffle(profile.deck.map((card) => ({ ...card }))), [], DRAW_COUNT);
+      const activeRunNode = profile.runTree?.nodes.find((entry) => entry.id === profile.runTree?.currentNodeId);
+      // Spire/Bandit use five combat tiers; Goblin/Undead rosters change by actual route floor.
+      const isGoblinFaction = get().faction === "goblin";
+      const isTenFloorFaction = isGoblinFaction || get().faction === "undead";
+      const battleRoom = activeRunNode?.kind === "boss"
+        ? isTenFloorFaction ? activeRunNode.level : 5
+        : activeRunNode
+          ? isTenFloorFaction ? activeRunNode.level : Math.min(4, Math.max(1, Math.ceil(activeRunNode.level / 2)))
+          : profile.room;
+      const isSpireBoss = get().faction === "computer" && (activeRunNode?.kind === "boss" || (!profile.runTree && battleRoom === 5));
+      const enemyMultiplier = (activeRunNode?.kind === "elite" ? 1.2 : 1) * (isSpireBoss ? 1.1 : 1);
+      const factionAttackMultiplier = (get().faction === "bandit" && battleRoom >= 2) || (isGoblinFaction && battleRoom >= 3) ? 1.15 : 1;
+      const enemyAttackMultiplier = enemyMultiplier * factionAttackMultiplier;
+      const enemyHpMultiplier = enemyMultiplier;
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fightLog: [] }) : entry));
+      persist(set, get, profiles);
+      const battle: BattleState = {
+        level: profile.campaignLevel,
+        room: battleRoom,
+        enemyAttackMultiplier,
+        enemyHpMultiplier,
+        allies: field.map((fighter) => allyFromFighter(fighter, profile.campaignLevel)),
+        enemies: dealBanditDecks(makeEncounter(profile.campaignLevel, battleRoom, get().faction).map((enemy) => {
+          if (enemyAttackMultiplier === 1 && enemyHpMultiplier === 1) return enemy;
+          const boost = (value: number) => Math.round(value * enemyMultiplier);
+          const boostAttack = (value: number) => Math.round(value * enemyAttackMultiplier);
+          return {
+            ...enemy,
+            hp: boost(enemy.hp),
+            maxHp: boost(enemy.maxHp),
+            melee: boostAttack(enemy.melee),
+            cast: boostAttack(enemy.cast),
+            blockPower: isGoblinFaction ? enemy.blockPower : boost(enemy.blockPower),
+            healPower: isGoblinFaction ? enemy.healPower : boost(enemy.healPower),
+          };
+        })),
+        draw: piled.draw,
+        discard: piled.discard,
+        hand: piled.drawn,
+        selectedUid: piled.drawn[0]?.uid ?? null,
+        assignments: {},
+        wards: {},
+        aims: {},
+        gifts: {},
+        potions: {},
+        confirmEnd: false,
+        phase: "assign",
+        queue: [],
+        cursor: 0,
+        log: ["Five cards come up. Spot 1 acts first."],
+        round: 1,
+        fightStats: emptyFightStats(),
+        statsAlive: Object.fromEntries(field.map((unit) => [unit.id, true])),
+        stolen: 0,
+        pilfered: 0,
+        outcome: null,
+        flashId: null,
+        resolvedAllies: null,
+        resolvedEnemies: null,
+      };
+      set({ screen: "battle", battle, task: "none", notice: null });
+      dealHand(piled.drawn.length);
+    },
+
+    selectCard: (uid) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      set({ battle: { ...battle, selectedUid: battle.selectedUid === uid ? null : uid } });
+    },
+
+    assignTo: (fighterId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign" || !battle.selectedUid) return;
+      const ally = battle.allies.find((unit) => unit.id === fighterId);
+      if (!ally?.alive || ally.raisedFromId) return;
+      if (ally.stunned) {
+        set({ notice: `${ally.name} is stunned and cannot play.` });
+        return;
+      }
+      const card = battle.hand.find((entry) => entry.uid === battle.selectedUid);
+      if (!card) return;
+      const printed = cardRank(card);
+      const rank = effectiveRank(printed, ally.characterLevel ?? 1);
+      const cost = cardManaCost(card.kind, rank);
+      if (cost != null && cost > 0 && ally.mana < cost) {
+        set({ notice: "Not enough mana." });
+        return;
+      }
+      const assignments = { ...battle.assignments };
+      const wards = { ...(battle.wards ?? {}) };
+      const aims = { ...(battle.aims ?? {}) };
+      const gifts = { ...(battle.gifts ?? {}) };
+      for (const key of Object.keys(assignments)) {
+        if (assignments[key] === battle.selectedUid) {
+          delete assignments[key];
+          delete wards[key];
+          delete aims[key];
+          delete gifts[key];
+        }
+      }
+      assignments[fighterId] = battle.selectedUid;
+      if (card?.kind === "block" && isHealer(ally.classId)) {
+        const lead = [...battle.allies].filter((unit) => unit.alive).sort((a, b) => a.slot - b.slot)[0];
+        if (lead) wards[fighterId] = lead.id;
+        else delete wards[fighterId];
+      } else if (card && isBarrier(card.kind) && canWard(ally.classId)) wards[fighterId] = fighterId;
+      else delete wards[fighterId];
+      delete aims[fighterId];
+      if (card?.kind === "give-blood" && ally.classId === "necromancer") {
+        const other = battle.allies
+          .filter((unit) => unit.alive && unit.id !== ally.id)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
+        if (other) gifts[fighterId] = other.id;
+        else delete gifts[fighterId];
+      } else if (card?.kind === "resurrect" && (ally.classId === "cleric" || ally.classId === "shamon")) {
+        const fallen = battle.allies.filter((unit) => !unit.alive).sort((a, b) => a.slot - b.slot)[0];
+        if (fallen) gifts[fighterId] = fallen.id;
+        else delete gifts[fighterId];
+      } else if (card?.kind === "resurrect" && ally.classId === "necromancer") {
+        const raisedIds = new Set(battle.allies.map((unit) => unit.raisedFromId).filter((id): id is string => Boolean(id)));
+        const occupied = new Set(battle.allies.filter((unit) => unit.alive).map((unit) => unit.slot));
+        const hasSpace = [5, 6, 7].some((slot) => !occupied.has(slot));
+        const fallen = battle.enemies.filter((unit) => !unit.alive && unit.ai !== "boss" && unit.bandit?.tier !== "boss" && unit.goblin?.tier !== "boss" && unit.undead?.tier !== "boss" && !raisedIds.has(unit.id)).sort((a, b) => a.slot - b.slot)[0];
+        if (fallen && hasSpace) gifts[fighterId] = fallen.id;
+        else delete gifts[fighterId];
+      } else if (card?.kind === "old-toby" && (ally.classId === "wizard" || ally.classId === "necromancer")) {
+        gifts[fighterId] = fighterId;
+      } else if (card?.kind === "mend" && isHealer(ally.classId)) {
+        const wounded = [...battle.allies]
+          .filter((unit) => unit.alive)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
+        if (wounded) gifts[fighterId] = wounded.id;
+        else delete gifts[fighterId];
+      } else delete gifts[fighterId];
+      const assignedUids = new Set(Object.values(assignments));
+      const nextCard = battle.hand.find((entry) => !assignedUids.has(entry.uid));
+      set({ battle: { ...battle, assignments, wards, aims, gifts, selectedUid: nextCard?.uid ?? null, confirmEnd: false } });
+      assignCard();
+    },
+
+    setWard: (actorId, targetId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const actor = battle.allies.find((unit) => unit.id === actorId);
+      const target = battle.allies.find((unit) => unit.id === targetId);
+      if (!actor || !canWard(actor.classId) || !target?.alive) return;
+      const uid = battle.assignments[actorId];
+      const card = battle.hand.find((entry) => entry.uid === uid);
+      if (!card || !isBarrier(card.kind)) return;
+      set({ battle: { ...battle, wards: { ...battle.wards, [actorId]: targetId } } });
+    },
+
+    setAim: (actorId, aim) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const actor = battle.allies.find((unit) => unit.id === actorId);
+      if (!actor) return;
+      const uid = battle.assignments[actorId];
+      const card = battle.hand.find((entry) => entry.uid === uid);
+      const grappling = card?.kind === "grappling" && (actor.classId === "warrior" || actor.classId === "paladin");
+      const enfeeble = card?.kind === "enfeeble" && actor.classId === "shamon";
+      const root = card?.kind === "root" && (isCaster(actor.classId) || isHealer(actor.classId));
+      const directStrike = card?.kind === "ranged" || card?.kind === "take-blood";
+      if (!card || (!grappling && !enfeeble && !root && (!directStrike || !canAim(actor.classId)))) return;
+      if (aim !== "auto" && aim !== "closest" && !battle.enemies.some((unit) => unit.id === aim && unit.alive)) return;
+      const aims = { ...(battle.aims ?? {}) };
+      if (aim === "auto") delete aims[actorId];
+      else aims[actorId] = aim;
+      set({ battle: { ...battle, aims, confirmEnd: false } });
+    },
+
+    setGift: (actorId, targetId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const actor = battle.allies.find((unit) => unit.id === actorId);
+      const target = battle.allies.find((unit) => unit.id === targetId);
+      if (!actor || actor.classId !== "necromancer" || !target?.alive || target.id === actor.id) return;
+      const uid = battle.assignments[actorId];
+      const card = battle.hand.find((entry) => entry.uid === uid);
+      if (!card || card.kind !== "give-blood") return;
+      set({ battle: { ...battle, gifts: { ...battle.gifts, [actorId]: targetId }, confirmEnd: false } });
+    },
+
+    setRite: (actorId, targetId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const actor = battle.allies.find((unit) => unit.id === actorId);
+      if (!actor) return;
+      const uid = battle.assignments[actorId];
+      const card = battle.hand.find((entry) => entry.uid === uid);
+      if (!card || card.kind !== "resurrect") return;
+      if (actor.classId === "necromancer") {
+        const target = battle.enemies.find((unit) => unit.id === targetId);
+        const raisedIds = new Set(battle.allies.map((unit) => unit.raisedFromId).filter((id): id is string => Boolean(id)));
+        const occupied = new Set(battle.allies.filter((unit) => unit.alive).map((unit) => unit.slot));
+        if (!target || target.alive) return;
+        if (target.ai === "boss" || target.bandit?.tier === "boss" || target.goblin?.tier === "boss" || target.undead?.tier === "boss") {
+          set({ notice: "A boss's corpse cannot be raised." });
+          return;
+        }
+        if (raisedIds.has(target.id)) {
+          set({ notice: "That corpse has already been bound this fight." });
+          return;
+        }
+        if (![5, 6, 7].some((slot) => !occupied.has(slot))) {
+          set({ notice: "There is no open place for another corpse in slots 5–7." });
+          return;
+        }
+      } else {
+        const target = battle.allies.find((unit) => unit.id === targetId);
+        if ((actor.classId !== "cleric" && actor.classId !== "shamon") || !target || target.alive) return;
+      }
+      set({ battle: { ...battle, gifts: { ...battle.gifts, [actorId]: targetId }, confirmEnd: false } });
+    },
+
+    setToby: (actorId, targetId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const actor = battle.allies.find((unit) => unit.id === actorId);
+      const target = battle.allies.find((unit) => unit.id === targetId);
+      if (!actor || (actor.classId !== "wizard" && actor.classId !== "necromancer") || !target?.alive) return;
+      const uid = battle.assignments[actorId];
+      const card = battle.hand.find((entry) => entry.uid === uid);
+      if (!card || card.kind !== "old-toby") return;
+      set({ battle: { ...battle, gifts: { ...battle.gifts, [actorId]: targetId }, confirmEnd: false } });
+    },
+
+    setMend: (actorId, targetId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const actor = battle.allies.find((unit) => unit.id === actorId);
+      const target = battle.allies.find((unit) => unit.id === targetId);
+      if (!actor || !isHealer(actor.classId) || !target?.alive) return;
+      const uid = battle.assignments[actorId];
+      const card = battle.hand.find((entry) => entry.uid === uid);
+      if (!card || card.kind !== "mend") return;
+      set({ battle: { ...battle, gifts: { ...battle.gifts, [actorId]: targetId }, confirmEnd: false } });
+    },
+
+    armPotion: (fighterId, slot) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const actor = battle.allies.find((unit) => unit.id === fighterId);
+      if (!actor?.alive || actor.stunned || !actor.backpack?.[slot]) return;
+      const potions = { ...(battle.potions ?? {}) };
+      if (potions[fighterId]?.slot === slot) delete potions[fighterId];
+      else potions[fighterId] = { slot };
+      set({ battle: { ...battle, potions, confirmEnd: false } });
+    },
+
+    aimSleep: (fighterId, enemyId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const use = battle.potions?.[fighterId];
+      const actor = battle.allies.find((unit) => unit.id === fighterId);
+      if (!use || actor?.backpack?.[use.slot] !== "sleep") return;
+      if (enemyId && !battle.enemies.some((unit) => unit.id === enemyId && unit.alive)) return;
+      set({
+        battle: {
+          ...battle,
+          potions: { ...battle.potions, [fighterId]: { slot: use.slot, aim: enemyId || undefined } },
+          confirmEnd: false,
+        },
+      });
+    },
+
+    clearAssign: (fighterId) => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const assignments = { ...battle.assignments };
+      const wards = { ...(battle.wards ?? {}) };
+      const aims = { ...(battle.aims ?? {}) };
+      const gifts = { ...(battle.gifts ?? {}) };
+      delete assignments[fighterId];
+      delete wards[fighterId];
+      delete aims[fighterId];
+      delete gifts[fighterId];
+      set({ battle: { ...battle, assignments, wards, aims, gifts, confirmEnd: false } });
+    },
+
+    commit: () => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "assign") return;
+      const open = battle.allies.some((ally) => ally.alive && !ally.raisedFromId && !ally.stunned && !battle.assignments[ally.id]);
+      if (open && !battle.confirmEnd) {
+        set({ notice: null, battle: { ...battle, confirmEnd: true } });
+        return;
+      }
+      const assignments = Object.entries(battle.assignments).flatMap(([fighterId, uid]) => {
+        const card = battle.hand.find((entry) => entry.uid === uid);
+        return card ? [{ fighterId, card }] : [];
+      });
+      unlockAudio();
+      const profile = activeProfile(get());
+      const allies = battle.allies;
+      const sim = simulateRound(
+        allies,
+        battle.enemies,
+        assignments,
+        battle.wards ?? {},
+        battle.aims ?? {},
+        battle.level,
+        battle.round,
+        profile?.credits ?? 0,
+        battle.potions ?? {},
+        battle.gifts ?? {},
+        battle.enemyAttackMultiplier ?? 1,
+        battle.enemyHpMultiplier ?? 1,
+      );
+      const queue = sim.events.filter((event) => !event.silent);
+      const tally = tallyRound(battle, sim.events);
+      if (profile && (sim.pilfered > 0 || sim.consumed.length > 0 || sim.plays.length > 0)) {
+        const profiles = get().profiles.map((entry) => {
+          if (entry.id !== profile.id) return entry;
+          const fighters = entry.fighters.map((fighter) => {
+            const used = sim.consumed.filter((item) => item.fighterId === fighter.id);
+            if (used.length === 0) return fighter;
+            const backpack = [fighter.backpack?.[0] ?? null, fighter.backpack?.[1] ?? null] as Fighter["backpack"];
+            for (const item of used) backpack[item.slot] = null;
+            return { ...fighter, backpack };
+          });
+          return touch(entry, {
+            fighters,
+            credits: Math.max(0, entry.credits - sim.pilfered),
+            cardStats: foldStats(entry.cardStats, sim.plays),
+          });
+        });
+        persist(set, get, profiles);
+      }
+      set({
+        notice: null,
+        battle: {
+          ...battle,
+          allies: sim.startAllies,
+          confirmEnd: false,
+          stolen: battle.stolen + sim.stolen,
+          pilfered: battle.pilfered + sim.pilfered,
+          phase: "playback",
+          queue,
+          cursor: 0,
+          flashId: null,
+          resolvedAllies: sim.allies,
+          resolvedEnemies: sim.enemies,
+          log: [...battle.log, `Round ${battle.round}.`],
+          fightStats: addFightStats(battle.fightStats, tally.stats),
+          statsAlive: tally.alive,
+        },
+      });
+      if (queue.length === 0) finishIfReady();
+    },
+
+    advance: () => {
+      const battle = get().battle;
+      if (!battle || battle.phase !== "playback" || battle.outcome) return;
+      if (battle.cursor >= battle.queue.length) {
+        finishIfReady();
+        return;
+      }
+      const event = battle.queue[battle.cursor];
+      if (!event) return;
+      const batch = [event];
+      const apply = (list: Combatant[]) =>
+        list.map((unit) => {
+          let result = unit;
+          for (const queued of batch) {
+            const update = queued.updates.find((entry) => entry.id === unit.id);
+            if (!update) continue;
+            result = {
+              ...result,
+              hp: update.hp,
+              barrier: update.barrier,
+              mana: update.mana,
+              alive: update.alive,
+              justGuarded: update.justGuarded,
+              slot: update.slot,
+              stunned: update.stunned,
+              sheltered: update.sheltered,
+              bleed: update.bleed,
+              bleedTurns: update.bleedTurns,
+              windEchoes: update.windEchoes,
+              tobyEchoes: update.tobyEchoes,
+              mendEchoes: update.mendEchoes,
+              maxHp: update.maxHp,
+              asleep: update.asleep,
+              weakenedTurns: update.weakenedTurns,
+              rooted: update.rooted,
+              fortitudes: update.fortitudes,
+              banditDraw: update.banditDraw,
+              banditDiscard: update.banditDiscard,
+              goblin: update.goblin,
+              undead: update.undead,
+              infection: update.infection,
+              burnTurns: update.burnTurns,
+              tangled: update.tangled,
+            };
+          }
+          return result;
+        });
+      const next: BattleState = {
+        ...battle,
+        allies: apply(battle.allies),
+        enemies: apply(battle.enemies),
+        cursor: battle.cursor + batch.length,
+        log: [...battle.log, ...batch.map((queued) => queued.text)],
+        flashId: event.kind === "recover" ? null : event.targetId ?? event.sourceId ?? null,
+      };
+      set({ battle: next });
+      const actor = event.sourceId ? [...battle.allies, ...battle.enemies].find((unit) => unit.id === event.sourceId) : undefined;
+      if (event.avatarAction && (actor?.classId || actor?.bandit || actor?.goblin || actor?.undead || actor?.portrait)) {
+        const speaker = actor.goblin ? actor.portrait : actor.bandit ? actor.name.toLowerCase().replaceAll(" ", "-") : actor.classId === "shamon" ? "shaman" : actor.classId ?? actor.portrait ?? "";
+        sfxAvatarAction(event.avatarAction, speaker);
+      } else if (event.kind !== "recover") sfxForEvent(event.kind, event.attackSound);
+      if (next.cursor >= next.queue.length) finishIfReady();
+    },
+
+    skip: () => {
+      setBatchAudio(true);
+      let guard = 0;
+      while (guard < 80) {
+        const battle = get().battle;
+        if (!battle || battle.phase !== "playback" || battle.cursor >= battle.queue.length) break;
+        get().advance();
+        guard += 1;
+      }
+      setBatchAudio(false);
+      const battle = get().battle;
+      if (battle?.phase === "victory") sfx("win");
+      if (battle?.phase === "defeat") sfx("lose");
+    },
+
+    retreat: () => {
+      const battle = get().battle;
+      const profile = activeProfile(get());
+      if (!battle || !profile || battle.phase === "playback") return;
+      const fighters = profile.fighters.map((fighter) => {
+        const unit = battle.allies.find((ally) => ally.id === fighter.id);
+        if (!unit) return fighter;
+        const stats = fighterGearStats(fighter);
+        const hp = unit.alive ? Math.max(1, Math.min(stats.hp, unit.hp)) : Math.max(1, Math.round(stats.hp * 0.35));
+        return { ...fighter, hp };
+      });
+      const nodeId = profile.runTree?.currentNodeId;
+      const runTree = profile.runTree && nodeId
+        ? { ...profile.runTree, nodes: profile.runTree.nodes.map((node) => node.id === nodeId
+            ? { ...node, fightStats: addFightStats(node.fightStats, battle.fightStats) }
+            : node) }
+        : profile.runTree;
+      const records = [...(profile.fightRecords ?? []), fightRecord(profile, battle, get().faction, "retreated")];
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, lastFightStats: battle.fightStats, fightRecords: records, fightLog: battle.log, runTree }) : entry));
+      persist(set, get, profiles);
+      const dust = battle.allies.some((unit) => unit.raisedFromId) ? " The risen corpses fall back to dust." : "";
+      set({ screen: "camp", battle: null, notice: `You step back from the gap. This room is still waiting.${dust}` });
+    },
+
+    continueAfterBattle: () => {
+      const battle = get().battle;
+      const profile = activeProfile(get());
+      if (battle?.outcome?.kind === "victory" && battle.outcome.equipmentChoices?.length && !battle.outcome.equipmentClaimed) return;
+      const finished = Boolean(profile?.runTree && battle?.outcome?.kind === "victory" && battle.outcome.ascended);
+      if (profile && battle) {
+        const currentNodeId = profile.runTree?.currentNodeId;
+        const recordedTree = profile.runTree && currentNodeId
+          ? { ...profile.runTree, nodes: profile.runTree.nodes.map((node) => node.id === currentNodeId && (node.kind === "fight" || node.kind === "elite" || node.kind === "boss")
+              ? { ...node, fightStats: addFightStats(node.fightStats, battle.fightStats) }
+              : node) }
+          : profile.runTree;
+        const completedNodeIds = recordedTree && battle.outcome?.kind === "victory" && currentNodeId
+          ? [...new Set([...recordedTree.completedNodeIds, currentNodeId])]
+          : recordedTree?.completedNodeIds;
+        const completedRoomStats: RunRoomStats[] | undefined = finished && recordedTree
+          ? recordedTree.nodes.filter((node) => node.fightStats && (node.kind === "fight" || node.kind === "elite" || node.kind === "boss"))
+              .map((node) => ({ level: node.level, kind: node.kind, stats: node.fightStats! }))
+          : undefined;
+        const completedRunStats = completedRoomStats?.reduce((total, room) => addFightStats(total, room.stats), emptyFightStats());
+        const runTree = finished ? undefined : recordedTree && completedNodeIds
+          ? { ...recordedTree, completedNodeIds }
+          : recordedTree;
+        const records = [...(profile.fightRecords ?? []), fightRecord(profile, battle, get().faction, battle.outcome?.kind ?? "defeat")];
+        const profiles = get().profiles.map((entry) => entry.id === profile.id
+          ? touch(entry, {
+              fightLog: battle.log,
+              fightRecords: records,
+              lastFightStats: battle.fightStats,
+              runTree,
+              ...(finished ? { completedRunStats, completedRoomStats } : {}),
+            })
+          : entry);
+        persist(set, get, profiles);
+      }
+      set({ battle: null, screen: profile?.runTree ? finished ? "ascend" : "map" : "camp", task: "none", notice: null });
+    },
+
+    importSave: (text) => {
+      try {
+        const parsed = JSON.parse(text) as { profiles?: unknown; muted?: unknown; faction?: unknown };
+        const profiles = Array.isArray(parsed.profiles)
+          ? parsed.profiles.map(normalizeProfile).filter((profile): profile is Profile => profile !== null)
+          : [];
+        if (profiles.length === 0) return "That ledger has no climbers.";
+        const muted = Boolean(parsed.muted);
+        const faction = parsed.faction === "bandit" || parsed.faction === "goblin" || parsed.faction === "undead" || parsed.faction === "computer" ? parsed.faction : get().faction;
+        setMuted(muted);
+        set({ muted, faction });
+        persist(set, get, profiles, profiles[0]?.id ?? null);
+        set({ muted, screen: "home", battle: null, notice: "Ledger restored on this device." });
+        return null;
+      } catch {
+        return "Could not read that file.";
+      }
+    },
+  };
+});
+
+function dealBanditDecks(enemies: Combatant[]): Combatant[] {
+  return enemies.map((enemy) => {
+    if (!enemy.bandit) return enemy;
+    return { ...enemy, banditDraw: shuffle(banditAttackDeck(enemy.bandit)), banditDiscard: [] };
+  });
+}
+
+export function useProfile(): Profile | null {
+  return useGame((state) => state.profiles.find((profile) => profile.id === state.activeId) ?? null);
+}

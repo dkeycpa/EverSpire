@@ -1,0 +1,377 @@
+import { useEffect, useState } from "react";
+import { type CardKind, type Combatant } from "@/game/types";
+import { MedievalFigure, type FigureAction } from "./Figure";
+
+export type FormationUnit = Combatant & {
+  badge?: string;
+  damagePop?: { id: number; amount: number; kind: "damage" | "heal" | "block" };
+  motion?: { id: number; kind: FigureAction };
+  estimate?: string;
+  tucked?: { uid: string; kind: CardKind; rank: number; no: number };
+  zealot?: boolean;
+};
+
+type Spot = { left: string; bottom: string; width: string; z: number };
+
+/** Spot 1 is the lead, largest and nearest the other side. The rest stagger back into the room. */
+const ALLY_SPOT: Record<number, Spot> = {
+  1: { left: "35%", bottom: "4%", width: "14%", z: 50 },
+  2: { left: "23%", bottom: "16%", width: "12%", z: 30 },
+  3: { left: "11%", bottom: "6%", width: "12%", z: 36 },
+  4: { left: "0%", bottom: "28%", width: "11%", z: 18 },
+  5: { left: "43%", bottom: "28%", width: "10%", z: 15 },
+  6: { left: "31%", bottom: "40%", width: "9%", z: 12 },
+  7: { left: "44%", bottom: "49%", width: "8%", z: 9 },
+};
+
+const ENEMY_SPOT: Record<number, Spot> = {
+  1: { left: "51%", bottom: "4%", width: "14%", z: 50 },
+  2: { left: "65%", bottom: "16%", width: "12%", z: 30 },
+  3: { left: "77%", bottom: "6%", width: "12%", z: 36 },
+  4: { left: "89%", bottom: "28%", width: "10%", z: 16 },
+  5: { left: "83%", bottom: "33%", width: "9%", z: 14 },
+  6: { left: "59%", bottom: "31%", width: "9%", z: 12 },
+  7: { left: "72%", bottom: "35%", width: "9%", z: 10 },
+};
+
+// Broad, grounded positions for the Spire's open castle floor.
+const SPIRE_ALLY_SPOT: Record<number, Spot> = {
+  1: { left: "32%", bottom: "1%", width: "16%", z: 50 },
+  2: { left: "16%", bottom: "10%", width: "14%", z: 30 },
+  3: { left: "1%", bottom: "2%", width: "14%", z: 36 },
+  4: { left: "1%", bottom: "22%", width: "11%", z: 18 },
+  5: { left: "34%", bottom: "18%", width: "10%", z: 15 },
+  6: { left: "19%", bottom: "27%", width: "9%", z: 12 },
+  7: { left: "3%", bottom: "35%", width: "8%", z: 9 },
+};
+const SPIRE_ENEMY_SPOT: Record<number, Spot> = {
+  1: { left: "52%", bottom: "1%", width: "16%", z: 50 },
+  2: { left: "69%", bottom: "10%", width: "14%", z: 30 },
+  3: { left: "84%", bottom: "2%", width: "14%", z: 36 },
+  4: { left: "88%", bottom: "22%", width: "11%", z: 18 },
+  5: { left: "53%", bottom: "18%", width: "10%", z: 15 },
+  6: { left: "68%", bottom: "27%", width: "9%", z: 12 },
+  7: { left: "83%", bottom: "35%", width: "8%", z: 9 },
+};
+
+function Bar({ value, max, color, label }: { value: number; max: number; color: string; label: string }) {
+  const pct = max <= 0 ? 0 : Math.max(0, Math.min(100, (value / max) * 100));
+  return (
+    <div className="relative h-1.5 overflow-visible rounded-full bg-black/80 shadow-sm ring-1 ring-white/25" title={label} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+      <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${pct}%`, background: color }} />
+      <span className="absolute inset-0 z-10 grid place-items-center whitespace-nowrap text-[7px] font-bold leading-none text-white [text-shadow:0_1px_2px_#000,0_0_3px_#000]">{Math.max(0, value)}/{max}</span>
+    </div>
+  );
+}
+
+function Standee({
+  unit,
+  slot,
+  side,
+  marked,
+  selected,
+  flash,
+  onClick,
+  scene,
+}: {
+  unit: FormationUnit;
+  slot: number;
+  side: "ally" | "enemy";
+  marked: boolean;
+  selected: boolean;
+  flash: boolean;
+  onClick?: () => void;
+  scene: "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
+}) {
+  const enemy = side === "enemy";
+  const spotMap = scene === "spire" ? (enemy ? SPIRE_ENEMY_SPOT : SPIRE_ALLY_SPOT) : enemy ? ENEMY_SPOT : ALLY_SPOT;
+  const spot = spotMap[slot] ?? ALLY_SPOT[1]!;
+  const hp = enemy ? "#e24b4b" : "#3dce6e";
+  const glow = flash ? "drop-shadow-[0_0_12px_rgba(212,101,74,0.95)]" : selected ? "drop-shadow-[0_0_12px_rgba(224,177,90,0.95)]" : "";
+  const [arriving, setArriving] = useState(true);
+  const [walking, setWalking] = useState(true);
+
+  useEffect(() => {
+    const walk = setTimeout(() => setWalking(false), 900);
+    const arrive = setTimeout(() => setArriving(false), 1100);
+    return () => {
+      clearTimeout(walk);
+      clearTimeout(arrive);
+    };
+  }, []);
+
+  const body = (
+    <>
+      <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1 rounded-b-md bg-black/75 px-1 py-0.5 text-[9px] leading-none text-white shadow">
+        <span className="grid size-4 shrink-0 place-items-center rounded-full bg-black/80 font-display text-[10px] ring-1 ring-white/50">{slot}</span>
+        <div className="min-w-0 flex-1">
+          <Bar value={unit.hp} max={unit.maxHp} color={hp} label={`${unit.name}: ${Math.max(0, unit.hp)} / ${unit.maxHp} HP`} />
+          {!enemy && unit.maxMana > 0 ? (
+            <div className="mt-1">
+              <Bar value={unit.mana} max={unit.maxMana} color="#3d8bfd" label={`${unit.name}: ${unit.mana} / ${unit.maxMana} MP`} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+      <div className={`absolute inset-0 ${unit.alive ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy ? "-scale-x-100" : ""}`}>
+        <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />
+      </div>
+      {unit.damagePop ? (
+        <span key={unit.damagePop.id} className={`ever-damage-pop absolute left-1/2 top-[22%] z-20 whitespace-nowrap text-2xl font-black ${unit.damagePop.kind === "heal" ? "text-sky-300 [text-shadow:0_2px_4px_#000,0_0_8px_#168bff]" : unit.damagePop.kind === "block" ? "text-yellow-300 [text-shadow:0_2px_4px_#000,0_0_8px_#f0c419]" : "text-white [text-shadow:0_2px_4px_#000,0_0_8px_#d32323]"}`} aria-hidden>
+          {unit.damagePop.kind === "heal" ? "+" : unit.damagePop.kind === "block" ? "🛡 " : "−"}{unit.damagePop.amount}
+        </span>
+      ) : null}
+    </>
+  );
+  const frame = "absolute aspect-[3/4] transition-all duration-700 ease-out";
+  const enterClass = enemy ? "ever-arrive-right" : "ever-arrive-left";
+  const motionClass = unit.motion
+    ? unit.motion.kind === "strike"
+      ? enemy ? "ever-strike-left" : "ever-strike-right"
+      : unit.motion.kind === "react"
+        ? enemy ? "ever-react-right" : "ever-react-left"
+        : "ever-act-step"
+    : "";
+  const inner = (
+    <div className={`relative h-full w-full ${arriving ? enterClass : ""}`} style={arriving ? { animationDelay: `${(enemy ? slot : 4 - slot) * 100}ms` } : undefined}>
+      <div key={unit.motion?.id ?? "idle"} className={`relative h-full w-full ${motionClass}`}>{body}</div>
+    </div>
+  );
+  // Slightly enlarge the combatants and cap their width to the scene height,
+  // preserving the SVG's natural proportions in short viewports.
+  const width = Number.parseFloat(spot.width) * 1.2;
+  const heightLimit = (96 - Number.parseFloat(spot.bottom)) * 0.75;
+  const style = {
+    left: spot.left,
+    bottom: spot.bottom,
+    width: `min(${width}cqw, ${heightLimit}cqh)`,
+    zIndex: marked || selected ? 70 : spot.z,
+  };
+  return (
+    <div className={frame} style={style}>
+      {inner}
+      {onClick ? (
+        <button
+          type="button"
+          className={`absolute z-30 m-0 block appearance-none border-0 bg-transparent p-0 text-left leading-none ${!enemy && slot === 1 ? "-left-[18%] -right-[18%] -top-[8%] -bottom-[8%]" : "inset-0"}`}
+          onClick={onClick}
+          aria-label={`${unit.name}, slot ${slot}${enemy ? ", enemy" : ", hero"}`}
+          aria-pressed={selected || marked}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Chip({
+  unit,
+  side,
+  company,
+  marked,
+  selected,
+  onClick,
+  nameFallen,
+}: {
+  unit: FormationUnit;
+  side: "ally" | "enemy";
+  company: FormationUnit[];
+  marked: boolean;
+  selected: boolean;
+  onClick?: () => void;
+  nameFallen?: boolean;
+}) {
+  const enemy = side === "enemy";
+  const effects = effectsFor(unit, company);
+  const body = (
+    <>
+      <span className={`absolute -left-1 -top-1 z-10 grid size-4 place-items-center rounded-full font-display text-[10px] text-white ${enemy ? "bg-red-900" : "bg-emerald-900"} ring-1 ring-white/50`}>
+        {unit.slot}
+      </span>
+      <p className={`break-words text-center text-[9px] font-semibold leading-tight ${unit.alive || nameFallen ? "" : "opacity-50 line-through"}`}>{unit.alive || nameFallen ? unit.name : "Down"}</p>
+      {unit.badge ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-primary">{unit.badge}</p> : null}
+      {unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
+      {effects ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
+    </>
+  );
+  const frame = `relative w-14 shrink-0 rounded-md border px-1 py-1 ${enemy ? "border-red-800/70 bg-red-950/35" : "border-emerald-800/70 bg-emerald-950/35"} ${marked ? "ever-mark" : ""} ${selected ? "ring-1 ring-primary" : ""}`;
+  if (!onClick) return <div className={frame}>{body}</div>;
+  return (
+    <button type="button" className={`${frame} text-center`} onClick={onClick} aria-pressed={selected || marked}>
+      {body}
+    </button>
+  );
+}
+
+function ticks(list?: { left: number }[]): number {
+  if (!list?.length) return 0;
+  return Math.max(...list.map((echo) => echo.left));
+}
+
+function mendLeft(unit: FormationUnit, company: FormationUnit[]): number {
+  if (!unit.alive) return 0;
+  let best = 0;
+  for (const ally of company) {
+    for (const echo of ally.mendEchoes ?? []) {
+      if (echo.targetId === unit.id && echo.left > best) best = echo.left;
+    }
+  }
+  return best;
+}
+
+function effectsFor(unit: FormationUnit, company: FormationUnit[]): string {
+  const bits: string[] = [];
+  if ((unit.asleep ?? 0) > 0) bits.push("Asleep");
+  if ((unit.weakenedTurns ?? 0) > 0) bits.push(`Weaken-${unit.weakenedTurns}`);
+  if (unit.rooted) bits.push("Rooted");
+  if ((unit.fortitudes?.length ?? 0) > 0) bits.push("Fortitude");
+  const mend = mendLeft(unit, company);
+  if (mend > 0) bits.push(`Mend-${mend}`);
+  const wind = ticks(unit.windEchoes);
+  if (wind > 0) bits.push(`Wind-${wind}`);
+  const toby = ticks(unit.tobyEchoes);
+  if (toby > 0) bits.push(`Toby-${toby}`);
+  if (unit.barrier > 0) bits.push("Barrier");
+  if (unit.stunned || unit.sheltered) bits.push("Stun");
+  if ((unit.bleedTurns ?? 0) > 0) bits.push("Bleed");
+  if ((unit.infection ?? 0) > 0) bits.push(`Infection ×${unit.infection}`);
+  if ((unit.burnTurns ?? 0) > 0) bits.push(`Burn-${unit.burnTurns}`);
+  if (unit.tangled) bits.push("Tangled");
+  if ((unit.goblin?.smokeTurns ?? 0) > 0) bits.push("Smoke");
+  if (unit.zealot) bits.push("Zealot");
+  return bits.join(" · ");
+}
+
+export function Formation({
+  allies,
+  enemies,
+  selectedId,
+  markedId,
+  flashId,
+  scene = "dungeon",
+  drawCount,
+  discardCount,
+  onDraw,
+  onDiscard,
+  onAlly,
+  onEnemy,
+  selectFallenEnemies = false,
+}: {
+  allies: FormationUnit[];
+  enemies: FormationUnit[];
+  selectedId?: string | null;
+  markedId?: string | null;
+  flashId?: string | null;
+  round?: number;
+  scene?: "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
+  drawCount?: number;
+  discardCount?: number;
+  onDraw?: () => void;
+  onDiscard?: () => void;
+  onAlly?: (id: string) => void;
+  onEnemy?: (id: string) => void;
+  selectFallenEnemies?: boolean;
+}) {
+  const allyLine = [...allies].sort((a, b) => b.slot - a.slot);
+  const enemyLine = [...enemies].sort((a, b) => a.slot - b.slot);
+  const heroSmoke = enemies.some((unit) => unit.alive && (unit.goblin?.smokeTurns ?? 0) > 0);
+  const enemySmoke = allies.some((unit) => unit.alive && unit.raisedFromId && (unit.goblin?.smokeTurns ?? 0) > 0);
+  const smokeNote = [heroSmoke ? "HERO ATTACKS" : "", enemySmoke ? "ENEMY ATTACKS" : ""].filter(Boolean).join(" AND ");
+  return (
+    <div className="relative z-0 isolate mx-auto flex h-full min-h-0 w-full flex-col">
+      <div className="battle-stage relative min-h-0 w-full flex-1 overflow-hidden rounded-xl border border-border shadow-[0_16px_48px_rgba(0,0,0,0.4)]" data-scene={scene}>
+        <img
+          src={scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg"}
+          alt=""
+          className={`absolute inset-0 h-full w-full object-cover ${scene === "spire" ? "object-[center_63%]" : scene.startsWith("undead") ? "object-[center_62%]" : "object-[center_55%]"} ${scene === "goblin" ? "saturate-125 hue-rotate-15" : ""}`}
+        />
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent_40%,rgba(0,0,0,0.35)_100%)]" />
+        <div className={`pointer-events-none absolute inset-0 ${scene === "spire" ? "bg-[radial-gradient(ellipse_at_50%_66%,transparent_38%,rgba(4,8,7,0.48)_100%)]" : "bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(0,0,0,0.5)_100%)]"}`} />
+        {scene === "spire" ? <div className="battle-spire-floor pointer-events-none absolute inset-0" aria-hidden="true" /> : null}
+        {scene === "goblin" ? <div className="pointer-events-none absolute inset-0 bg-emerald-950/20 mix-blend-color" /> : scene.startsWith("undead") ? <div className="pointer-events-none absolute inset-0 bg-slate-950/20 mix-blend-multiply" /> : null}
+        {smokeNote ? (
+          <>
+            <div className="battle-smoke-screen" aria-hidden="true"><i /><i /><i /></div>
+            <div className="battle-smoke-warning" role="status">SMOKE SCREEN · {smokeNote} HAVE A 2 IN 3 CHANCE TO MISS</div>
+          </>
+        ) : null}
+        {allyLine.map((unit) => (
+          <Standee
+            key={unit.id}
+            unit={unit}
+            slot={unit.slot}
+            side="ally"
+            marked={unit.id === markedId}
+            selected={unit.id === selectedId}
+            flash={unit.id === flashId}
+            scene={scene}
+            onClick={onAlly ? () => onAlly(unit.id) : undefined}
+          />
+        ))}
+        {enemyLine.map((unit) => (
+          <Standee
+            key={unit.id}
+            unit={unit}
+            slot={unit.slot}
+            side="enemy"
+            marked={unit.id === markedId}
+            selected={false}
+            flash={unit.id === flashId}
+            scene={scene}
+            onClick={onEnemy && (unit.alive || selectFallenEnemies) ? () => onEnemy(unit.id) : undefined}
+          />
+        ))}
+        {onDraw ? (
+          <button
+            type="button"
+            className="absolute bottom-2 left-2 z-20 flex items-center gap-1 rounded-lg border border-border/70 bg-black/70 px-2 py-1 text-xs font-medium text-fg shadow-md backdrop-blur-sm"
+            onClick={onDraw}
+            aria-label={`Draw pile, ${drawCount ?? 0} cards`}
+          >
+            <span className="grid size-6 place-items-center rounded bg-primary/90 text-[10px] font-bold text-primary-ink">D</span>
+            <span>{drawCount ?? 0}</span>
+          </button>
+        ) : null}
+        {onDiscard ? (
+          <button
+            type="button"
+            className="absolute bottom-2 right-2 z-20 flex items-center gap-1 rounded-lg border border-border/70 bg-black/70 px-2 py-1 text-xs font-medium text-fg shadow-md backdrop-blur-sm"
+            onClick={onDiscard}
+            aria-label={`Discard pile, ${discardCount ?? 0} cards`}
+          >
+            <span>{discardCount ?? 0}</span>
+            <span className="grid size-6 place-items-center rounded bg-surface-2 text-[10px] font-bold">X</span>
+          </button>
+        ) : null}
+      </div>
+      <div className="battle-roster mt-1 flex shrink-0 items-start justify-between gap-2 pb-0.5">
+        <div className="battle-roster-team battle-roster-allies flex gap-1">
+          {allyLine.map((unit) => (
+            <Chip
+              key={unit.id}
+              unit={unit}
+              side="ally"
+              company={allies}
+              marked={unit.id === markedId}
+              selected={unit.id === selectedId}
+              onClick={onAlly ? () => onAlly(unit.id) : undefined}
+            />
+          ))}
+        </div>
+        <div className="battle-roster-team battle-roster-enemies flex gap-1">
+          {enemyLine.map((unit) => (
+            <Chip
+              key={unit.id}
+              unit={unit}
+              side="enemy"
+              company={allies}
+              marked={unit.id === markedId}
+              selected={false}
+              nameFallen={selectFallenEnemies}
+              onClick={onEnemy && (unit.alive || selectFallenEnemies) ? () => onEnemy(unit.id) : undefined}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

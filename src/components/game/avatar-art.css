@@ -1,0 +1,388 @@
+
+  .ever-avatar-stage[data-avatar="rogue"] { --cloth-light: #66503b; --cloth-dark: #30251d; --cloak-dark: #211913; --cloak-light: #463426; --hood: #392a20; --scarf: #785941; --near-sleeve: #6c523c; --far-sleeve: #4e392b; }
+  .armor-only, .ever-avatar-stage[data-armored="true"] .traveler-only { display: none; }
+  .ever-avatar-stage[data-armored="true"] .armor-only { display: inline; }
+  .ever-avatar-stage[data-armored="true"] { --near-sleeve: #7b817b; --far-sleeve: #525a57; }
+  .ever-avatar-stage[data-avatar="paladin"], .ever-avatar-stage[data-avatar="cleric"] {
+    --armor-light: #d8dedc;
+    --armor-mid: #aab8ba;
+    --armor-dark: #64767c;
+    --armor-inset: #9daeb1;
+    --armor-detail: #d9dfda;
+    --visor: #b9c5c4;
+    --visor-edge: #e6e5da;
+  }
+  .shaman-only, .necromancer-only, .wizard-only, .robe-only, .ever-avatar-stage[data-avatar="wizard"] .cowl-only, .ever-avatar-stage[data-robed="true"] .travel-gear { display: none; }
+  .ever-avatar-stage[data-avatar="shaman"] .shaman-only,
+  .ever-avatar-stage[data-avatar="necromancer"] .necromancer-only,
+  .ever-avatar-stage[data-avatar="wizard"] .wizard-only,
+  .ever-avatar-stage[data-robed="true"] .robe-only { display: inline; }
+  .ever-avatar-stage[data-avatar="necromancer"] {
+    --cloth-light: #474048;
+    --cloth-dark: #201b24;
+    --cloak-dark: #121015;
+    --cloak-light: #2c2630;
+    --hood: #101013;
+    --cowl-light: #29252e;
+    --scarf: #49272f;
+    --near-sleeve: #463842;
+    --far-sleeve: #302630;
+    --magic-outer: #65476e;
+    --magic-inner: #a384aa;
+    --magic-core: #d0b9d2;
+  }
+  .ever-avatar-stage[data-avatar="shaman"] {
+    --cloth-light: #3d473e;
+    --cloth-dark: #171d19;
+    --cloak-dark: #101613;
+    --cloak-light: #28322b;
+    --hood: #1d251e;
+    --scarf: #514d3e;
+    --near-sleeve: #3e493f;
+    --far-sleeve: #2c382e;
+  }
+  .ever-avatar-stage[data-avatar="wizard"] {
+    --cloth-light: #82694b;
+    --cloth-dark: #473524;
+    --cloak-dark: #30271d;
+    --cloak-light: #5e4934;
+    --scarf: #85704f;
+    --near-sleeve: #745a3d;
+    --far-sleeve: #594630;
+  }
+  .raider-only, .outlaw-only, .brigand-only, .brute-only, .pickpocket-only, .knave-only, .ruffian-only, .scoundrel-only, .thug-only,
+  .ever-avatar-stage[data-avatar="ruffian"] .cowl-only, .ever-avatar-stage[data-avatar="scoundrel"] .cowl-only, .ever-avatar-stage[data-avatar="thug"] .cowl-only, .ever-avatar-stage[data-avatar="pickpocket"] .cowl-only, .ever-avatar-stage[data-avatar="brute"] .cowl-only, .ever-avatar-stage[data-avatar="brigand"] .cowl-only { display: none; }
+  .ever-avatar-stage[data-avatar="ruffian"] .ruffian-only,
+  .ever-avatar-stage[data-avatar="knave"] .knave-only,
+  .ever-avatar-stage[data-avatar="scoundrel"] .scoundrel-only,
+  .ever-avatar-stage[data-avatar="thug"] .thug-only,
+  .ever-avatar-stage[data-avatar="pickpocket"] .pickpocket-only,
+  .ever-avatar-stage[data-avatar="brute"] .brute-only,
+  .ever-avatar-stage[data-avatar="brigand"] .brigand-only,
+  .ever-avatar-stage[data-avatar="outlaw"] .outlaw-only,
+  .ever-avatar-stage[data-avatar="raider"] .raider-only { display: inline; }
+  .ever-avatar-stage[data-avatar="raider"] {
+    --cloth-light: #686774;
+    --cloth-dark: #353641;
+    --cloak-dark: #24252e;
+    --cloak-light: #4d4c5a;
+    --hood: #393943;
+    --cowl-light: #575763;
+    --scarf: #856d56;
+    --near-sleeve: #605e69;
+    --far-sleeve: #47444f;
+  }
+  .ever-avatar-stage[data-avatar="outlaw"] {
+    --cloth-light: #676f62;
+    --cloth-dark: #333e37;
+    --cloak-dark: #232c28;
+    --cloak-light: #465347;
+    --hood: #2e3932;
+    --cowl-light: #505a4a;
+    --scarf: #8e7652;
+    --near-sleeve: #5c6959;
+    --far-sleeve: #414b41;
+  }
+  .ever-avatar-stage[data-avatar="brigand"] .travel-gear { display: none; }
+  .ever-avatar-stage[data-avatar="brigand"] {
+    --cloth-light: #726451;
+    --cloth-dark: #443a30;
+    --cloak-dark: #2a2724;
+    --cloak-light: #58493a;
+    --scarf: #7b5142;
+    --near-sleeve: #6e5846;
+    --far-sleeve: #504238;
+  }
+  .ever-avatar-stage[data-avatar="brute"] .travel-gear { display: none; }
+  .ever-avatar-stage[data-avatar="brute"] {
+    --cloth-light: #726351;
+    --cloth-dark: #40342c;
+    --cloak-dark: #2a2521;
+    --cloak-light: #494036;
+    --scarf: #784c39;
+    --near-sleeve: #7a604b;
+    --far-sleeve: #584437;
+  }
+  .ever-avatar-stage[data-avatar="pickpocket"] {
+    --cloth-light: #686053;
+    --cloth-dark: #343330;
+    --cloak-dark: #222624;
+    --cloak-light: #454941;
+    --scarf: #776e57;
+    --near-sleeve: #655f51;
+    --far-sleeve: #494740;
+  }
+  .ever-avatar-stage[data-avatar="thug"] .travel-gear { display: none; }
+  .ever-avatar-stage[data-avatar="thug"] {
+    --cloth-light: #6f5a49;
+    --cloth-dark: #3f3028;
+    --cloak-dark: #2b241d;
+    --cloak-light: #4f4032;
+    --scarf: #74503e;
+    --near-sleeve: #735744;
+    --far-sleeve: #4e3b2f;
+  }
+  .ever-avatar-stage[data-avatar="scoundrel"] {
+    --cloth-light: #6f7460;
+    --cloth-dark: #383b32;
+    --cloak-dark: #222922;
+    --cloak-light: #4f5545;
+    --scarf: #a2936d;
+    --near-sleeve: #666c54;
+    --far-sleeve: #474c3e;
+  }
+  .ever-avatar-stage[data-avatar="knave"] {
+    --cloth-light: #625447;
+    --cloth-dark: #342d29;
+    --cloak-dark: #241c1b;
+    --cloak-light: #463833;
+    --hood: #342922;
+    --scarf: #864c3c;
+    --near-sleeve: #6a5444;
+    --far-sleeve: #4c3d33;
+  }
+  .ever-avatar-stage[data-avatar="ruffian"] {
+    --cloth-light: #74674a;
+    --cloth-dark: #3e4030;
+    --cloak-dark: #282623;
+    --cloak-light: #4c4837;
+    --scarf: #826052;
+    --near-sleeve: #746349;
+    --far-sleeve: #554a36;
+  }
+  .captain-mark, .jackal-only, .stalker-only, .viper-only,
+  .ever-avatar-stage[data-avatar="jackal"] .cowl-only,
+  .ever-avatar-stage[data-avatar="jackal"] .travel-gear { display: none; }
+  .ever-avatar-stage[data-rank="captain"] .captain-mark,
+  .ever-avatar-stage[data-avatar="jackal"] .jackal-only,
+  .ever-avatar-stage[data-avatar="stalker"] .stalker-only,
+  .ever-avatar-stage[data-avatar="viper"] .viper-only { display: inline; }
+  .ever-avatar-stage[data-avatar="jackal"] {
+    --cloth-light: #78604d; --cloth-dark: #44332a; --cloak-dark: #2c2522;
+    --cloak-light: #51453a; --scarf: #97634a; --near-sleeve: #805c46; --far-sleeve: #594034;
+  }
+  .ever-avatar-stage[data-avatar="stalker"] {
+    --cloth-light: #55595e; --cloth-dark: #282c31; --cloak-dark: #1a1e24;
+    --cloak-light: #3d4249; --hood: #252a30; --cowl-light: #41464e;
+    --scarf: #686370; --near-sleeve: #51565e; --far-sleeve: #373b43;
+  }
+  .ever-avatar-stage[data-avatar="viper"] {
+    --cloth-light: #617864; --cloth-dark: #2c4337; --cloak-dark: #1a2a24;
+    --cloak-light: #406052; --hood: #253c34; --cowl-light: #4a6655;
+    --scarf: #aaa16a; --near-sleeve: #55725b; --far-sleeve: #394f45;
+  }
+  .kingpin-only, .crime-lord-only, .underboss-only, .boss-sash,
+  .ever-avatar-stage[data-avatar="kingpin"] .cowl-only, .ever-avatar-stage[data-avatar="crime-lord"] .cowl-only { display: none; }
+  .ever-avatar-stage[data-avatar="kingpin"] .kingpin-only,
+  .ever-avatar-stage[data-avatar="crime-lord"] .crime-lord-only,
+  .ever-avatar-stage[data-avatar="underboss"] .underboss-only,
+  .ever-avatar-stage[data-rank="boss"] .boss-sash { display: inline; }
+  .ever-avatar-stage[data-avatar="kingpin"] {
+    --cloth-light: #665b54; --cloth-dark: #342c2b; --cloak-dark: #201d1c;
+    --cloak-light: #55433c; --scarf: #86705c; --near-sleeve: #64544b; --far-sleeve: #493c36;
+  }
+  .ever-avatar-stage[data-avatar="crime-lord"] {
+    --cloth-light: #555c67; --cloth-dark: #2c3039; --cloak-dark: #1e2229;
+    --cloak-light: #464e5c; --scarf: #a19074; --near-sleeve: #505868; --far-sleeve: #383f4c;
+  }
+  .ever-avatar-stage[data-avatar="underboss"] {
+    --cloth-light: #74604c; --cloth-dark: #40332a; --cloak-dark: #28221e;
+    --cloak-light: #554235; --hood: #3d3027; --cowl-light: #67513e;
+    --scarf: #a98b68; --near-sleeve: #715641; --far-sleeve: #514032;
+  }
+  .rank-buckle { display: none; }
+  .ever-avatar-stage[data-rank="professional"] :is([id^="avatar-frontBoot-"], [id^="avatar-rearBoot-"]) {
+    fill: #202120;
+    stroke: #575952;
+    stroke-width: .9;
+  }
+  .ever-avatar-stage[data-rank="professional"] .rank-buckle { display: inline; }
+
+.ever-avatar-stage { position:absolute; inset:0; width:100%; height:100%; overflow:visible; background:none; border:0; border-radius:0; pointer-events:none; }
+.ever-avatar-stage svg { display:block; width:100%; height:100%; overflow:visible; }
+.ever-avatar-stage .avatar-downed { opacity:.72; }
+@keyframes ever-avatar-walk { 0%,100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-2px) rotate(-2deg); } 75% { transform: translateY(1px) rotate(2deg); } } .ever-avatar-stage.avatar-walking [id^="avatar-body-"] { transform-box: fill-box; transform-origin: 50% 70%; animation: ever-avatar-walk .28s ease-in-out infinite; } @media (prefers-reduced-motion: reduce) { .ever-avatar-stage.avatar-walking [id^="avatar-body-"] { animation: none; } }
+
+  .spire-mark, .thrall-only, .spire-skirmisher-only, .spire-brute-only, .cultist-only, .warden-only,
+  .ever-avatar-stage[data-faction="spire"] .travel-gear,
+  .ever-avatar-stage[data-faction="spire"]:not([data-avatar="cultist"]) .cowl-only { display: none; }
+  .ever-avatar-stage[data-faction="spire"] .spire-mark,
+  .ever-avatar-stage[data-avatar="thrall"] .thrall-only,
+  .ever-avatar-stage[data-avatar="spire-skirmisher"] .spire-skirmisher-only,
+  .ever-avatar-stage[data-avatar="spire-brute"] .spire-brute-only,
+  .ever-avatar-stage[data-avatar="cultist"] .cultist-only,
+  .ever-avatar-stage[data-avatar="warden"] .warden-only { display: inline; }
+  .ever-avatar-stage[data-avatar="thrall"] {
+    --cloth-light: #756c5a; --cloth-dark: #494338; --scarf: #776451;
+    --near-sleeve: #6c6353; --far-sleeve: #50483d;
+  }
+  .ever-avatar-stage[data-avatar="spire-skirmisher"] {
+    --cloth-light: #746b55; --cloth-dark: #3d3d32; --scarf: #9d8667;
+    --near-sleeve: #77705c; --far-sleeve: #47463c;
+  }
+  .ever-avatar-stage[data-avatar="spire-brute"] {
+    --cloth-light: #74604c; --cloth-dark: #3a3029; --scarf: #79604f;
+    --near-sleeve: #765b46; --far-sleeve: #4e3c31;
+  }
+  .ever-avatar-stage[data-avatar="cultist"] {
+    --cloth-light: #713e36; --cloth-dark: #341d21; --cloak-dark: #27191b;
+    --cloak-light: #4c2927; --hood: #311b20; --cowl-light: #5e3130;
+    --scarf: #aa664c; --near-sleeve: #6e3c34; --far-sleeve: #452b2b;
+    --magic-outer: #985340; --magic-inner: #d38152; --magic-core: #ffe199;
+  }
+  .ever-avatar-stage[data-avatar="warden"] {
+    --cloth-light: #586572; --cloth-dark: #343943; --scarf: #99634e;
+    --near-sleeve: #626b73; --far-sleeve: #464a50;
+  }
+  .goblin-only, .scrapper-only, .goblin-assassin-only, .goblin-skirmisher-only, .goblin-trapper-only, .goblin-cutthroat-only, .ever-avatar-stage[data-faction="goblin"] .human-face, .ever-avatar-stage[data-avatar="goblin-scrapper"] [id^="avatar-cloak-"] { display: none; }
+  .ever-avatar-stage[data-faction="goblin"] .goblin-only,
+  .ever-avatar-stage[data-avatar="goblin-scrapper"] .scrapper-only,
+  .ever-avatar-stage[data-avatar="goblin-assassin"] .goblin-assassin-only,
+  .ever-avatar-stage[data-avatar="goblin-skirmisher"] .goblin-skirmisher-only,
+  .ever-avatar-stage[data-avatar="goblin-trapper"] .goblin-trapper-only,
+  .ever-avatar-stage[data-avatar="goblin-cutthroat"] .goblin-cutthroat-only { display: inline; }
+  .ever-avatar-stage[data-faction="goblin"] {
+    --goblin-skin: #74785c; --goblin-shadow: #505744; --goblin-light: #888970;
+    --cloth-light: #6f6251; --cloth-dark: #3f382f; --cloak-dark: #2c2a23;
+    --cloak-light: #4b4437; --near-sleeve: #6b6550; --far-sleeve: #4d4a3b;
+    --scarf: #68624e;
+  }
+  .ever-avatar-stage[data-avatar="goblin-assassin"] {
+    --goblin-skin: #686d56; --goblin-shadow: #484f3e; --goblin-light: #7a7c62;
+    --cloth-light: #58574b; --cloth-dark: #35352f; --cloak-dark: #242824;
+    --cloak-light: #3e443b; --near-sleeve: #565a4c; --far-sleeve: #41453b;
+  }
+  .ever-avatar-stage[data-avatar="goblin-skirmisher"] {
+    --goblin-skin: #767864; --goblin-shadow: #535847; --goblin-light: #8b8b74;
+    --cloth-light: #7e735c; --cloth-dark: #434037; --cloak-dark: #312b25;
+    --cloak-light: #514438; --near-sleeve: #766b53; --far-sleeve: #534d3e;
+  }
+  .ever-avatar-stage[data-avatar="goblin-trapper"] {
+    --goblin-skin: #70745a; --goblin-shadow: #4d5340; --goblin-light: #88896d;
+    --cloth-light: #756550; --cloth-dark: #443a2e; --cloak-dark: #2b281e;
+    --cloak-light: #4c4031; --near-sleeve: #6d5f46; --far-sleeve: #504532;
+  }
+  .ever-avatar-stage[data-avatar="goblin-cutthroat"] {
+    --goblin-skin: #6c7058; --goblin-shadow: #474d3d; --goblin-light: #85816a;
+    --cloth-light: #6a534b; --cloth-dark: #382e2c; --cloak-dark: #272321;
+    --cloak-light: #483630; --near-sleeve: #67534a; --far-sleeve: #4b3b36;
+  }
+  .goblin-professional-only, .goblin-mystic-mark, .goblin-whistle,
+  .ever-avatar-stage[data-faction="goblin"] .brass-horn { display: none; }
+  .ever-avatar-stage[data-faction="goblin"][data-rank="professional"] .goblin-professional-only,
+  .ever-avatar-stage[data-faction="goblin"][data-rank="professional"] .goblin-mystic-mark,
+  .ever-avatar-stage[data-faction="goblin"] .goblin-whistle { display: inline; }
+  .ever-avatar-stage[data-avatar="goblin-shaman"] {
+    --goblin-skin: #73745f; --goblin-shadow: #505341; --goblin-light: #8b8a71;
+    --cloth-light: #6c6254; --cloth-dark: #3d3a30; --near-sleeve: #6b6252; --far-sleeve: #49453a;
+    --mystic-trim: #b49c76; --mystic-robe: #685f4d; --mystic-hood: #534c42;
+    --magic-outer: #856b4c; --magic-inner: #c6a47a; --magic-core: #e8d4aa;
+    --mystic-stone: #a0a383;
+  }
+  .ever-avatar-stage[data-avatar="goblin-soothsayer"] {
+    --goblin-skin: #696f57; --goblin-shadow: #4a5140; --goblin-light: #81856e;
+    --cloth-light: #616453; --cloth-dark: #353a31; --near-sleeve: #626455; --far-sleeve: #41463b;
+    --mystic-trim: #a49975; --mystic-robe: #4e594b; --mystic-hood: #3e4c42;
+    --magic-outer: #657356; --magic-inner: #9b9f74; --magic-core: #ccd0a3;
+    --mystic-stone: #7c896e;
+  }
+  .goblin-warboss-only, .goblin-elder-only, .goblin-captain-mark { display: none; }
+  .ever-avatar-stage[data-avatar="goblin-warboss"] .goblin-warboss-only,
+  .ever-avatar-stage[data-avatar="goblin-elder"] .goblin-elder-only,
+  .ever-avatar-stage[data-faction="goblin"][data-rank="captain"] .goblin-captain-mark { display: inline; }
+  .ever-avatar-stage[data-avatar="goblin-warboss"] {
+    --goblin-skin: #6c7157; --goblin-shadow: #494e3e; --goblin-light: #82846a;
+    --cloth-light: #70614e; --cloth-dark: #393026; --cloak-dark: #2c2721;
+    --cloak-light: #514337; --near-sleeve: #756451; --far-sleeve: #504537;
+  }
+  .ever-avatar-stage[data-avatar="goblin-elder"] {
+    --goblin-skin: #747660; --goblin-shadow: #525748; --goblin-light: #93947b;
+    --cloth-light: #6b6b59; --cloth-dark: #383d34; --cloak-dark: #232b26;
+    --cloak-light: #495349; --near-sleeve: #6c6e5b; --far-sleeve: #474e43;
+    --mystic-stone: #a2a78b; --magic-outer: #5e7265; --magic-inner: #9daf97; --magic-core: #d3d9bc;
+  }
+  .ever-avatar-stage[data-faction="goblin"] :is([id^="avatar-frontHand-"], [id^="avatar-mendHand-"]) { fill: var(--goblin-light); }
+  .ever-avatar-stage[data-faction="goblin"] :is([id^="avatar-rearHand-"], [id^="avatar-prayerHand-"]) { fill: var(--goblin-skin); }
+  .guntak-only, .grukk-only, .varkish-only, .driggs-only, .goblin-boss-mark { display: none; }
+  .ever-avatar-stage[data-avatar="goblin-guntak"] .guntak-only,
+  .ever-avatar-stage[data-avatar="goblin-grukk"] .grukk-only,
+  .ever-avatar-stage[data-avatar="goblin-varkish"] .varkish-only,
+  .ever-avatar-stage[data-avatar="goblin-driggs"] .driggs-only,
+  .ever-avatar-stage[data-faction="goblin"][data-rank="boss"] .goblin-boss-mark { display: inline; }
+  .ever-avatar-stage[data-avatar="goblin-guntak"] {
+    --goblin-skin:#72735a; --goblin-shadow:#4e5141; --goblin-light:#8c8a72;
+    --cloth-light:#82705a; --cloth-dark:#44382e; --cloak-dark:#2a2622;
+    --cloak-light:#514437; --near-sleeve:#796552; --far-sleeve:#534537;
+  }
+  .ever-avatar-stage[data-avatar="goblin-grukk"] {
+    --goblin-skin:#686e56; --goblin-shadow:#454c39; --goblin-light:#85876a;
+    --cloth-light:#6e645d; --cloth-dark:#3c3532; --cloak-dark:#272322;
+    --cloak-light:#4b3b33; --near-sleeve:#6d5851; --far-sleeve:#4f423c;
+  }
+  .ever-avatar-stage[data-avatar="goblin-varkish"] {
+    --goblin-skin:#747663; --goblin-shadow:#4f5146; --goblin-light:#8c8e78;
+    --cloth-light:#66494c; --cloth-dark:#352a32; --cloak-dark:#241f27;
+    --cloak-light:#50363d; --near-sleeve:#644851; --far-sleeve:#49353c;
+  }
+  .ever-avatar-stage[data-avatar="goblin-driggs"] {
+    --goblin-skin:#777764; --goblin-shadow:#545344; --goblin-light:#94927c;
+    --cloth-light:#6a6657; --cloth-dark:#3e3933; --cloak-dark:#2a2624;
+    --cloak-light:#55493e; --near-sleeve:#6d6558; --far-sleeve:#4a443b;
+    --mystic-stone:#b88c6c; --magic-outer:#9b5441; --magic-inner:#d18452; --magic-core:#f2c383;
+  }
+  .rank-buckle { display: none; }
+  .ever-avatar-stage[data-faction="bandit"][data-rank="professional"] :is([id^="avatar-frontBoot-"], [id^="avatar-rearBoot-"]) {
+    fill: #202120;
+    stroke: #575952;
+    stroke-width: .9;
+  }
+  .ever-avatar-stage[data-faction="bandit"][data-rank="professional"] .rank-buckle { display: inline; }
+
+
+/* Undead roster styling imported from Avatar Art. */
+.undead-necromancer-only, .undead-rank-mark, .undead-officer-mark, .skeletal-archer-only,
+.ancient-only, .gravebound-only, .plaguebearer-only, .unhallowed-only, .wraith-only,
+.specter-only, .banshee-only, .zombie-only, .skeleton-only, .abomination-only,
+.soul-tyrant-only, .deathless-only { display:none; }
+.ever-avatar-stage[data-faction="undead"] {
+  --cloth-light:#68746a; --cloth-dark:#292f2d; --cloak-dark:#171c1b; --cloak-light:#444d49;
+  --near-sleeve:#727d75; --far-sleeve:#4b5650; --skin:#aaa99a; --armor-light:#b2b3a6;
+  --armor-mid:#777c75; --armor-dark:#474d4a; --magic-outer:#587c83; --magic-inner:#a4d0c9; --magic-core:#e0f2dc;
+}
+.ever-avatar-stage[data-avatar="specter"] .specter-only,
+.ever-avatar-stage[data-avatar="banshee"] .banshee-only,
+.ever-avatar-stage[data-avatar="rotting-zombie"] .zombie-only,
+.ever-avatar-stage[data-avatar="skeleton-soldier"] .skeleton-only,
+.ever-avatar-stage:is([data-avatar="skeletal-archer"],[data-avatar="ancient"]) .skeleton-only,
+.ever-avatar-stage[data-avatar="grave-abomination"] .abomination-only,
+.ever-avatar-stage[data-avatar="gravebound"] .abomination-only,
+.ever-avatar-stage[data-avatar="skeletal-archer"] .skeletal-archer-only,
+.ever-avatar-stage[data-avatar="wraith"] .wraith-only,
+.ever-avatar-stage[data-avatar="undead-necromancer"] .undead-necromancer-only,
+.ever-avatar-stage[data-avatar="plaguebearer"] .plaguebearer-only,
+.ever-avatar-stage[data-avatar="plaguebearer"] .zombie-only,
+.ever-avatar-stage[data-avatar="gravebound"] .gravebound-only,
+.ever-avatar-stage[data-avatar="soul-eater"] .soul-eater-only,
+.ever-avatar-stage[data-avatar="ancient"] .ancient-only,
+.ever-avatar-stage[data-avatar="soul-tyrant"] .soul-tyrant-only,
+.ever-avatar-stage[data-avatar="deathless"] .deathless-only,
+.ever-avatar-stage[data-avatar="unhallowed"] .unhallowed-only { display:inline; }
+.ever-avatar-stage[data-faction="undead"][data-rank="professional"] .undead-rank-mark,
+.ever-avatar-stage[data-faction="undead"][data-rank="officer"] .undead-officer-mark { display:inline; }
+.ever-avatar-stage:is([data-avatar="undead-necromancer"],[data-avatar="deathless"],[data-avatar="soul-tyrant"]) .human-face,
+.ever-avatar-stage:is([data-avatar="undead-necromancer"],[data-avatar="deathless"],[data-avatar="soul-tyrant"]) .living-face { display:none; }
+.ever-avatar-stage:is([data-avatar="skeleton-soldier"],[data-avatar="skeletal-archer"],[data-avatar="ancient"]) :is(.human-face,.travel-gear,#cloak,[id^="avatar-livingTorso-"],[id^="avatar-livingBelt-"]) { display:none; }
+.ever-avatar-stage:is([data-avatar="rotting-zombie"],[data-avatar="plaguebearer"]) :is(.human-face,.travel-gear,#cloak) { display:none; }
+.ever-avatar-stage:is([data-avatar="banshee"],[data-avatar="specter"],[data-avatar="grave-abomination"],[data-avatar="gravebound"]) :is(.human-face,.travel-gear,#cloak,[id^="avatar-livingTorso-"],[id^="avatar-livingBelt-"]) { display:none; }
+.ever-avatar-stage:is([data-avatar="banshee"],[data-avatar="specter"]) :is([id^="avatar-frontLeg-"],[id^="avatar-rearLeg-"],[id^="avatar-frontBoot-"],[id^="avatar-rearBoot-"]) { display:none; }
+.ever-avatar-stage:is([data-avatar="wraith"],[data-avatar="soul-eater"]) :is(.human-face,.travel-gear,[id^="avatar-livingTorso-"],[id^="avatar-livingBelt-"],[id^="avatar-frontLeg-"],[id^="avatar-rearLeg-"],[id^="avatar-frontBoot-"],[id^="avatar-rearBoot-"]) { display:none; }
+.ever-avatar-stage:is([data-avatar="wraith"],[data-avatar="soul-eater"]) .wraith-only { display:inline; }
+.ever-avatar-stage :is(.specter-only,.banshee-only,.wraith-only) { pointer-events:none; }
+.ever-avatar-stage[data-faction="undead"] :is([id^="avatar-frontHand-"],[id^="avatar-rearHand-"],[id^="avatar-prayerHand-"]) { fill:#c0b69e; }
+.ever-avatar-stage[data-avatar="wraith"], .ever-avatar-stage[data-avatar="soul-eater"] { --near-sleeve:#8b929d; --far-sleeve:#606a77; }
+.ever-avatar-stage[data-avatar="soul-eater"] { --wraith-veil-light:#81727e; --wraith-veil-mid:#625364; --wraith-veil-edge:#897083; --drain-fog:#ad616e; --drain-light:#e2a2a7; --drain-shadow:#b87481; --drain-streak:#efc0bf; }
+.ever-avatar-stage[data-avatar="undead-necromancer"], .ever-avatar-stage[data-avatar="deathless"], .ever-avatar-stage[data-avatar="soul-tyrant"] { --cloth-light:#59645a; --cloth-dark:#262e2a; --cloak-dark:#191f1d; --cloak-light:#3b453f; }
+.ever-avatar-stage[data-avatar="gravebound"] { --near-sleeve:#79675d; --far-sleeve:#554a43; }
+.ever-avatar-stage[data-avatar="plaguebearer"] { --near-sleeve:#7d7867; --far-sleeve:#554f44; }
+.ever-avatar-stage[data-avatar="unhallowed"] :is(.human-face,.travel-gear,.livingTorso,.livingBelt) { display:none; }
+
