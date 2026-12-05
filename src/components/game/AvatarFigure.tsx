@@ -106,7 +106,7 @@ export function AvatarFigure({ id, name, action, moving }: { id: string; name: s
   const avatar = banditIds[name] ?? (id === "shamon" ? "shaman" : id === "skirmisher" ? "spire-skirmisher" : id === "brute" ? "spire-brute" : id);
   const bandit = Boolean(banditIds[name]);
   const faction = undeadIds.has(avatar) ? "undead" : avatar.startsWith("goblin-") ? "goblin" : spireAvatars.has(avatar) ? "spire" : bandit ? "bandit" : "hero";
-  const armored = ["warrior", "paladin", "cleric", "warden", "spire-brute"].includes(avatar);
+  const armored = ["warrior", "paladin", "warden", "spire-brute"].includes(avatar);
   const robed = ["wizard", "necromancer", "shaman"].includes(avatar);
   const rank = undeadRank[avatar] ?? (goblinBosses.has(avatar) || avatar === "warden" ? "boss" : goblinCaptains.has(avatar) || ["jackal", "stalker", "viper"].includes(avatar) ? "captain" : goblinProfessionals.has(avatar) || ["brigand", "outlaw", "raider"].includes(avatar) ? "professional" : ["kingpin", "crime-lord", "underboss"].includes(avatar) ? "boss" : "");
 
@@ -140,7 +140,7 @@ export function AvatarFigure({ id, name, action, moving }: { id: string; name: s
     if (scale !== 1) node("figureScale")?.setAttribute("transform", `translate(38 94) scale(${scale}) translate(-38 -94)`);
     for (const key of ["sword", "relicStaff", "hammer", "hatchet", "cudgel", "bow", "dagger", "quiver", "crossbow", "goblinStaff", "scrapBlade", "spireSpear", "wardenShield"]) node(key)?.setAttribute("display", "none");
     if (robed || avatar === "undead-necromancer" || avatar === "deathless" || avatar === "soul-tyrant") node("relicStaff")?.setAttribute("display", "inline");
-    else if (avatar === "paladin" || avatar === "cleric") node("hammer")?.setAttribute("display", "inline");
+    else if (avatar === "cleric") node("hammer")?.setAttribute("display", "inline");
     else if (["thug", "brute", "brigand", "jackal"].includes(avatar)) node("hatchet")?.setAttribute("display", "inline");
     else if (avatar === "ruffian") node("cudgel")?.setAttribute("display", "inline");
     else if (["rogue", "knave", "pickpocket", "raider", "stalker", "kingpin", "crime-lord", "underboss"].includes(avatar)) { node("dagger")?.setAttribute("display", "inline"); node("sheath")?.setAttribute("display", "inline"); }

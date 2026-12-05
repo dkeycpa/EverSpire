@@ -514,6 +514,11 @@
         </g>
         <ellipse id="avatar-chantMouth" cx="46.7" cy="32.6" rx="1.5" ry=".8" fill="#33231d" opacity="0"/>
         <path class="traveler-only human-face" d="m32 31 8 4 10-2-4 6-12-2Z" style="fill:var(--scarf,#718262)"/>
+        <g class="cleric-only">
+          <path d="m35 37 4 2-2 44-6 1 2-22Zm11 2 4-3 3 47-6-2-1-20Z" fill="#e4dbc1" stroke="#757b65" stroke-width=".85"/>
+          <circle cx="42" cy="48" r="4" fill="#e5be70" stroke="#5b573b" stroke-width=".8"/>
+          <path d="M42 41v2m0 10v2m-7-7h2m10 0h2" fill="none" stroke="#f5daa0" stroke-width="1.1" stroke-linecap="round"/>
+        </g>
         <g class="armor-only">
           <path d="M27 35 38 29 49 34 52 43 49 47 49 57 42 62 31 59 29 49 24 44Z" fill="url(#avatar-armorFinish)"/>
           <path d="m32 37 7-3 9 3 1 8-5 9-8 1-5-7Z" style="fill:var(--armor-inset,#72746c)"/>
@@ -521,6 +526,10 @@
           <path d="M29 29v-7q2-11 13-11 11 1 12 11l-2 10-7 2v-10l-10 1-1 8Z" fill="url(#avatar-armorFinish)"/>
           <path d="M29 23 53 20v4l-6 1-1 8-3 1v-9l-14 2Z" style="fill:var(--visor,#83847a)"/>
           <path d="m32 20 5-4 8-1m-13 14v3" fill="none" style="stroke:var(--visor-edge,#b0aa96)" stroke-width="1.1"/>
+          <g class="paladin-only">
+            <path d="M34 39h13v9l-6.5 5-6.5-5Z" fill="#8a3438" stroke="#f1d499" stroke-width="1.1"/>
+            <path d="M40.5 41v8m-3-5h6" fill="none" stroke="#fff1b4" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
           <circle cx="31" cy="38" r="1.1" fill="#dabb7b"/>
           <circle cx="48" cy="37" r="1.1" fill="#dabb7b"/>
         </g>
