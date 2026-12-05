@@ -1511,17 +1511,9 @@ function applyMend(target: Combatant, amount: number): number {
   return target.hp - before;
 }
 
-function grantMana(ally: Combatant, mult: number): number {
-  const tick = (ally.manaRegen ?? 0) * mult;
-  if (!ally.alive || tick <= 0 || ally.mana >= ally.maxMana) return 0;
-  const before = ally.mana;
-  ally.mana = Math.min(ally.maxMana, ally.mana + tick);
-  return ally.mana - before;
-}
-
 function restoreMana(allies: Combatant[], events: CombatEvent[]) {
   for (const ally of allies) {
-    const gained = grantMana(ally, 1);
+    const gained = grantFlatMana(ally, (ally.manaRegen ?? 0) + Math.floor(ally.maxMana / 50));
     if (gained <= 0) continue;
     events.push({
       kind: "recover",
@@ -2065,10 +2057,8 @@ export function simulateRound(
   if (living(allies).length === 0) return done();
 
   for (const ally of allies) {
-    if (!ally.alive || ally.recovery <= 0 || ally.hp >= ally.maxHp) continue;
-    const before = ally.hp;
-    ally.hp = Math.min(ally.maxHp, ally.hp + ally.recovery);
-    const gained = ally.hp - before;
+    if (!ally.alive || ally.hp >= ally.maxHp) continue;
+    const gained = applyMend(ally, ally.recovery + Math.floor(ally.maxHp / 50));
     if (gained <= 0) continue;
     events.push({
       kind: "recover",
