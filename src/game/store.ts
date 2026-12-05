@@ -1583,7 +1583,9 @@ export const useGame = create<GameState>((set, get) => {
       }
       const event = battle.queue[battle.cursor];
       if (!event) return;
-      const batch = [event];
+      let end = battle.cursor + 1;
+      while (battle.queue[end]?.withPreviousHit) end += 1;
+      const batch = battle.queue.slice(battle.cursor, end);
       const apply = (list: Combatant[]) =>
         list.map((unit) => {
           let result = unit;
@@ -1625,7 +1627,7 @@ export const useGame = create<GameState>((set, get) => {
         ...battle,
         allies: apply(battle.allies),
         enemies: apply(battle.enemies),
-        cursor: battle.cursor + batch.length,
+        cursor: end,
         log: [...battle.log, ...batch.map((queued) => queued.text)],
         flashId: event.kind === "recover" ? null : event.targetId ?? event.sourceId ?? null,
       };
@@ -1635,7 +1637,8 @@ export const useGame = create<GameState>((set, get) => {
         const speaker = actor.goblin ? actor.portrait : actor.bandit ? actor.name.toLowerCase().replaceAll(" ", "-") : actor.classId === "shamon" ? "shaman" : actor.classId ?? actor.portrait ?? "";
         sfxAvatarAction(event.avatarAction, speaker);
       } else if (event.kind !== "recover") sfxForEvent(event.kind, event.attackSound);
-      if (next.cursor >= next.queue.length) finishIfReady();
+      // Give a final wave its impact beat before clearing the playback queue.
+      if (next.cursor >= next.queue.length && batch.length === 1 && event.avatarAction !== "scorch") finishIfReady();
     },
 
     skip: () => {
@@ -1647,6 +1650,8 @@ export const useGame = create<GameState>((set, get) => {
         get().advance();
         guard += 1;
       }
+      const pending = get().battle;
+      if (pending?.phase === "playback" && pending.cursor >= pending.queue.length) finishIfReady();
       setBatchAudio(false);
       const battle = get().battle;
       if (battle?.phase === "victory") sfx("win");

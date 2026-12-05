@@ -10,6 +10,15 @@ import { GhostButton, Notice, PrimaryButton, TopBar } from "./ui";
 import { WornCard } from "./WornCard";
 import { FightReportButton } from "./FightReportButton";
 
+type DamagePop = { id: number; targetId: string; amount: number; kind: "damage" | "heal" | "block" };
+
+function playedEvents(battle: BattleState) {
+  if (battle.phase !== "playback" || battle.cursor === 0) return [];
+  let start = battle.cursor - 1;
+  while (start > 0 && battle.queue[start]?.withPreviousHit) start -= 1;
+  return battle.queue.slice(start, battle.cursor);
+}
+
 const SHORT_CARD: Record<CardKind, string> = {
   melee: "Melee",
   ranged: "Ranged",
@@ -196,26 +205,35 @@ export function BattleScreen() {
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [steerId, setSteerId] = useState<string | null>(null);
   const [openPile, setOpenPile] = useState<"draw" | "discard" | "deck" | null>(null);
-  const [damagePop, setDamagePop] = useState<{ id: number; targetId: string; amount: number; kind: "damage" | "heal" | "block" } | null>(null);
+  const [damagePops, setDamagePops] = useState<DamagePop[]>([]);
   const damagePopTimer = useRef<number | null>(null);
 
   useEffect(() => setSteerId(null), [battle?.round]);
 
   useEffect(() => {
     if (!battle || battle.phase !== "playback" || battle.cursor <= 0) return;
-    const event = battle.queue[battle.cursor - 1];
-    if (!event || ((event.amount ?? 0) <= 0 && (event.healing ?? 0) <= 0 && (event.absorbed ?? 0) <= 0)) return;
-    const sideHeal = (event.healing ?? 0) > 0 && Boolean(event.healTargetId && battle.allies.some((unit) => unit.id === event.healTargetId));
-    const healing = (event.kind === "heal" && [...battle.allies, ...battle.enemies].some((unit) => unit.id === event.targetId)) || sideHeal;
-    const targetId = sideHeal ? event.healTargetId : event.targetId;
-    const blocked = (event.absorbed ?? 0) > 0 && battle.allies.some((unit) => unit.id === targetId);
-    const damage = (event.kind === "melee" || event.kind === "magic") && [...battle.enemies, ...battle.allies].some((unit) => unit.id === targetId);
-    if (!damage && !healing && !blocked) return;
-    const id = battle.cursor;
-    setDamagePop({ id, targetId: targetId!, amount: blocked ? event.absorbed! : healing ? sideHeal ? event.healing! : event.amount! : event.amount!, kind: blocked ? "block" : healing ? "heal" : "damage" });
+    const pops: DamagePop[] = [];
+    for (const event of playedEvents(battle)) {
+      if ((event.amount ?? 0) <= 0 && (event.healing ?? 0) <= 0 && (event.absorbed ?? 0) <= 0) continue;
+      const sideHeal = (event.healing ?? 0) > 0 && battle.allies.some((unit) => unit.id === event.healTargetId);
+      const targetId = sideHeal ? event.healTargetId : event.targetId;
+      if (!targetId || ![...battle.allies, ...battle.enemies].some((unit) => unit.id === targetId)) continue;
+      const blocked = (event.absorbed ?? 0) > 0 && battle.allies.some((unit) => unit.id === targetId);
+      const healing = event.kind === "heal" || sideHeal;
+      const damage = event.kind === "melee" || event.kind === "magic";
+      if (!damage && !healing && !blocked) continue;
+      pops.push({
+        id: battle.cursor,
+        targetId,
+        amount: (blocked ? event.absorbed : sideHeal ? event.healing : event.amount) ?? 0,
+        kind: blocked ? "block" : healing ? "heal" : "damage",
+      });
+    }
+    if (pops.length === 0) return;
+    setDamagePops(pops);
     if (damagePopTimer.current != null) window.clearTimeout(damagePopTimer.current);
     damagePopTimer.current = window.setTimeout(() => {
-      setDamagePop((current) => current?.id === id ? null : current);
+      setDamagePops([]);
       damagePopTimer.current = null;
     }, 2100);
   }, [battle?.cursor, battle?.phase]);
@@ -236,23 +254,22 @@ export function BattleScreen() {
 
   if (!battle || !profile) return null;
   const assigning = battle.phase === "assign";
-  const playbackEvent = battle.phase === "playback" && battle.cursor > 0 ? battle.queue[battle.cursor - 1] : undefined;
+  const events = playedEvents(battle);
+  const playbackEvent = events[0];
   const sourceUnit = playbackEvent?.sourceId ? [...battle.allies, ...battle.enemies].find((unit) => unit.id === playbackEvent.sourceId) : undefined;
   const sourceText = playbackEvent?.text.toLowerCase() ?? "";
   const avatarAction = playbackEvent?.avatarAction
     ?? (sourceText.includes("grappl") ? "grapple" : sourceText.includes("enfeeble") ? "enfeeble" : sourceText.includes("roots ") ? "root" : sourceText.includes("resurrect") || sourceText.includes("breathes blood") ? "resurrect" : sourceText.includes("give blood") ? "giveBlood" : sourceText.includes("take blood") ? "takeBlood" : sourceText.includes("piercing wind") ? "wind" : sourceText.includes("old toby") ? "oldToby" : sourceText.includes("scorching wave") ? "scorch" : sourceText.includes("backstab") ? "backstab" : sourceText.includes("bleed strike") ? "bleed" : sourceText.includes("pilfer") ? "pilfer" : sourceText.includes("bum rush") ? "rush" : sourceText.includes("dirt bomb") ? "dirtBomb" : sourceText.includes("thrown knife") ? "knife" : sourceText.includes("throw") && sourceUnit?.bandit?.style === "tank" ? "stone" : sourceText.includes("backup") ? "backup" : playbackEvent?.kind === "block" ? "block" : playbackEvent?.kind === "heal" ? "bless" : playbackEvent?.kind === "magic" ? sourceUnit?.bandit || ["ranger", "rogue", "warrior", "paladin"].includes(sourceUnit?.classId ?? "") ? "bow" : "magic" : playbackEvent?.kind === "melee" ? "melee" : undefined);
-  const targetAction = playbackEvent?.targetAction
-    ?? (playbackEvent?.missed ? undefined : playbackEvent?.kind === "melee" || playbackEvent?.kind === "magic" ? (battle.enemies.find((unit) => unit.id === playbackEvent.targetId)?.alive === false || battle.allies.find((unit) => unit.id === playbackEvent.targetId)?.alive === false ? "fall" : "hit") : undefined);
-  const actionCue = playbackEvent && (avatarAction || targetAction) && (playbackEvent.sourceId || playbackEvent.targetId)
-    ? { id: battle.cursor, sourceId: playbackEvent.sourceId, targetId: playbackEvent.targetId, sourceAction: avatarAction, targetAction }
-    : undefined;
-  const motionFor = (id: string) => actionCue
-    ? actionCue.sourceId === id && actionCue.sourceAction
-      ? { id: actionCue.id, kind: actionCue.sourceAction as FigureAction }
-      : actionCue.targetId === id && actionCue.targetAction
-        ? { id: actionCue.id, kind: actionCue.targetAction as FigureAction }
-        : undefined
-    : undefined;
+  const motionFor = (id: string) => {
+    if (playbackEvent?.sourceId === id && avatarAction) return { id: battle.cursor, kind: avatarAction as FigureAction };
+    const hit = events.find((event) => event.targetId === id);
+    const targetAction = hit?.targetAction
+      ?? (!hit?.missed && (hit?.kind === "melee" || hit?.kind === "magic")
+        ? [...battle.enemies, ...battle.allies].some((unit) => unit.id === id && !unit.alive) ? "fall" : "hit"
+        : undefined);
+    return targetAction ? { id: battle.cursor, kind: targetAction as FigureAction } : undefined;
+  };
+  const popFor = (id: string) => damagePops.find((pop) => pop.targetId === id);
   const allies: FormationUnit[] = battle.allies.map((unit) => {
     const uid = battle.assignments[unit.id];
     const card = battle.hand.find((entry) => entry.uid === uid);
@@ -333,13 +350,9 @@ export function BattleScreen() {
       <div className="battle-notice"><Notice /></div>
       <div className="battle-formation mt-1 flex min-h-0 flex-1 items-center">
         <Formation
-          allies={allies.map((unit) =>
-            damagePop?.targetId === unit.id ? { ...unit, damagePop: { id: damagePop.id, amount: damagePop.amount, kind: damagePop.kind } } : unit,
-          )}
+          allies={allies.map((unit) => ({ ...unit, damagePop: popFor(unit.id) }))}
           enemies={battle.enemies.filter((unit) => !battle.allies.some((ally) => ally.raisedFromId === unit.id)).map((unit) => {
-            const withPop = damagePop?.targetId === unit.id ? { ...unit, damagePop: { id: damagePop.id, amount: damagePop.amount, kind: damagePop.kind } } : unit;
-            const motion = motionFor(unit.id);
-            return motion ? { ...withPop, motion } : withPop;
+            return { ...unit, damagePop: popFor(unit.id), motion: motionFor(unit.id) };
           })}
           flashId={battle.flashId}
           round={battle.round}

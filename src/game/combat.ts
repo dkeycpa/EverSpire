@@ -676,6 +676,7 @@ function resolveAlly(
       const power = index === 0 ? primary : spill;
       stolen += pushStrike(events, actor, foe, "magic", power, index === 0 ? "scorching wave" : "scorching wave, wash", level);
       if (index === 0) noteMana(events, scaledMana(MANA_COST["scorching-wave"], rank));
+      else events[events.length - 1]!.withPreviousHit = true;
     });
     return stolen;
   }

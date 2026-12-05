@@ -346,6 +346,8 @@ export type CombatEvent = {
   kind: "melee" | "magic" | "block" | "heal" | "recover" | "info";
   /** Presentation cues only; these never participate in combat calculations. */
   avatarAction?: "melee" | "bow" | "crossbow" | "magic" | "scorch" | "goblinFire" | "backstab" | "bleed" | "pilfer" | "rush" | "stone" | "dirtBomb" | "knife" | "net" | "root" | "snared" | "enfeeble" | "infect" | "knit" | "giveBlood" | "takeBlood" | "resurrect" | "bless" | "mend" | "grapple" | "shout" | "backup" | "wind" | "oldToby" | "block" | "shotgun" | "focus" | "sacrifice" | "smokeScreen" | "shadow" | "wail" | "rotGrab" | "graveDust" | "unholyGround" | "boneVolley" | "markGrave" | "consumeSoul" | "lifeSiphon" | "soulHarvest" | "mendGuards";
+  /** Apply this hit on the same playback beat as the preceding event. */
+  withPreviousHit?: boolean;
   targetAction?: "hit" | "block" | "fall" | "root" | "snared" | "enfeeble" | "bless" | "mendReceive" | "resurrect";
   attackSound?: "metal" | "arrow" | "spell" | "smoke";
   text: string;
