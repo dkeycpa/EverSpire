@@ -238,7 +238,6 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 .run-map-current-room small { margin-top: 3px; color: #9d8b70; font-size: 10px; }
 .run-map-route-copy { margin: 14px 0; color: #afa087; font-size: 11px; line-height: 1.6; }
 .run-map-action { width: 100%; min-height: 42px; justify-content: center; gap: 5px; border-radius: 8px; font-size: 11px; }
-.run-map-action.run-map-entry { width: auto; min-height: 44px; flex: 0 0 auto; }
 .run-map-continue { width: 100%; padding: 9px 2px 0; color: #c7a965; text-align: left; font-size: 10px; line-height: 1.5; }
 .run-map-continue span { margin-left: 3px; }
 .run-map-hint { display: flex; align-items: center; gap: 5px; color: #8d7c61; font-size: 9px; }

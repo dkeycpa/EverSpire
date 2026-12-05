@@ -85,13 +85,6 @@ export function RunMapScreen() {
           <h1>Choose your path.</h1>
           <p className="run-map-lede">Every trail reaches the summit. The rooms you meet along the way are yours to choose.</p>
         </div>
-        {selected && selectable ? (
-          <PrimaryButton type="button" className="run-map-action run-map-entry" onClick={enterRunNode}>
-            {current?.kind === "store"
-              ? `Leave for ${selected.hidden ? "the uncharted room" : `the ${roomLabel(selected.kind)} room`}`
-              : "Enter this room"} <span aria-hidden="true">→</span>
-          </PrimaryButton>
-        ) : null}
       </section>
 
       <section className="run-map-layout" aria-label="Scouting map and route controls">
@@ -229,7 +222,11 @@ export function RunMapScreen() {
                   </details>
                 </div>
                 {current.storeCardBought && current.storeGearBought ? <p className="mt-2 text-[10px] text-muted">The limited stock is gone. The card removal service remains open.</p> : null}
-                {!selected ? <p className="run-map-continue mt-2">Choose a connected room on the chart when you are ready to leave.</p> : null}
+                {selected ? (
+                  <PrimaryButton type="button" className="run-map-action mt-2" disabled={!selectable} onClick={enterRunNode}>
+                    Leave for {selected.hidden ? "the uncharted room" : `the ${roomLabel(selected.kind)} room`} <span aria-hidden="true">→</span>
+                  </PrimaryButton>
+                ) : <p className="run-map-continue mt-2">Choose a connected room on the chart when you are ready to leave.</p>}
               </>
             ) : current?.kind === "rest" && !selected ? (
               <>
@@ -241,6 +238,7 @@ export function RunMapScreen() {
               <>
                 <div className="run-map-current-room"><span className={`run-map-mini-mark ${selected.hidden ? "is-hidden" : `is-${selected.kind}`}`}><RoomGlyph kind={selected.hidden ? "unknown" : selected.kind} /></span><div><b>{selected.hidden ? "Uncharted room" : `${roomLabel(selected.kind)} room`}</b><small>Level {selected.level} · {selected.hidden ? "type unknown" : "scouted"}</small></div></div>
                 <p className="run-map-route-copy">{selected.hidden ? "The map gives no hint about what waits here." : "This room is connected to your current trail."}</p>
+                <PrimaryButton type="button" className="run-map-action" disabled={!selectable} onClick={enterRunNode}>Enter this room <span aria-hidden="true">→</span></PrimaryButton>
               </>
             ) : (
               <>
