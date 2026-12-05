@@ -386,7 +386,7 @@ export function manaFormula(level: number, points: Points, intFactor: number): s
 
 /** Fixed starting recommendations supplied for each playable class. Each allocation totals 40 points. */
 export const SUGGESTED_ALLOCATIONS: Record<ClassId, Points> = {
-  warrior:     { stamina: 12, fortitude: 0, strength: 10, dexterity: 0, agility: 6, wisdom: 10, focus: 2, charisma: 0, intelligence: 0 },
+  warrior:     { stamina: 12, fortitude: 0, strength: 10, dexterity: 8, agility: 10, wisdom: 0, focus: 0, charisma: 0, intelligence: 0 },
   paladin:     { stamina: 12, fortitude: 0, strength: 10, dexterity: 0, agility: 10, wisdom: 0, focus: 0, charisma: 8, intelligence: 0 },
   rogue:       { stamina: 10, fortitude: 3, strength: 15, dexterity: 0, agility: 0, wisdom: 9, focus: 3, charisma: 0, intelligence: 0 },
   ranger:      { stamina: 10, fortitude: 3, strength: 10, dexterity: 0, agility: 0, wisdom: 12, focus: 5, charisma: 0, intelligence: 0 },
