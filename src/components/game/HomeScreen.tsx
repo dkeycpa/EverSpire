@@ -1,10 +1,17 @@
 import { publicAsset } from "@/lib/public-asset";
 import { Download, Trash2, Upload, BookOpen, Music2, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ROOM_NAMES } from "@/game/data";
+import { FACTION_LEVEL, ROOM_NAMES } from "@/game/data";
 import { serializeSave } from "@/game/save";
 import { useGame } from "@/game/store";
 import { GhostButton, Notice, Panel, PrimaryButton, SpireMark } from "./ui";
+
+const FOE_OPTIONS = [
+  ["computer", "The Spire"],
+  ["bandit", "Bandits"],
+  ["goblin", "Goblin Warband"],
+  ["undead", "Undead Fortress"],
+] as const;
 
 // Only player-selectable classes belong in this teaser. Enemy portraits (including
 // the Warden) must never appear as potential party members.
@@ -139,27 +146,20 @@ export function HomeScreen({
           </p>
 
           <div className="ever-home-faction">
-            <p className="ever-home-section-label">CHOOSE YOUR FOE</p>
-            <div className="ever-home-faction-options" role="group" aria-label="Enemy faction">
-              {([
-                ["computer", "The Spire"],
-                ["bandit", "Bandits"],
-                ["goblin", "Goblin Warband"],
-                ["undead", "Undead Fortress · Level 4"],
-              ] as const).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={faction === id}
-                  onClick={() => setFaction(id)}
-                  className={`ever-home-faction-button ${faction === id ? "is-selected" : ""}`}
-                >
-                  <span className={`ever-home-faction-glyph ${id === "bandit" ? "is-bandit" : id === "goblin" ? "is-goblin" : id === "undead" ? "is-undead" : ""}`} />
-                  <span>{label}</span>
-                  <span className="ever-home-faction-check">{faction === id ? "✓" : ""}</span>
-                </button>
+            <label className="ever-home-section-label" htmlFor="ever-home-foe">CHOOSE YOUR FOE</label>
+            <select
+              id="ever-home-foe"
+              className="ever-home-faction-select"
+              value={faction}
+              onChange={(event) => {
+                const choice = FOE_OPTIONS.find(([id]) => id === event.target.value);
+                if (choice) setFaction(choice[0]);
+              }}
+            >
+              {FOE_OPTIONS.map(([id, label]) => (
+                <option key={id} value={id}>{label} · Level {FACTION_LEVEL[id]}</option>
               ))}
-            </div>
+            </select>
             <p className="ever-home-faction-copy">
               {faction === "bandit"
                 ? "Move through guarded trails, concealed camps, and security posts as you close in on the bandit boss."

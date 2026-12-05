@@ -634,26 +634,18 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
     linear-gradient(90deg, rgba(9,12,9,.96) 0%, rgba(9,12,9,.88) 27%, rgba(9,12,9,.57) 52%, rgba(9,12,9,.10) 100%),
     linear-gradient(0deg, rgba(8,11,8,.76) 0%, transparent 45%, rgba(8,11,8,.18) 100%);
 }
-.ever-home-hero.is-bandit .ever-home-faction-button.is-selected {
+.ever-home-hero.is-bandit .ever-home-faction-select {
   border-color: rgba(168,185,148,.92);
   background: rgba(67,83,54,.58);
-}
-.ever-home-hero.is-bandit .ever-home-faction-button.is-selected .ever-home-faction-glyph,
-.ever-home-hero.is-bandit .ever-home-faction-button.is-selected .ever-home-faction-check {
-  color: #b6cda0;
 }
 .ever-home-hero.is-bandit .ever-home-faction-copy { color: #c0c7b4; }
 .ever-home-hero.is-goblin .ever-home-art { background-image: url("/battle/camp.jpg"); background-position: center 48%; filter: saturate(1.05) hue-rotate(18deg) brightness(.75); }
 .ever-home-hero.is-goblin .ever-home-shade { background: linear-gradient(90deg,rgba(8,14,8,.96) 0%,rgba(10,18,9,.87) 28%,rgba(13,24,12,.54) 53%,rgba(8,15,7,.09) 100%),linear-gradient(0deg,rgba(8,14,8,.78) 0%,transparent 45%,rgba(8,14,8,.18) 100%); }
-.ever-home-hero.is-goblin .ever-home-faction-button.is-selected { border-color: rgba(157,190,104,.92); background: rgba(58,83,39,.58); }
-.ever-home-hero.is-goblin .ever-home-faction-button.is-selected .ever-home-faction-glyph,
-.ever-home-hero.is-goblin .ever-home-faction-button.is-selected .ever-home-faction-check { color: #b0d77b; }
+.ever-home-hero.is-goblin .ever-home-faction-select { border-color: rgba(157,190,104,.92); background: rgba(58,83,39,.58); }
 .ever-home-hero.is-goblin .ever-home-faction-copy { color: #c1cfb1; }
 .ever-home-hero.is-undead .ever-home-art { background-image: url("/battle/undead-exterior.png"); background-position: center 58%; filter: saturate(.72) hue-rotate(178deg) brightness(.72); }
 .ever-home-hero.is-undead .ever-home-shade { background: linear-gradient(90deg,rgba(5,9,14,.96) 0%,rgba(8,13,20,.88) 28%,rgba(12,19,27,.58) 53%,rgba(5,9,14,.12) 100%),linear-gradient(0deg,rgba(5,9,14,.82),transparent 48%,rgba(5,9,14,.2)); }
-.ever-home-hero.is-undead .ever-home-faction-button.is-selected { border-color: rgba(147,180,184,.9); background: rgba(49,70,78,.58); }
-.ever-home-hero.is-undead .ever-home-faction-button.is-selected .ever-home-faction-glyph,
-.ever-home-hero.is-undead .ever-home-faction-button.is-selected .ever-home-faction-check { color: #b3d1d1; }
+.ever-home-hero.is-undead .ever-home-faction-select { border-color: rgba(147,180,184,.9); background: rgba(49,70,78,.58); }
 .ever-home-hero.is-undead .ever-home-faction-copy { color: #b8c5ca; }
 .ever-home-shade {
   position: absolute;
@@ -718,40 +710,23 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   line-height: 1.65;
 }
 .ever-home-faction { margin-top: 25px; }
-.ever-home-faction-options { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 10px; }
-.ever-home-faction-button {
+.ever-home-faction-select {
+  display: block;
+  width: 100%;
+  max-width: 320px;
   min-height: 44px;
-  min-width: 144px;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+  margin-top: 10px;
   padding: 0 12px;
-  color: #e7dcc8;
-  background: rgba(23,19,15,.8);
-  border: 1px solid rgba(211,184,139,.25);
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 600;
-  transition: background .18s ease, border-color .18s ease, transform .18s ease;
-}
-.ever-home-faction-button:hover { border-color: rgba(224,177,90,.75); transform: translateY(-1px); }
-.ever-home-faction-button.is-selected {
   color: #fff0cf;
-  background: rgba(130,88,32,.34);
-  border-color: var(--color-primary);
-  box-shadow: inset 0 0 0 1px rgba(224,177,90,.12), 0 0 18px rgba(224,177,90,.08);
+  color-scheme: dark;
+  background: rgba(79,53,24,.8);
+  border: 1px solid var(--color-primary);
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
 }
-.ever-home-faction-glyph {
-  width: 13px;
-  height: 13px;
-  flex: 0 0 auto;
-  border: 2px solid var(--color-primary);
-  transform: rotate(45deg);
-}
-.ever-home-faction-glyph.is-bandit { border-radius: 50%; transform: none; border-style: dashed; }
-.ever-home-faction-glyph.is-goblin { border-radius: 2px 8px 2px 8px; transform: rotate(45deg); border-color: #a6c768; }
-.ever-home-faction-glyph.is-undead { border-color: #a9c2c3; border-radius: 50% 50% 35% 35%; box-shadow: inset 0 0 5px #a9c2c344; }
-.ever-home-faction-check { margin-left: auto; color: var(--color-primary); }
+.ever-home-faction-select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .ever-home-faction-copy { max-width: 430px; margin: 9px 0 0; color: #b4a28a; font-size: 12px; line-height: 1.55; }
 .ever-home-actions, .ever-home-create-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
 .ever-home-primary-action {
@@ -844,15 +819,16 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   .ever-home-party-card-label strong { font-size: 15px; }
 }
 @media (max-width: 680px) {
-  .ever-home-hero { align-items: flex-start; padding-bottom: 18px; }
+  .ever-home-hero { flex-direction: column; padding-bottom: 18px; }
   .ever-home-hero-content { width: 100%; padding: 28px 24px; }
-  .ever-home-party-preview { position: relative; top: auto; right: auto; width: auto; margin: 0 20px 12px; transform: none; }
+  .ever-home-party-preview { position: relative; align-self: stretch; top: auto; right: auto; width: auto; margin: 0 20px 12px; transform: none; }
   .ever-home-party-card { height: 118px; }
 }
 
 @media (max-width: 760px) {
   .ever-home { padding: 0 14px 18px; }
-  .ever-home-bar { min-height: 64px; }
+  .ever-home-bar { min-height: 64px; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+  .ever-home-tools { gap: 8px; }
   .ever-home-kicker { display: none; }
   .ever-home-hero { min-height: 0; align-items: end; margin-top: 14px; }
   .ever-home-art { background-position: 58% center; }
@@ -861,7 +837,6 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   .ever-home-hero h1 { font-size: clamp(43px, 13vw, 65px); }
   .ever-home-intro { max-width: 95%; font-size: 14px; }
   .ever-home-faction { margin-top: 20px; }
-  .ever-home-faction-button { min-width: 0; flex: 1; }
   .ever-home-ledger { margin-top: 24px; }
   .ever-home-ledger-heading { align-items: start; flex-direction: column; gap: 14px; }
   .ever-home-profile-grid { grid-template-columns: 1fr; }
@@ -872,7 +847,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 @media (prefers-reduced-motion: reduce) {
   .ever-home-art-reveal { animation: none; }
   .ever-home-party-grid { transition: none; }
-  .ever-home-profile-card, .ever-home-faction-button { transition: none; }
+  .ever-home-profile-card { transition: none; }
 }
 
 
