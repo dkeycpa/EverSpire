@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Compass, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
+import { ArrowLeft, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
 import { CARD_INFO, CARD_KINDS, deckCounts, removalCost } from "@/game/data";
 import { canEquipGear, gearById, gearDescription, gearPurchasePrice } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
@@ -8,7 +8,6 @@ import type { RoomKind, RunNode } from "@/game/types";
 import { GhostButton, PrimaryButton } from "./ui";
 import { WornCard } from "./WornCard";
 import { FightStatsLines } from "./FightStatsLines";
-import { FightReportButton } from "./FightReportButton";
 
 function RoomGlyph({ kind }: { kind: RoomKind | "unknown" | "treasure" }) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -86,10 +85,13 @@ export function RunMapScreen() {
           <h1>Choose your path.</h1>
           <p className="run-map-lede">Every trail reaches the summit. The rooms you meet along the way are yours to choose.</p>
         </div>
-        <div className="flex flex-col items-center gap-3">
-          <div className="run-map-compass" aria-label="Compass pointing north"><Compass size={46} strokeWidth={1.1} /><span>N</span></div>
-          <FightReportButton faction={faction} />
-        </div>
+        {selected && selectable ? (
+          <PrimaryButton type="button" className="run-map-action run-map-entry" onClick={enterRunNode}>
+            {current?.kind === "store"
+              ? `Leave for ${selected.hidden ? "the uncharted room" : `the ${roomLabel(selected.kind)} room`}`
+              : "Enter this room"} <span aria-hidden="true">→</span>
+          </PrimaryButton>
+        ) : null}
       </section>
 
       <section className="run-map-layout" aria-label="Scouting map and route controls">
@@ -227,11 +229,7 @@ export function RunMapScreen() {
                   </details>
                 </div>
                 {current.storeCardBought && current.storeGearBought ? <p className="mt-2 text-[10px] text-muted">The limited stock is gone. The card removal service remains open.</p> : null}
-                {selected ? (
-                  <PrimaryButton type="button" className="run-map-action mt-2" disabled={!selectable} onClick={enterRunNode}>
-                    Leave for {selected.hidden ? "the uncharted room" : `the ${roomLabel(selected.kind)} room`} <span aria-hidden="true">→</span>
-                  </PrimaryButton>
-                ) : <p className="run-map-continue mt-2">Choose a connected room on the chart when you are ready to leave.</p>}
+                {!selected ? <p className="run-map-continue mt-2">Choose a connected room on the chart when you are ready to leave.</p> : null}
               </>
             ) : current?.kind === "rest" && !selected ? (
               <>
@@ -243,11 +241,9 @@ export function RunMapScreen() {
               <>
                 <div className="run-map-current-room"><span className={`run-map-mini-mark ${selected.hidden ? "is-hidden" : `is-${selected.kind}`}`}><RoomGlyph kind={selected.hidden ? "unknown" : selected.kind} /></span><div><b>{selected.hidden ? "Uncharted room" : `${roomLabel(selected.kind)} room`}</b><small>Level {selected.level} · {selected.hidden ? "type unknown" : "scouted"}</small></div></div>
                 <p className="run-map-route-copy">{selected.hidden ? "The map gives no hint about what waits here." : "This room is connected to your current trail."}</p>
-                <PrimaryButton type="button" className="run-map-action" disabled={!selectable} onClick={enterRunNode}>Enter this room <span aria-hidden="true">→</span></PrimaryButton>
               </>
             ) : (
               <>
-                <div className="run-map-empty-compass"><Compass size={30} strokeWidth={1.2} /></div>
                 <p className="run-map-route-copy">{tree.currentLevel === 0 ? "Choose a room on level 1 to begin the expedition." : canAdvance ? `Choose a connected room on level ${tree.currentLevel + 1}.` : "Finish the current room before moving onward."}</p>
                 <span className="run-map-hint"><Sparkles size={13} /> {tree.currentLevel === 0 ? "Your first step shapes the route." : "Only linked rooms can be reached."}</span>
               </>
