@@ -1,3 +1,4 @@
+import { FactionSelect } from "./FactionSelect";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
 import { Layers3 } from "lucide-react";
@@ -40,8 +41,6 @@ export function CampScreen() {
   const changePoint = useGame((state) => state.changePoint);
   const suggestFighter = useGame((state) => state.suggestFighter);
   const renameFighter = useGame((state) => state.renameFighter);
-  const faction = useGame((state) => state.faction);
-  const setFaction = useGame((state) => state.setFaction);
   const [vendor, setVendor] = useState<"supplies" | "cards" | "training">("supplies");
   const [cardCounter, setCardCounter] = useState<"purchase" | "upgrade">("purchase");
   const [deckPile, setDeckPile] = useState<"draw" | "discard" | "deck" | null>(null);
@@ -539,11 +538,9 @@ export function CampScreen() {
 
       <div className="sticky bottom-0 mt-6 border-t border-border bg-bg/95 py-3 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-sm text-muted">Choose expedition:</span>
-            {([ ["computer", "The Spire"], ["bandit", "Bandits"], ["goblin", "Goblin Warband"], ["undead", "Undead Fortress"] ] as const).map(([id, label]) => (
-              <GhostButton key={id} type="button" aria-pressed={faction === id} onClick={() => setFaction(id)} className={faction === id ? "border-primary text-primary" : ""}>{label}</GhostButton>
-            ))}
+          <div className="grid w-full max-w-xs gap-1.5">
+            <label htmlFor="village-expedition" className="text-sm text-muted">Choose expedition</label>
+            <FactionSelect id="village-expedition" />
           </div>
           <PrimaryButton type="button" data-testid="march" onClick={openRunMap}>
             Scout the Run · View Path <span aria-hidden="true">→</span>

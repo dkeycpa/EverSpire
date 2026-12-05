@@ -1,17 +1,11 @@
 import { publicAsset } from "@/lib/public-asset";
 import { Download, Trash2, Upload, BookOpen, Music2, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { FACTION_LEVEL, ROOM_NAMES } from "@/game/data";
+import { ROOM_NAMES } from "@/game/data";
 import { serializeSave } from "@/game/save";
 import { useGame } from "@/game/store";
+import { FactionSelect } from "./FactionSelect";
 import { GhostButton, Notice, Panel, PrimaryButton, SpireMark } from "./ui";
-
-const FOE_OPTIONS = [
-  ["computer", "The Spire"],
-  ["bandit", "Bandits"],
-  ["goblin", "Goblin Warband"],
-  ["undead", "Undead Fortress"],
-] as const;
 
 // Only player-selectable classes belong in this teaser. Enemy portraits (including
 // the Warden) must never appear as potential party members.
@@ -44,7 +38,6 @@ export function HomeScreen({
   const toggleMuted = useGame((state) => state.toggleMuted);
   const toggleMusic = useGame((state) => state.toggleMusic);
   const faction = useGame((state) => state.faction);
-  const setFaction = useGame((state) => state.setFaction);
   const activeId = useGame((state) => state.activeId);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -147,19 +140,7 @@ export function HomeScreen({
 
           <div className="ever-home-faction">
             <label className="ever-home-section-label" htmlFor="ever-home-foe">CHOOSE YOUR FOE</label>
-            <select
-              id="ever-home-foe"
-              className="ever-home-faction-select"
-              value={faction}
-              onChange={(event) => {
-                const choice = FOE_OPTIONS.find(([id]) => id === event.target.value);
-                if (choice) setFaction(choice[0]);
-              }}
-            >
-              {FOE_OPTIONS.map(([id, label]) => (
-                <option key={id} value={id}>{label} · Level {FACTION_LEVEL[id]}</option>
-              ))}
-            </select>
+            <FactionSelect id="ever-home-foe" />
             <p className="ever-home-faction-copy">
               {faction === "bandit"
                 ? "Move through guarded trails, concealed camps, and security posts as you close in on the bandit boss."
