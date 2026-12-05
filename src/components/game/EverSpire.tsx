@@ -1,3 +1,4 @@
+import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/game/store";
 import { AscendScreen } from "./AscendScreen";
@@ -49,7 +50,7 @@ export function EverSpire() {
     <>
       <audio
         ref={audioRef}
-        src={faction === "computer" ? "/audio/spire-ambience.wav" : faction === "undead" ? "/audio/spire-ambience.wav" : "/audio/bandit-forest.wav"}
+        src={publicAsset(faction === "computer" ? "/audio/spire-ambience.wav" : faction === "undead" ? "/audio/spire-ambience.wav" : "/audio/bandit-forest.wav")}
         loop
         preload="auto"
         aria-hidden="true"

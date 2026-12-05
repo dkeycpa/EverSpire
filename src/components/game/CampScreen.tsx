@@ -1,3 +1,4 @@
+import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
 import { Layers3 } from "lucide-react";
 import { CARD_INFO, CARD_KINDS, cardRank, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, potionName, SHOP, upgradeCost } from "@/game/data";
@@ -85,7 +86,7 @@ export function CampScreen() {
       </div>
       {task === "shop" && vendor !== "training" ? null : <Notice />}
       <section className="ever-village-scene mt-4" aria-label="Home village and current party">
-        <img src="/village-square.svg" alt="A lantern-lit village square with a cobblestone road leading toward the training hall" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={publicAsset("/village-square.svg")} alt="A lantern-lit village square with a cobblestone road leading toward the training hall" className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/75" />
         <div className="relative z-10 h-full min-h-[390px] p-3 sm:min-h-[460px] sm:p-5">
           <div className="flex items-start justify-between gap-3 pr-12 sm:pr-14">

@@ -1,3 +1,4 @@
+import { publicAsset } from "@/lib/public-asset";
 import { Download, Trash2, Upload, BookOpen, Music2, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ROOM_NAMES } from "@/game/data";
@@ -8,14 +9,14 @@ import { GhostButton, Notice, Panel, PrimaryButton, SpireMark } from "./ui";
 // Only player-selectable classes belong in this teaser. Enemy portraits (including
 // the Warden) must never appear as potential party members.
 const PREVIEW_HEROES = [
-  { name: "Warrior", role: "THE VANGUARD", image: "/portraits/warrior-updated.png" },
-  { name: "Ranger", role: "THE PATHFINDER", image: "/portraits/ranger.jpg" },
-  { name: "Wizard", role: "THE ARCANIST", image: "/portraits/wizard.jpg" },
-  { name: "Cleric", role: "THE KEEPER", image: "/portraits/cleric.jpg" },
-  { name: "Rogue", role: "THE SHADOW", image: "/portraits/rogue-updated.png" },
-  { name: "Paladin", role: "THE OATHKEEPER", image: "/portraits/paladin.jpg" },
-  { name: "Necromancer", role: "THE BLOODWEAVER", image: "/portraits/necromancer.jpg" },
-  { name: "Shaman", role: "THE WILDSPEAKER", image: "/portraits/shamon.jpg" },
+  { name: "Warrior", role: "THE VANGUARD", image: publicAsset("/portraits/warrior-updated.png") },
+  { name: "Ranger", role: "THE PATHFINDER", image: publicAsset("/portraits/ranger.jpg") },
+  { name: "Wizard", role: "THE ARCANIST", image: publicAsset("/portraits/wizard.jpg") },
+  { name: "Cleric", role: "THE KEEPER", image: publicAsset("/portraits/cleric.jpg") },
+  { name: "Rogue", role: "THE SHADOW", image: publicAsset("/portraits/rogue-updated.png") },
+  { name: "Paladin", role: "THE OATHKEEPER", image: publicAsset("/portraits/paladin.jpg") },
+  { name: "Necromancer", role: "THE BLOODWEAVER", image: publicAsset("/portraits/necromancer.jpg") },
+  { name: "Shaman", role: "THE WILDSPEAKER", image: publicAsset("/portraits/shamon.jpg") },
 ];
 
 export function HomeScreen({

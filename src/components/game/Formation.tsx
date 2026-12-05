@@ -1,3 +1,4 @@
+import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
 import { type CardKind, type Combatant } from "@/game/types";
 import { MedievalFigure, type FigureAction } from "./Figure";
@@ -280,7 +281,7 @@ export function Formation({
     <div className="relative z-0 isolate mx-auto flex h-full min-h-0 w-full flex-col">
       <div className="battle-stage relative min-h-0 w-full flex-1 overflow-hidden rounded-xl border border-border shadow-[0_16px_48px_rgba(0,0,0,0.4)]" data-scene={scene}>
         <img
-          src={scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg"}
+          src={publicAsset(scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg")}
           alt=""
           className={`absolute inset-0 h-full w-full object-cover ${scene === "spire" ? "object-[center_63%]" : scene.startsWith("undead") ? "object-[center_62%]" : "object-[center_55%]"} ${scene === "goblin" ? "saturate-125 hue-rotate-15" : ""}`}
         />

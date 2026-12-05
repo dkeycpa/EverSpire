@@ -1,3 +1,4 @@
+import { publicAsset } from "@/lib/public-asset";
 import { BookOpen, Music2, Volume2, VolumeX, X } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useState } from "react";
@@ -167,7 +168,7 @@ export function Portrait({ id, alt, className = "" }: { id: string; alt: string;
   }
   return (
     <img
-      src={`/portraits/${id === "warrior" || id === "rogue" ? `${id}-updated.png` : `${id}.jpg`}`}
+      src={publicAsset(`/portraits/${id === "warrior" || id === "rogue" ? `${id}-updated.png` : `${id}.jpg`}`)}
       alt={alt}
       className={`h-full w-full object-cover ${className}`}
       onError={() => setFailed(true)}
