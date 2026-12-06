@@ -616,7 +616,7 @@ function resolveAlly(
     if (!target.alive) {
       events.push({
         kind: "info",
-        text: `${actor.name} finds no one who can take Old Toby. The ${scaledMana(MANA_COST["old-toby"], rank)} mana is still spent.`,
+        text: `${actor.name} finds no one who can take Old Toby.`,
         sourceId: actor.id,
         updates: [snap(actor)],
       });
@@ -642,7 +642,6 @@ function resolveAlly(
       amount: gained,
       updates: target.id === actor.id ? [snap(actor)] : [snap(target), snap(actor)],
     });
-    noteMana(events, scaledMana(MANA_COST["old-toby"], rank));
     return 0;
   }
   if (card.kind === "scorching-wave") {

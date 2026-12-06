@@ -72,7 +72,7 @@ export const MANA_COST = {
   resurrect: 100,
   backstab: 100,
   "piercing-wind": 100,
-  "old-toby": 100,
+  "old-toby": 0,
   "scorching-wave": 100,
 } as const;
 export const WIND_REGEN_MULT = 3;
@@ -484,7 +484,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   "old-toby": {
     name: "Old Toby",
-    rule: "Spends 100 mana. Restores mana equal to the caster's Wisdom, the way Mend restores hit points from Charisma. Anyone may take it. A caster may give it to an ally, and a caster's gift returns at the start of the next three turns.",
+    rule: "Costs no mana. Restores mana equal to the caster's Wisdom, the way Mend restores hit points from Charisma. Anyone may take it. A caster may give it to an ally, and a caster's gift returns at the start of the next three turns.",
   },
   "scorching-wave": {
     name: "Scorching Wave",
@@ -645,7 +645,7 @@ export const SHOP = [
     id: "old-toby",
     name: "Old Toby",
     cost: 250,
-    detail: "Spends 100 mana. Restores mana from Wisdom, as Mend restores health from Charisma. Anyone may take it. A caster may give it to an ally, and that gift returns for three turns.",
+    detail: "Costs no mana. Restores mana from Wisdom, as Mend restores health from Charisma. Anyone may take it. A caster may give it to an ally, and that gift returns for three turns.",
   },
   {
     id: "scorching-wave",
