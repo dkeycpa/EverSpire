@@ -38,7 +38,7 @@ function asFightRecords(value: unknown): FightRecord[] {
   }).slice(-100);
 }
 
-function asRunTree(value: unknown): RunTree | undefined {
+function asRunTree(value: unknown, savedFaction: FactionId): RunTree | undefined {
   if (!value || typeof value !== "object") return undefined;
   const raw = value as Record<string, unknown>;
   if (!Array.isArray(raw.nodes)) return undefined;
@@ -75,6 +75,7 @@ function asRunTree(value: unknown): RunTree | undefined {
   for (const node of nodes) node.links = node.links.filter((id) => ids.has(id));
   const validId = (id: unknown) => typeof id === "string" && ids.has(id) ? id : null;
   const tree: RunTree = {
+    faction: raw.faction === "computer" || raw.faction === "bandit" || raw.faction === "goblin" || raw.faction === "undead" ? raw.faction : savedFaction,
     nodes,
     currentLevel: Math.max(0, Math.min(10, typeof raw.currentLevel === "number" ? Math.floor(raw.currentLevel) : 0)),
     currentNodeId: validId(raw.currentNodeId),
@@ -293,7 +294,7 @@ function asCard(value: unknown): CardInst | null {
   return { uid: raw.uid, kind, rank: rank >= 1 ? rank : 1, no };
 }
 
-export function normalizeProfile(value: unknown): Profile | null {
+export function normalizeProfile(value: unknown, savedFaction: FactionId): Profile | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Partial<Profile>;
   if (typeof raw.id !== "string" || typeof raw.name !== "string" || !raw.name.trim()) return null;
@@ -351,6 +352,7 @@ export function normalizeProfile(value: unknown): Profile | null {
   const pointsAccountedFor = fitted.reduce((total, fighter) => total + sumPoints(fighter.points) + fighter.unspent, 0) +
     (typeof raw.pointPool === "number" && raw.pointPool > 0 ? Math.floor(raw.pointPool) : 0);
   const inferredPointPurchases = Math.max(0, Math.round(pointsAccountedFor - naturallyEarned));
+  const fightRecords = asFightRecords(raw.fightRecords);
   return {
     version: 1,
     id: raw.id,
@@ -380,7 +382,7 @@ export function normalizeProfile(value: unknown): Profile | null {
     cardStats: asStats(raw.cardStats),
     nextCard,
     fightLog: Array.isArray(raw.fightLog) ? raw.fightLog.filter((line): line is string => typeof line === "string") : [],
-    fightRecords: asFightRecords(raw.fightRecords),
+    fightRecords,
     lastFightStats: asFightStats(raw.lastFightStats),
     completedRunStats: asFightStats(raw.completedRunStats),
     completedRoomStats: Array.isArray(raw.completedRoomStats) ? raw.completedRoomStats.flatMap((entry) => {
@@ -391,7 +393,7 @@ export function normalizeProfile(value: unknown): Profile | null {
         ? [{ level: Math.max(1, Math.min(10, Math.floor(room.level))), kind: room.kind as RunRoomStats["kind"], stats }]
         : [];
     }) : undefined,
-    runTree: asRunTree(raw.runTree),
+    runTree: asRunTree(raw.runTree, fightRecords.at(-1)?.faction ?? savedFaction),
     bossReward: asBossReward(raw.bossReward),
   };
 }
@@ -403,11 +405,11 @@ export function loadSave(): SaveFile {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as Partial<SaveFile>;
+    const faction = parsed.faction === "bandit" || parsed.faction === "goblin" || parsed.faction === "undead" ? parsed.faction : "computer";
     const profiles = Array.isArray(parsed.profiles)
-      ? parsed.profiles.map(normalizeProfile).filter((profile): profile is Profile => profile !== null)
+      ? parsed.profiles.map((profile) => normalizeProfile(profile, faction)).filter((profile): profile is Profile => profile !== null)
       : [];
     const activeId = profiles.some((profile) => profile.id === parsed.activeId) ? (parsed.activeId ?? null) : null;
-    const faction = parsed.faction === "bandit" || parsed.faction === "goblin" || parsed.faction === "undead" ? parsed.faction : "computer";
     return { version: 1, profiles, activeId, muted: Boolean(parsed.muted), faction };
   } catch {
     return empty;

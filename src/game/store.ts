@@ -419,11 +419,25 @@ export const useGame = create<GameState>((set, get) => {
 
     setNotice: (notice) => set({ notice }),
     setFaction: (faction) => {
-      set({ faction });
+      const state = get();
+      if (state.faction === faction) return;
+      const profiles = state.profiles.map((profile) => profile.id === state.activeId
+        ? touch(profile, {
+            room: 1,
+            runTree: undefined,
+            fightLog: [],
+            fightRecords: [],
+            lastFightStats: undefined,
+            completedRunStats: undefined,
+            completedRoomStats: undefined,
+            bossReward: undefined,
+          })
+        : profile);
+      set({ faction, profiles, notice: null });
       try {
-        writeSave(get().profiles, get().activeId, get().muted, faction);
+        writeSave(profiles, state.activeId, state.muted, faction);
       } catch {
-        /* ignore */
+        set({ notice: "The ledger could not be saved in this browser." });
       }
     },
     toggleMuted: () => {
@@ -480,7 +494,7 @@ export const useGame = create<GameState>((set, get) => {
       const activeNode = profile.runTree?.nodes.find((node) => node.id === profile.runTree?.currentNodeId);
       const screen: Screen = profile.setup === "draft" ? "draft" : profile.setup === "points" ? "points" : profile.bossReward && !profile.bossReward.claimed ? "ascend" : activeNode?.kind === "treasure" && !activeNode.rewardClaimed ? "treasure" : profile.runTree ? "map" : "camp";
       const front = profile.fighters.find((fighter) => fighter.slot === 1) ?? profile.fighters[0];
-      set({ activeId: id, screen, battle: null, notice: null, task: "none", selectedFighterId: front?.id ?? null });
+      set({ activeId: id, faction: profile.runTree?.faction ?? get().faction, screen, battle: null, notice: null, task: "none", selectedFighterId: front?.id ?? null });
       try {
         writeSave(get().profiles, id, get().muted, get().faction);
       } catch {
@@ -894,7 +908,7 @@ export const useGame = create<GameState>((set, get) => {
     openRunMap: () => {
       const profile = activeProfile(get());
       if (!profile || profile.setup !== "ready") return;
-      const runTree = profile.runTree ?? createRunTree();
+      const runTree = profile.runTree ?? createRunTree(get().faction);
       const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, profile.runTree ? { runTree } : { runTree, fightRecords: [], lastFightStats: undefined, completedRunStats: undefined, completedRoomStats: undefined }) : entry);
       persist(set, get, profiles);
       set({ screen: "map", battle: null, task: "none", notice: null });
@@ -1723,12 +1737,12 @@ export const useGame = create<GameState>((set, get) => {
     importSave: (text) => {
       try {
         const parsed = JSON.parse(text) as { profiles?: unknown; muted?: unknown; faction?: unknown };
+        const faction = parsed.faction === "bandit" || parsed.faction === "goblin" || parsed.faction === "undead" || parsed.faction === "computer" ? parsed.faction : get().faction;
         const profiles = Array.isArray(parsed.profiles)
-          ? parsed.profiles.map(normalizeProfile).filter((profile): profile is Profile => profile !== null)
+          ? parsed.profiles.map((profile) => normalizeProfile(profile, faction)).filter((profile): profile is Profile => profile !== null)
           : [];
         if (profiles.length === 0) return "That ledger has no climbers.";
         const muted = Boolean(parsed.muted);
-        const faction = parsed.faction === "bandit" || parsed.faction === "goblin" || parsed.faction === "undead" || parsed.faction === "computer" ? parsed.faction : get().faction;
         setMuted(muted);
         set({ muted, faction });
         persist(set, get, profiles, profiles[0]?.id ?? null);

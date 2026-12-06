@@ -1,4 +1,4 @@
-import type { RoomKind, RunNode, RunTree } from "./types";
+import type { FactionId, RoomKind, RunNode, RunTree } from "./types";
 
 const pick = (max: number) => Math.floor(Math.random() * max);
 
@@ -71,7 +71,7 @@ export function normalizeRunTreeLinks(tree: RunTree): RunTree {
 }
 
 /** Build a connected ten-level scout map with irregular, replayable branches. */
-export function createRunTree(): RunTree {
+export function createRunTree(faction: FactionId): RunTree {
   const levels: RunNode[][] = Array.from({ length: 10 }, (_, index) => {
     const level = index + 1;
     const count = level === 9 || level === 10 ? 1 : level >= 4 && level <= 8 ? 2 + pick(3) : 1 + pick(4);
@@ -110,7 +110,7 @@ export function createRunTree(): RunTree {
   // Random contiguous partitions vary the branches without allowing crossings.
   wireNonCrossingLevels(levels);
 
-  return { nodes: levels.flat(), currentLevel: 0, currentNodeId: null, selectedNodeId: null, completedNodeIds: [] };
+  return { faction, nodes: levels.flat(), currentLevel: 0, currentNodeId: null, selectedNodeId: null, completedNodeIds: [] };
 }
 
 export function roomLabel(kind: RoomKind): string {

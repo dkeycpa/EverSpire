@@ -172,6 +172,7 @@ export type RunNode = {
   fightStats?: FightStats;
 };
 export type RunTree = {
+  faction: FactionId;
   nodes: RunNode[];
   currentLevel: number;
   currentNodeId: string | null;
