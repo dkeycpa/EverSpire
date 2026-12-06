@@ -119,7 +119,7 @@ function Standee({
       </div>
       {unit.damagePop ? (
         <span key={unit.damagePop.id} className={`ever-damage-pop absolute left-1/2 top-[22%] z-20 whitespace-nowrap text-2xl font-black ${unit.damagePop.kind === "heal" ? "text-sky-300 [text-shadow:0_2px_4px_#000,0_0_8px_#168bff]" : unit.damagePop.kind === "block" ? "text-yellow-300 [text-shadow:0_2px_4px_#000,0_0_8px_#f0c419]" : "text-white [text-shadow:0_2px_4px_#000,0_0_8px_#d32323]"}`} aria-hidden>
-          {unit.damagePop.kind === "heal" ? "+" : unit.damagePop.kind === "block" ? "🛡 " : "−"}{unit.damagePop.amount}
+          {unit.damagePop.amount}
         </span>
       ) : null}
     </>
