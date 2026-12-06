@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ATTR_ABOUT, ATTR_LABEL, ATTR_SHORT, CARD_INFO, CARD_KINDS, CHARACTER_LEVELS, CLASSES, CLASS_LIST, POTIONS, POTION_COST, SHOP, STAT_LABEL, cardManaCost, cardOnly } from "@/game/data";
-import { groupTotal, statRows, tallyBlank } from "@/game/stats";
+import { emptyTally, groupTotal, statRows, tallyBlank } from "@/game/stats";
 import { useGame, useProfile } from "@/game/store";
 import { ATTRIBUTES, CLASS_IDS, type CardKind, type CardTally, type ClassId, type RunGroup, type RunStats } from "@/game/types";
 import { TopBar } from "./ui";
@@ -38,14 +38,23 @@ function sumClass(group: RunGroup | undefined, id: ClassId): CardTally {
 }
 
 function RunTable({ stats }: { stats: RunStats | undefined }) {
-  const rows = statRows(stats);
+  const ranks = statRows(stats);
+  const rows = CARD_KINDS.flatMap((kind) => {
+    const groups = ranks.filter((row) => row.kind === kind).map((row) => stats?.[row.key]);
+    if (groups.length === 0) return [];
+    return [{
+      kind,
+      byClass: CLASS_IDS.map((id) => groups.reduce((sum, group) => addTallies(sum, sumClass(group, id)), emptyTally())),
+      total: groups.reduce((sum, group) => addTallies(sum, groupTotal(group)), emptyTally()),
+    }];
+  });
   if (rows.length === 0) {
     return <p className="mt-4 max-w-2xl text-muted">No card has been played on this run yet. The table fills when a round is resolved.</p>;
   }
   return (
     <>
       <p className="mt-4 max-w-2xl text-muted">
-        Cards are grouped by name and level. Damage is hit points foes actually lost. Healing includes mends, blood given, and raising the fallen. Barrier is what the card placed, including a Taunt's extra tenth. Mana is what Piercing Wind and Old Toby restored, including later ticks.
+        Each row combines all levels of the same card. Damage is hit points foes actually lost. Healing includes mends, blood given, and raising the fallen. Barrier is what the card placed, including a Taunt's extra tenth. Mana is what Piercing Wind and Old Toby restored, including later ticks.
       </p>
       <div className="mt-4 overflow-x-auto rounded-xl border border-border">
         <table className="w-full min-w-[64rem] border-collapse text-left text-sm">
@@ -61,40 +70,25 @@ function RunTable({ stats }: { stats: RunStats | undefined }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => {
-              const group = stats?.[row.key];
-              return (
-                <tr key={row.key} className="border-t border-border">
-                  <th className="sticky left-0 z-10 min-w-40 bg-surface px-3 py-2 text-left font-medium shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">
-                    {CARD_INFO[row.kind].name}
-                    <span className="mt-0.5 block font-sans text-xs font-normal text-muted">Level {row.rank}</span>
-                  </th>
-                  {CLASS_IDS.map((id) => (
-                    <TallyCell key={id} tally={sumClass(group, id)} />
-                  ))}
-                  <TallyCell tally={groupTotal(group)} />
-                </tr>
-              );
-            })}
+            {rows.map(({ kind, byClass, total }) => (
+              <tr key={kind} className="border-t border-border">
+                <th className="sticky left-0 z-10 min-w-40 bg-surface px-3 py-2 text-left font-medium shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">
+                  {CARD_INFO[kind].name}
+                </th>
+                {CLASS_IDS.map((id, index) => (
+                  <TallyCell key={id} tally={byClass[index]!} />
+                ))}
+                <TallyCell tally={total} />
+              </tr>
+            ))}
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-border bg-surface-2 font-semibold">
               <th className="sticky left-0 z-20 min-w-40 bg-surface-2 px-3 py-2 text-left shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">Total</th>
-              {CLASS_IDS.map((id) => (
-                <TallyCell
-                  key={id}
-                  tally={rows.reduce(
-                    (sum, row) => addTallies(sum, sumClass(stats?.[row.key], id)),
-                    { uses: 0, damage: 0, healing: 0, barrier: 0, mana: 0 },
-                  )}
-                />
+              {CLASS_IDS.map((id, index) => (
+                <TallyCell key={id} tally={rows.reduce((sum, row) => addTallies(sum, row.byClass[index]!), emptyTally())} />
               ))}
-              <TallyCell
-                tally={rows.reduce(
-                  (sum, row) => addTallies(sum, groupTotal(stats?.[row.key])),
-                  { uses: 0, damage: 0, healing: 0, barrier: 0, mana: 0 },
-                )}
-              />
+              <TallyCell tally={rows.reduce((sum, row) => addTallies(sum, row.total), emptyTally())} />
             </tr>
           </tfoot>
         </table>
