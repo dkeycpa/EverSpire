@@ -584,12 +584,12 @@ export function BattleScreen() {
       ) : null}
 
       {battle.outcome ? (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 px-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-2xl rounded-2xl border border-border bg-surface p-5">
+        <div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-labelledby="battle-outcome-title">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto overscroll-y-contain rounded-2xl border border-border bg-surface p-5">
             <p className="text-sm tracking-widest text-primary">
               {battle.outcome.kind === "victory" ? "ROOM CLEAR" : "THROWN BACK"}
             </p>
-            <h2 className="mt-2 font-display text-3xl">
+            <h2 id="battle-outcome-title" className="mt-2 font-display text-3xl">
               {battle.outcome.kind === "victory" ? runNode ? runNode.kind === "boss" ? "The summit is yours" : `${runNode.kind === "elite" ? "Elite" : "Fight"} room cleared` : ROOM_NAMES[battle.room] : "The gap holds"}
             </h2>
             {battle.outcome.kind === "victory" ? (
