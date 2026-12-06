@@ -198,7 +198,7 @@ type GameState = {
   unpackPotion: (fighterId: string, slot: 0 | 1) => void;
   startBattle: () => void;
   openRunMap: () => void;
-  selectRunNode: (nodeId: string) => void;
+  activateRunNode: (nodeId: string) => void;
   enterRunNode: () => void;
   claimTreasure: (choice: "item" | "potion" | "credits") => void;
   claimBossReward: (choice: "item" | "card" | "credits") => void;
@@ -914,18 +914,26 @@ export const useGame = create<GameState>((set, get) => {
       set({ screen: "map", battle: null, task: "none", notice: null });
     },
 
-    selectRunNode: (nodeId) => {
+    activateRunNode: (nodeId) => {
       const profile = activeProfile(get());
       const tree = profile?.runTree;
-      if (!profile || !tree) return;
-      const node = tree.nodes.find((entry) => entry.id === nodeId);
-      const current = tree.currentNodeId ? tree.nodes.find((entry) => entry.id === tree.currentNodeId) : null;
+      const node = tree?.nodes.find((entry) => entry.id === nodeId);
+      if (!profile || !tree || !node) return;
+      const current = tree.nodes.find((entry) => entry.id === tree.currentNodeId);
       const allowed = tree.currentLevel === 0
-        ? node?.level === 1
-        : node?.level === tree.currentLevel + 1 && Boolean(current?.links.includes(nodeId));
+        ? node.level === 1
+        : node.level === tree.currentLevel + 1 && Boolean(current && tree.completedNodeIds.includes(current.id) && current.links.includes(nodeId));
       if (!allowed) return;
+      const alreadySelected = tree.selectedNodeId === nodeId;
+      if (alreadySelected && !node.hidden) {
+        get().enterRunNode();
+        return;
+      }
+      const nodes = alreadySelected
+        ? tree.nodes.map((entry) => entry.id === nodeId ? { ...entry, hidden: false } : entry)
+        : tree.nodes;
       const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { runTree: { ...tree, selectedNodeId: nodeId } })
+        ? touch(entry, { runTree: { ...tree, nodes, selectedNodeId: nodeId } })
         : entry);
       persist(set, get, profiles);
     },

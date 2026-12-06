@@ -206,7 +206,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 .run-map-floor-label { position: absolute; left: 7px; top: -6px; width: 50px; color: rgba(68,52,34,.62); font: 700 7px var(--font-display); letter-spacing: .07em; }
 .run-map-floor:last-child .run-map-floor-label { color: #8a3b27; }
 .run-map-nodes { position: absolute; top: 0; right: 7px; left: 50px; height: 1px; }
-.run-map-node { position: absolute; top: 0; z-index: 2; width: clamp(32px, 4vw, 42px); height: clamp(32px, 4vw, 42px); display: grid; place-items: center; padding: 0; color: #50412f; border: 2px solid rgba(88,69,43,.76); border-radius: 50%; background: #e7d9b9; box-shadow: 0 2px 5px rgba(73,51,25,.18), inset 0 0 0 2px rgba(255,247,220,.43); font: 800 12px var(--font-display); transform: translate(-50%,-50%); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
+.run-map-node { touch-action: manipulation; position: absolute; top: 0; z-index: 2; width: clamp(32px, 4vw, 42px); height: clamp(32px, 4vw, 42px); display: grid; place-items: center; padding: 0; color: #50412f; border: 2px solid rgba(88,69,43,.76); border-radius: 50%; background: #e7d9b9; box-shadow: 0 2px 5px rgba(73,51,25,.18), inset 0 0 0 2px rgba(255,247,220,.43); font: 800 12px var(--font-display); transform: translate(-50%,-50%); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
 .run-map-glyph { width: 20px; height: 20px; display: grid; place-items: center; }
 .run-map-glyph svg { width: 100%; height: 100%; overflow: visible; }
 .run-map-node:disabled { background: #d3c29e; }

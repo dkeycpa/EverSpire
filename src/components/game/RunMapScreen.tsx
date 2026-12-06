@@ -38,8 +38,7 @@ export function RunMapScreen() {
   const profile = useProfile();
   const faction = useGame((state) => state.faction);
   const notice = useGame((state) => state.notice);
-  const selectRunNode = useGame((state) => state.selectRunNode);
-  const enterRunNode = useGame((state) => state.enterRunNode);
+  const activateRunNode = useGame((state) => state.activateRunNode);
   const startBattle = useGame((state) => state.startBattle);
   const buyRunCard = useGame((state) => state.buyRunCard);
   const buyRunGear = useGame((state) => state.buyRunGear);
@@ -83,7 +82,7 @@ export function RunMapScreen() {
         <div>
           <p className="run-map-eyebrow"><Footprints size={14} /> EXPEDITION ROUTE · {faction === "bandit" ? "BANDIT WOODLANDS" : faction === "goblin" ? "GOBLIN WARLANDS" : faction === "undead" ? "THE UNDEAD FORTRESS" : "THE SPIRE"}</p>
           <h1>Choose your path.</h1>
-          <p className="run-map-lede">Every trail reaches the summit. The rooms you meet along the way are yours to choose.</p>
+          <p className="run-map-lede">Tap a room to select it. Tap it again to enter, or to reveal it first if it’s hidden.</p>
         </div>
       </section>
 
@@ -129,7 +128,7 @@ export function RunMapScreen() {
                             type="button"
                             className={`run-map-node ${kind ? `is-${kind}` : "is-hidden"} ${isActive ? "is-active" : ""} ${isSelected ? "is-selected" : ""} ${isCurrent ? "is-current" : ""} ${isCleared ? "is-cleared" : ""}`}
                             style={{ left: `${((levelNodes.indexOf(node) + 1) / (levelNodes.length + 1)) * 100}%` }}
-                            onClick={() => selectRunNode(node.id)}
+                            onClick={() => activateRunNode(node.id)}
                             disabled={!isActive}
                             aria-label={kind ? `${roomLabel(kind)} room, level ${level}${isCleared ? ", cleared" : ""}` : `Unknown room, level ${level}`}
                             aria-pressed={isSelected}
@@ -223,8 +222,8 @@ export function RunMapScreen() {
                 </div>
                 {current.storeCardBought && current.storeGearBought ? <p className="mt-2 text-[10px] text-muted">The limited stock is gone. The card removal service remains open.</p> : null}
                 {selected ? (
-                  <PrimaryButton type="button" className="run-map-action mt-2" disabled={!selectable} onClick={enterRunNode}>
-                    Leave for {selected.hidden ? "the uncharted room" : `the ${roomLabel(selected.kind)} room`} <span aria-hidden="true">→</span>
+                  <PrimaryButton type="button" className="run-map-action mt-2" disabled={!selectable} onClick={() => activateRunNode(selected.id)}>
+                    {selected.hidden ? "Reveal this room" : `Leave for the ${roomLabel(selected.kind)} room`} <span aria-hidden="true">→</span>
                   </PrimaryButton>
                 ) : <p className="run-map-continue mt-2">Choose a connected room on the chart when you are ready to leave.</p>}
               </>
@@ -238,7 +237,7 @@ export function RunMapScreen() {
               <>
                 <div className="run-map-current-room"><span className={`run-map-mini-mark ${selected.hidden ? "is-hidden" : `is-${selected.kind}`}`}><RoomGlyph kind={selected.hidden ? "unknown" : selected.kind} /></span><div><b>{selected.hidden ? "Uncharted room" : `${roomLabel(selected.kind)} room`}</b><small>Level {selected.level} · {selected.hidden ? "type unknown" : "scouted"}</small></div></div>
                 <p className="run-map-route-copy">{selected.hidden ? "The map gives no hint about what waits here." : "This room is connected to your current trail."}</p>
-                <PrimaryButton type="button" className="run-map-action" disabled={!selectable} onClick={enterRunNode}>Enter this room <span aria-hidden="true">→</span></PrimaryButton>
+                <PrimaryButton type="button" className="run-map-action" disabled={!selectable} onClick={() => activateRunNode(selected.id)}>{selected.hidden ? "Reveal this room" : "Enter this room"} <span aria-hidden="true">→</span></PrimaryButton>
               </>
             ) : (
               <>
