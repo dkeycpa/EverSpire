@@ -830,9 +830,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   background: #24211d;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
 }
-@media (max-width: 640px) {
-  .ever-village-scene { min-height: 520px; }
-}
+.ever-village-content { min-height: 460px; }
 
 
 /* Village navigation is embedded in the environment, with compact combat-style hero avatars. */
@@ -887,7 +885,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   outline-offset: -3px;
 }
 .ever-village-hotspot:hover span, .ever-village-hotspot:focus-visible span { opacity: 1; background: rgba(20, 15, 11, .92); }
-.ever-village-supplies { left: 2%; top: 29%; width: 24%; height: 29%; }
+.ever-village-supplies { left: 2%; top: 33%; width: 25%; height: 28%; }
 .card-vendor-backdrop { position: fixed; z-index: 80; inset: 0; display: grid; place-items: center; padding: 12px; background: rgba(8,7,6,.78); backdrop-filter: blur(5px); }
 .card-vendor-window { display: flex; width: min(100%, 1040px); max-height: min(94dvh, 980px); flex-direction: column; overflow: hidden; border: 1px solid rgba(222,177,96,.68); border-radius: 15px; color: #f3e8d0; background: repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 2px,transparent 2px 12px),linear-gradient(155deg,#392718,#241910 38%,#302014 72%,#1f1710); box-shadow: 0 26px 90px rgba(0,0,0,.72),inset 0 0 0 4px rgba(124,79,34,.18),inset 0 0 42px rgba(0,0,0,.38); }
 .card-vendor-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px clamp(14px,3vw,28px); border-bottom: 1px solid rgba(212,165,83,.3); background: linear-gradient(180deg,rgba(9,8,7,.55),rgba(29,19,12,.28)); box-shadow: 0 5px 18px rgba(0,0,0,.2); }
@@ -927,13 +925,40 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 @keyframes smoke-screen-in { from { opacity:0; } to { opacity:1; } }
 @keyframes smoke-drift { from { transform:translate3d(-4%,0,0) scale(.92); opacity:.55; } to { transform:translate3d(10%,-8%,0) scale(1.12); opacity:.9; } }
 @keyframes smoke-warning-in { from { opacity:0; translate:0 -8px; } to { opacity:1; translate:0 0; } }
-.ever-village-cards { right: 2%; top: 29%; width: 24%; height: 29%; }
-.ever-village-training { left: 46%; top: 29%; width: 8%; height: 20%; align-items: end; padding-bottom: .2rem; }
+.ever-village-cards { right: 3%; top: 34%; width: 25%; height: 27%; }
+.ever-village-training { left: 42%; top: 27%; width: 16%; height: 24%; padding-bottom: .2rem; }
 .ever-village-training span { display: flex; flex-direction: column; align-items: center; gap: .1rem; white-space: nowrap; font-size: .62rem; padding: .25rem .45rem; }
+.ever-village-legends {
+  position: absolute;
+  z-index: 11;
+  right: 1.5%;
+  bottom: 3%;
+  width: min(27%, 210px);
+}
+.ever-village-legends img { display: block; width: 100%; pointer-events: none; }
+.ever-village-legends-door {
+  left: 50%;
+  bottom: 2%;
+  width: 54%;
+  height: 60%;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 .15rem .15rem;
+  transform: translateX(-50%);
+}
+.ever-village-legends-door span { padding: .2rem .45rem; line-height: 1.1; }
+.hall-of-legends-window {
+  position: fixed;
+  z-index: 81;
+  top: 50%;
+  left: 50%;
+  width: min(calc(100% - 24px), 560px);
+  transform: translate(-50%, -50%);
+}
 .ever-village-party {
   position: absolute;
   z-index: 12;
-  left: 22%; right: 22%; bottom: 2%;
+  left: 27.5%; right: 29%; bottom: 2%;
   display: flex;
   align-items: end;
   justify-content: space-around;
@@ -962,16 +987,21 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 .ever-village-nameplate span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Georgia, serif; font-size: .72rem; }
 .ever-village-nameplate small { color: #d2c3a6; font-size: .55rem; white-space: nowrap; }
 @media (max-width: 640px) {
-  .ever-village-scene { min-height: 520px; }
-  .ever-village-supplies { left: 1%; top: 28%; width: 27%; height: 27%; }
-  .ever-village-cards { right: 1%; top: 28%; width: 27%; height: 27%; }
-  .ever-village-training { left: 46%; top: 29%; width: 8%; height: 20%; }
-  .ever-village-party { left: 15%; right: 15%; bottom: 2%; }
-  .ever-village-hero { width: 20%; }
+  .ever-village-scene,
+  .ever-village-content { min-height: 390px; }
+  .ever-village-supplies { left: 1%; top: 36%; width: 27%; height: 22%; }
+  .ever-village-cards { right: 1%; top: 36%; width: 27%; height: 22%; }
+  .ever-village-training { left: 35%; top: 31%; width: 30%; height: 22%; }
+  .ever-village-hotspot { padding-bottom: .2rem; }
+  .ever-village-legends { width: 33%; bottom: 5%; }
+  .ever-village-legends-door { width: 80%; height: 62%; }
+  .ever-village-legends-door span { font-size: .6rem; }
+  .ever-village-party { left: 2%; right: 35%; bottom: 3%; }
+  .ever-village-hero { width: 24%; }
   .ever-village-avatar { height: 95px; max-width: 54px; }
   .ever-village-nameplate { padding: .15rem .2rem; }
   .ever-village-nameplate span { font-size: .6rem; }
-  .ever-village-nameplate small { font-size: .48rem; }
+  .ever-village-nameplate small { font-size: .48rem; white-space: normal; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ever-village-hotspot { transition: none; }

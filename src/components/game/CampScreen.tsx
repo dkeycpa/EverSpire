@@ -1,4 +1,5 @@
 import { FactionSelect } from "./FactionSelect";
+import { HallOfLegends } from "./HallOfLegends";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
 import { Layers3 } from "lucide-react";
@@ -85,13 +86,13 @@ export function CampScreen() {
       </div>
       {task === "shop" && vendor !== "training" ? null : <Notice />}
       <section className="ever-village-scene mt-4" aria-label="Home village and current party">
-        <img src={publicAsset("/village-square.svg")} alt="A lantern-lit village square with a cobblestone road leading toward the training hall" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={publicAsset("/village-square.svg")} alt="" className="absolute inset-0 h-full w-full object-fill" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/75" />
-        <div className="relative z-10 h-full min-h-[390px] p-3 sm:min-h-[460px] sm:p-5">
+        <div className="ever-village-content relative z-10 p-3 sm:p-5">
           <div className="flex items-start justify-between gap-3 pr-12 sm:pr-14">
             <div className="max-w-md rounded-xl border border-[#b88a43]/50 bg-[#17130f]/80 px-3 py-2 shadow-lg backdrop-blur-sm sm:px-4 sm:py-3">
               <p className="font-display text-xl text-[#f5e8ca] sm:text-2xl">The Village Crossroads</p>
-              <p className="mt-1 text-xs text-[#d2c3a6] sm:text-sm">Your party gathers here before the next expedition.</p>
+              <p className="mt-1 hidden text-sm text-[#d2c3a6] sm:block">Your party gathers here before the next expedition.</p>
             </div>
             <div className="rounded-xl border border-[#b88a43]/50 bg-[#17130f]/80 px-3 py-2 text-right text-xs text-[#f5e8ca] shadow-lg backdrop-blur-sm sm:text-sm">
               <p className="font-semibold">Level {profile.campaignLevel} · Room {profile.room}</p>
@@ -131,6 +132,8 @@ export function CampScreen() {
             aria-label={`Enter the Training Hall. Next class point costs ${nextPointCost} credits.`}
             title="Enter the Training Hall"
           ><span>Training Hall</span></button>
+
+          <HallOfLegends />
 
           <div className="ever-village-party" role="group" aria-label="Your current party">
             {field.map((fighter) => (
@@ -536,13 +539,21 @@ export function CampScreen() {
         </div>
       ) : null}
 
-      <div className="sticky bottom-0 mt-6 border-t border-border bg-bg/95 py-3 backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="grid w-full max-w-xs gap-1.5">
+      <div className="mt-6 border-t border-border bg-bg/95 py-3">
+        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <div className="grid min-w-0 gap-1.5">
             <label htmlFor="village-expedition" className="text-sm text-muted">Choose expedition</label>
             <FactionSelect id="village-expedition" />
           </div>
-          <PrimaryButton type="button" data-testid="march" onClick={openRunMap}>
+          <div className="grid min-w-0 gap-1.5">
+            <label htmlFor="village-expedition-mode" className="text-sm text-muted">Expedition mode</label>
+            <select id="village-expedition-mode" className="ever-faction-select" aria-describedby="village-ascension-status" defaultValue="standard">
+              <option value="standard">Standard Expedition</option>
+              <option value="ascension" disabled>Ascension Expedition — Coming Soon</option>
+            </select>
+            <p id="village-ascension-status" className="text-xs text-muted">Ascension Expedition · Coming Soon</p>
+          </div>
+          <PrimaryButton type="button" className="justify-center sm:col-span-2 lg:col-span-1 lg:mt-6" data-testid="march" onClick={openRunMap}>
             Scout the Run · View Path <span aria-hidden="true">→</span>
           </PrimaryButton>
         </div>
