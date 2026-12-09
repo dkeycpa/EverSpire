@@ -1232,7 +1232,8 @@ export const useGame = create<GameState>((set, get) => {
         : activeRunNode
           ? isTenFloorFaction ? activeRunNode.level : Math.min(4, Math.max(1, Math.ceil(activeRunNode.level / 2)))
           : profile.room;
-      const isSpireBoss = get().faction === "computer" && (activeRunNode?.kind === "boss" || (!profile.runTree && battleRoom === 5));
+      const isSpireFaction = get().faction === "computer";
+      const isSpireBoss = isSpireFaction && (activeRunNode?.kind === "boss" || (!profile.runTree && battleRoom === 5));
       const enemyMultiplier = (activeRunNode?.kind === "elite" ? 1.2 : 1) * (isSpireBoss ? 1.1 : 1);
       const factionAttackMultiplier = (get().faction === "bandit" && battleRoom >= 2) || (isGoblinFaction && battleRoom >= 3) ? 1.15 : 1;
       const enemyAttackMultiplier = enemyMultiplier * factionAttackMultiplier;
@@ -1246,17 +1247,18 @@ export const useGame = create<GameState>((set, get) => {
         enemyHpMultiplier,
         allies: field.map((fighter) => allyFromFighter(fighter, profile.campaignLevel)),
         enemies: dealBanditDecks(makeEncounter(profile.campaignLevel, battleRoom, get().faction).map((enemy) => {
-          if (enemyAttackMultiplier === 1 && enemyHpMultiplier === 1) return enemy;
+          if (!isSpireFaction && enemyAttackMultiplier === 1 && enemyHpMultiplier === 1) return enemy;
           const boost = (value: number) => Math.round(value * enemyMultiplier);
           const boostAttack = (value: number) => Math.round(value * enemyAttackMultiplier);
+          const boostSpireAction = (value: number) => isSpireFaction ? Math.round(value * 1.1) : value;
           return {
             ...enemy,
             hp: boost(enemy.hp),
             maxHp: boost(enemy.maxHp),
-            melee: boostAttack(enemy.melee),
-            cast: boostAttack(enemy.cast),
-            blockPower: isGoblinFaction ? enemy.blockPower : boost(enemy.blockPower),
-            healPower: isGoblinFaction ? enemy.healPower : boost(enemy.healPower),
+            melee: boostSpireAction(boostAttack(enemy.melee)),
+            cast: boostSpireAction(boostAttack(enemy.cast)),
+            blockPower: isGoblinFaction ? enemy.blockPower : boostSpireAction(boost(enemy.blockPower)),
+            healPower: isGoblinFaction ? enemy.healPower : boostSpireAction(boost(enemy.healPower)),
           };
         })),
         draw: piled.draw,

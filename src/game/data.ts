@@ -783,7 +783,7 @@ export function foeLine(faction: FactionId, level: number, room: number, spireBo
   }
   if (faction === "undead") return `Undead fortress · ${undeadStrengthPercent(level)}% of the sheet · fewer, stronger enemies`;
   const strength = enemyStrengthPercent(level, room) * (spireBoss ? 1.1 : 1);
-  return `Computer faction · ${Math.round(strength)}%`;
+  return `Spire faction · ${Math.round(strength)}% · actions +10%`;
 }
 
 export function allyFromFighter(fighter: Fighter, _campaignLevel?: number): Combatant {
