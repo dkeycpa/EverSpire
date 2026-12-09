@@ -182,7 +182,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 /* Scout's Chart */
 .run-map-shell { width: min(1440px, 100%); min-height: 100vh; margin: 0 auto; padding: 0 30px 22px; }
 .run-map-topbar { height: 70px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(224,177,90,.15); }
-.run-map-topbar > button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 7px; font-size: 12px; }
+.run-map-topbar .run-map-village-link { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 7px; font-size: 12px; }
 .run-map-brand { display: flex; align-items: center; gap: 10px; font: 600 18px var(--font-display); color: #f3ead8; }
 .run-map-brand i { color: #99886f; font: 400 11px var(--font-sans); }
 .run-map-brand-mark { width: 29px; height: 32px; display: grid; place-items: center; color: #e0b15a; border: 1px solid rgba(224,177,90,.42); border-radius: 50% 50% 42% 42%; font: 700 14px var(--font-display); }
@@ -888,6 +888,15 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 .ever-village-supplies { left: 2%; top: 33%; width: 25%; height: 28%; }
 .card-vendor-backdrop { position: fixed; z-index: 80; inset: 0; display: grid; place-items: center; padding: 12px; background: rgba(8,7,6,.78); backdrop-filter: blur(5px); }
 .card-vendor-window { display: flex; width: min(100%, 1040px); max-height: min(94dvh, 980px); flex-direction: column; overflow: hidden; border: 1px solid rgba(222,177,96,.68); border-radius: 15px; color: #f3e8d0; background: repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 2px,transparent 2px 12px),linear-gradient(155deg,#392718,#241910 38%,#302014 72%,#1f1710); box-shadow: 0 26px 90px rgba(0,0,0,.72),inset 0 0 0 4px rgba(124,79,34,.18),inset 0 0 42px rgba(0,0,0,.38); }
+.expedition-equipment-window {
+  position: fixed;
+  z-index: 81;
+  top: 50%;
+  left: 50%;
+  width: min(calc(100% - 16px), 660px);
+  transform: translate(-50%, -50%);
+}
+.expedition-equipment-window .card-vendor-header button { min-height: 44px; }
 .card-vendor-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px clamp(14px,3vw,28px); border-bottom: 1px solid rgba(212,165,83,.3); background: linear-gradient(180deg,rgba(9,8,7,.55),rgba(29,19,12,.28)); box-shadow: 0 5px 18px rgba(0,0,0,.2); }
 .card-vendor-kicker { margin: 0 0 4px; color: #d8b46e; font-size: 9px; font-weight: 800; letter-spacing: .2em; }
 .card-vendor-counters { display: flex; flex: 0 0 auto; gap: 8px; padding: 10px clamp(14px,3vw,28px) 0; }

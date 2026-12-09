@@ -388,6 +388,7 @@ export type BattleOutcome = {
   equipmentChoices?: GearItemId[];
   equipmentClaimed?: boolean;
   equipmentChoice?: GearItemId | "rejected";
+  equipmentEquippedBy?: string;
 };
 
 export type BattleState = {

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { aimedFoe, canAim, canWard, cardPreview, foeLine, huntsStrongest, isBarrier, isCaster, isHealer, isTankClass, potionName, ROOM_NAMES } from "@/game/data";
 import { useGame, useProfile } from "@/game/store";
-import { gearById, gearDescription, gearSlotLabel } from "@/game/items";
+import { gearById } from "@/game/items";
 import type { BattleState, CardKind } from "@/game/types";
 import { Formation, type FormationUnit } from "./Formation";
 import type { FigureAction } from "./Figure";
 import { DeckPiles } from "./PileDialog";
 import { GhostButton, Notice, PrimaryButton, TopBar } from "./ui";
 import { WornCard } from "./WornCard";
+import { GearRewardOptions } from "./EquipmentPanel";
 import { FightReportButton } from "./FightReportButton";
 
 type DamagePop = { id: number; targetId: string; amount: number; kind: "damage" | "heal" | "block" };
@@ -618,26 +619,8 @@ export function BattleScreen() {
                 {!battle.outcome.equipmentClaimed ? (
                   <>
                     <h3 className="font-display text-xl">Choose your equipment reward</h3>
-                    <p className="mt-1 text-sm text-muted">Take one piece for the stash, or pass on both for 75 credits.</p>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {battle.outcome.equipmentChoices.map((itemId, index) => {
-                        const item = gearById(itemId);
-                        if (!item) return null;
-                        return (
-                          <button
-                            key={`${itemId}-${index}`}
-                            type="button"
-                            autoFocus={index === 0}
-                            className="flex min-h-24 flex-col items-start justify-center rounded-xl border border-primary/35 bg-black/20 p-3 text-left transition-colors hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary"
-                            onClick={() => claimFightGear(itemId)}
-                            aria-label={`Take ${item.name}, ${gearSlotLabel(item)}, ${gearDescription(item)}`}
-                          >
-                            <span className="text-[10px] font-bold uppercase tracking-[.15em] text-primary">{item.rarity} · {gearSlotLabel(item)}</span>
-                            <strong className="mt-1 font-display text-lg">{item.name}</strong>
-                            <span className="mt-1 text-xs text-muted">{gearDescription(item) || "A useful piece of equipment"}</span>
-                          </button>
-                        );
-                      })}
+                    <div className="mt-3">
+                      <GearRewardOptions fighters={profile.fighters} choices={battle.outcome.equipmentChoices} onClaim={claimFightGear} />
                     </div>
                     <GhostButton type="button" className="mt-2 w-full justify-center" onClick={() => claimFightGear(null)}>Reject both · Take 75 credits</GhostButton>
                   </>
@@ -645,7 +628,9 @@ export function BattleScreen() {
                   <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm text-primary" role="status">
                     {battle.outcome.equipmentChoice === "rejected"
                       ? "You passed on both items. 75 credits were added."
-                      : `${gearById(battle.outcome.equipmentChoice)?.name ?? "Equipment"} was added to the stash.`}
+                      : battle.outcome.equipmentEquippedBy
+                        ? `${battle.outcome.equipmentEquippedBy} equipped ${gearById(battle.outcome.equipmentChoice)?.name ?? "the reward"}.`
+                        : `${gearById(battle.outcome.equipmentChoice)?.name ?? "Equipment"} was added to the stash.`}
                   </p>
                 )}
               </section>

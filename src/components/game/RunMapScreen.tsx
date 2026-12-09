@@ -7,6 +7,7 @@ import { roomLabel } from "@/game/runTree";
 import type { RoomKind, RunNode } from "@/game/types";
 import { GhostButton, PrimaryButton } from "./ui";
 import { WornCard } from "./WornCard";
+import { ExpeditionEquipment } from "./EquipmentPanel";
 import { FightStatsLines } from "./FightStatsLines";
 
 function RoomGlyph({ kind }: { kind: RoomKind | "unknown" | "treasure" }) {
@@ -72,10 +73,13 @@ export function RunMapScreen() {
   return (
     <main className="run-map-shell">
       <header className="run-map-topbar">
-        <div className="run-map-brand"><span className="run-map-brand-mark">E</span><span>EverSpire <i>· Scout’s Chart</i></span></div>
-        <GhostButton type="button" onClick={() => useGame.setState({ screen: "camp", notice: null })}>
-          <ArrowLeft size={15} /> Village
-        </GhostButton>
+        <div className="run-map-brand"><span className="run-map-brand-mark">E</span><span>EverSpire <i className="hidden sm:inline">· Scout’s Chart</i></span></div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <ExpeditionEquipment profile={profile} />
+          <GhostButton type="button" className="run-map-village-link" onClick={() => useGame.setState({ screen: "camp", notice: null })}>
+            <ArrowLeft size={15} /> Village
+          </GhostButton>
+        </div>
       </header>
 
       <section className="run-map-intro">

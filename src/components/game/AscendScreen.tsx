@@ -1,3 +1,4 @@
+import { GearRewardDialog } from "./EquipmentPanel";
 import { Coins, Gem, Sparkles } from "lucide-react";
 import { CARD_INFO, CLASSES } from "@/game/data";
 import { gearById, gearDescription } from "@/game/items";
@@ -18,6 +19,15 @@ export function AscendScreen() {
     const item = gearById(reward.itemId);
     const fighter = profile.fighters.find((entry) => entry.slot != null && entry.classId === reward.cardClassId)
       ?? profile.fighters.find((entry) => entry.classId === reward.cardClassId);
+    const gearTrigger = item ? (
+      <button type="button" className="treasure-choice">
+        <span className="treasure-choice-icon"><Gem size={23} /></span>
+        <span className="treasure-choice-label">{item.rarity} equipment</span>
+        <strong>{item.name}</strong>
+        <small>{gearDescription(item)}</small>
+        <span className="treasure-choice-action">Compare equipment <span aria-hidden="true">→</span></span>
+      </button>
+    ) : null;
     return (
       <main className={`treasure-room ${faction === "bandit" ? "is-bandit" : faction === "goblin" ? "is-goblin" : faction === "undead" ? "is-undead" : "is-spire"}`}>
         <div className="treasure-room-backdrop" aria-hidden="true" />
@@ -28,13 +38,7 @@ export function AscendScreen() {
             <h1>The Scout Guild pays its due</h1>
             <p className="treasure-room-copy">A final cache for bringing the faction to heel. Choose one prize; the other two return to the Guild vault.</p>
             <div className="treasure-choice-grid">
-              <button type="button" className="treasure-choice" onClick={() => claimBossReward("item")}>
-                <span className="treasure-choice-icon"><Gem size={23} /></span>
-                <span className="treasure-choice-label">Take one equipment item</span>
-                <strong>{item?.name ?? "A useful item"}</strong>
-                <small>{item ? gearDescription(item) : "A random item from the field catalog"}</small>
-                <span className="treasure-choice-action">Add to gear stash <span aria-hidden="true">→</span></span>
-              </button>
+            {item ? <GearRewardDialog trigger={gearTrigger} fighters={profile.fighters} item={item.id} onClaim={(_, fighterId) => claimBossReward("item", fighterId)} /> : null}
               <button type="button" className="treasure-choice" onClick={() => claimBossReward("card")}>
                 <span className="treasure-choice-icon"><Sparkles size={23} /></span>
                 <span className="treasure-choice-label">Take one 250-credit card</span>

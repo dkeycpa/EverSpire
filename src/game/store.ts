@@ -4,8 +4,8 @@ import { foldStats } from "./stats";
 import { drawCards, shuffle, simulateRound } from "./combat";
 import { banditAttackDeck } from "./bandits";
 import { makeGoblinEncounter } from "./goblins";
-import { GEAR, canEquipGear, eligibleGearForFaction, gearById, gearPurchasePrice, gearSlots, pickTreasureGear, preferUnownedGear } from "./items";
-import type { GearItem } from "./items";
+import { GEAR, canEquipGear, eligibleGearForFaction, gearById, gearPurchasePrice, pickTreasureGear, preferUnownedGear } from "./items";
+import { fighterWithEquipment, installGear, receiveGear, removeEquippedGear } from "./equipment";
 import {
   allyFromFighter,
   canAim,
@@ -74,31 +74,6 @@ function fightRecord(profile: Profile, battle: BattleState, faction: FactionId, 
     stats: { ...battle.fightStats },
     log: [...battle.log],
   };
-}
-
-function installGear(equipment: Partial<Record<GearSlot, GearItemId>>, item: GearItem, slot: GearSlot) {
-  const occupied = new Set(gearSlots(item));
-  const displaced = new Set<GearItemId>();
-  for (const [equippedSlot, id] of Object.entries(equipment) as [GearSlot, GearItemId][]) {
-    const oldItem = gearById(id);
-    if (occupied.has(equippedSlot) || oldItem && gearSlots(oldItem).some((oldSlot) => occupied.has(oldSlot))) displaced.add(id);
-  }
-  const next = { ...equipment };
-  for (const [equippedSlot, id] of Object.entries(next) as [GearSlot, GearItemId][]) {
-    if (occupied.has(equippedSlot) || displaced.has(id)) delete next[equippedSlot];
-  }
-  next[slot] = item.id;
-  return { equipment: next, displaced: [...displaced] };
-}
-
-function removeEquippedGear(equipment: Partial<Record<GearSlot, GearItemId>>, slot: GearSlot) {
-  const id = equipment[slot];
-  if (!id) return { equipment: { ...equipment }, removed: undefined };
-  const next = { ...equipment };
-  for (const [equippedSlot, equippedId] of Object.entries(next) as [GearSlot, GearItemId][]) {
-    if (equippedId === id) delete next[equippedSlot];
-  }
-  return { equipment: next, removed: id };
 }
 
 function addFightStats(left: FightStats | undefined, right: FightStats): FightStats {
@@ -200,9 +175,9 @@ type GameState = {
   openRunMap: () => void;
   activateRunNode: (nodeId: string) => void;
   enterRunNode: () => void;
-  claimTreasure: (choice: "item" | "potion" | "credits") => void;
-  claimBossReward: (choice: "item" | "card" | "credits") => void;
-  claimFightGear: (itemId: GearItemId | null) => void;
+  claimTreasure: (choice: "item" | "potion" | "credits", fighterId?: string) => void;
+  claimBossReward: (choice: "item" | "card" | "credits", fighterId?: string) => void;
+  claimFightGear: (itemId: GearItemId | null, fighterId?: string) => void;
   equipGear: (fighterId: string, slot: GearSlot, itemId: GearItemId | "") => void;
   sellStashedGear: (stashIndex: number) => void;
   sellEquippedGear: (fighterId: string, slot: GearSlot) => void;
@@ -998,18 +973,21 @@ export const useGame = create<GameState>((set, get) => {
       }
     },
 
-    claimTreasure: (choice) => {
+    claimTreasure: (choice, fighterId) => {
       const profile = activeProfile(get());
       const tree = profile?.runTree;
       const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
-      if (!profile || !tree || node?.kind !== "treasure" || node.rewardClaimed) return;
-      const itemStash = [...(profile.itemStash ?? [])];
+      if (!profile || !tree || node?.kind !== "treasure" || node.rewardClaimed || get().screen !== "treasure") return;
+      let inventory = { fighters: profile.fighters, itemStash: [...(profile.itemStash ?? [])] };
       const potions = { ...profile.potions };
       let credits = profile.credits;
       let notice = "";
-      if (choice === "item" && node.rewardItemId) {
-        itemStash.push(node.rewardItemId);
-        notice = `${GEAR.find((item) => item.id === node.rewardItemId)?.name ?? "Gear"} added to the stash.`;
+      if (choice === "item") {
+        const item = gearById(node.rewardItemId);
+        const received = item && receiveGear(profile, item, fighterId);
+        if (!item || !received) return;
+        inventory = received;
+        notice = fighterId === undefined ? `${item.name} added to the stash.` : `${item.name} equipped.`;
       } else if (choice === "potion" && node.rewardPotionId) {
         potions[node.rewardPotionId] += 1;
         notice = `${node.rewardPotionId === "mana-juice" ? "Mana Juice" : node.rewardPotionId[0]!.toUpperCase() + node.rewardPotionId.slice(1)} added to the supplies.`;
@@ -1022,23 +1000,26 @@ export const useGame = create<GameState>((set, get) => {
         completedNodeIds: [...new Set([...tree.completedNodeIds, node.id])],
         nodes: tree.nodes.map((entry) => entry.id === node.id ? { ...entry, rewardClaimed: true } : entry),
       };
-      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { credits, potions, itemStash, runTree }) : entry);
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { ...inventory, credits, potions, runTree }) : entry);
       persist(set, get, profiles);
       set({ screen: "map", notice });
     },
 
-    claimBossReward: (choice) => {
+    claimBossReward: (choice, fighterId) => {
       const profile = activeProfile(get());
       const reward = profile?.bossReward;
       if (!profile || !reward || reward.claimed || get().screen !== "ascend") return;
-      const itemStash = [...(profile.itemStash ?? [])];
+      let inventory = { fighters: profile.fighters, itemStash: [...(profile.itemStash ?? [])] };
       const deck = [...profile.deck];
       let nextCard = profile.nextCard ?? 1;
       let credits = profile.credits;
       let notice = "";
       if (choice === "item") {
-        itemStash.push(reward.itemId);
-        notice = `${GEAR.find((item) => item.id === reward.itemId)?.name ?? "Gear"} added to the stash.`;
+        const item = gearById(reward.itemId);
+        const received = item && receiveGear(profile, item, fighterId);
+        if (!item || !received) return;
+        inventory = received;
+        notice = fighterId === undefined ? `${item.name} added to the stash.` : `${item.name} equipped.`;
       } else if (choice === "card") {
         deck.push({ uid: crypto.randomUUID(), kind: reward.cardKind, rank: 1, no: nextCard });
         nextCard += 1;
@@ -1048,34 +1029,34 @@ export const useGame = create<GameState>((set, get) => {
         notice = "250 credits added to the company purse.";
       }
       const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { itemStash, credits, deck, nextCard, bossReward: { ...reward, claimed: true }, prizeNote: `Boss prize chosen: ${notice}` })
+        ? touch(entry, { ...inventory, credits, deck, nextCard, bossReward: { ...reward, claimed: true }, prizeNote: `Boss prize chosen: ${notice}` })
         : entry);
       persist(set, get, profiles);
       set({ notice });
     },
 
-    claimFightGear: (itemId) => {
+    claimFightGear: (itemId, fighterId) => {
       const battle = get().battle;
       const profile = activeProfile(get());
       const outcome = battle?.outcome;
-      if (!battle || !profile || outcome?.kind !== "victory" || !outcome.equipmentChoices?.length || outcome.equipmentClaimed) return;
-      if (itemId !== null && (!outcome.equipmentChoices.includes(itemId) || !GEAR.some((item) => item.id === itemId))) return;
-      const itemStash = [...(profile.itemStash ?? [])];
-      if (itemId) itemStash.push(itemId);
+      if (!battle || battle.phase !== "victory" || get().screen !== "battle" || !profile || outcome?.kind !== "victory" || !outcome.equipmentChoices?.length || outcome.equipmentClaimed) return;
+      const item = gearById(itemId ?? undefined);
+      if (itemId !== null && (!item || !outcome.equipmentChoices.includes(itemId))) return;
+      const inventory = item ? receiveGear(profile, item, fighterId) : {};
+      if (!inventory) return;
       const creditBonus = itemId === null ? 75 : 0;
-      const pickedName = itemId ? GEAR.find((item) => item.id === itemId)?.name ?? "equipment" : "75 credits instead of equipment";
+      const pickedName = item?.name ?? "75 credits instead of equipment";
       const prizeNote = profile.prizeNote.replace(/Choose one piece of equipment:[^.]+/, `Equipment selected: ${pickedName}`);
       const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { itemStash, credits: profile.credits + creditBonus, prizeNote })
+        ? touch(entry, { ...inventory, credits: profile.credits + creditBonus, prizeNote })
         : entry);
+      set({ battle: { ...battle, outcome: { ...outcome, equipmentClaimed: true, equipmentChoice: itemId ?? "rejected", equipmentEquippedBy: item && fighterId ? profile.fighters.find((entry) => entry.id === fighterId)?.name : undefined } } });
       persist(set, get, profiles);
-      const latest = get().battle ?? battle;
-      set({ battle: { ...latest, outcome: { ...outcome, equipmentClaimed: true, equipmentChoice: itemId ?? "rejected" } } });
     },
 
     equipGear: (fighterId, slot, itemId) => {
       const profile = activeProfile(get());
-      if (!profile) return;
+      if (!profile || !["camp", "map"].includes(get().screen) || get().battle) return;
       const fighter = profile.fighters.find((entry) => entry.id === fighterId);
       if (!fighter) return;
       const stash = [...(profile.itemStash ?? [])];
@@ -1094,10 +1075,11 @@ export const useGame = create<GameState>((set, get) => {
         equipment = removed.equipment;
         stash.push(removed.removed);
       }
-      const updated = { ...fighter, equipment };
-      const beforeHp = fighterGearStats(fighter).hp;
-      const afterHp = fighterGearStats(updated).hp;
-      updated.hp = Math.min(afterHp, Math.max(0, fighter.hp + afterHp - beforeHp));
+      const updated = fighterWithEquipment(fighter, equipment);
+      if (!updated) {
+        set({ notice: `${fighter.name} is too wounded to lose that much maximum HP.` });
+        return;
+      }
       const fighters = profile.fighters.map((entry) => entry.id === fighterId ? updated : entry);
       const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fighters, itemStash: stash }) : entry);
       persist(set, get, profiles);
@@ -1190,7 +1172,7 @@ export const useGame = create<GameState>((set, get) => {
       const tree = profile?.runTree;
       const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
       const item = gearById(node?.storeGearId);
-      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || !item) return;
+      if (!profile || get().screen !== "map" || get().battle || !tree || node?.kind !== "store" || !item) return;
       if (node.storeGearBought) {
         set({ notice: "This store's equipment has already been claimed." });
         return;
@@ -1210,21 +1192,17 @@ export const useGame = create<GameState>((set, get) => {
         set({ notice: `${item.name} costs ${cost} credits.` });
         return;
       }
-      const itemStash = [...(profile.itemStash ?? [])];
-      const installed = installGear(fighter.equipment ?? {}, item, targetSlot);
-      itemStash.push(...installed.displaced);
-      const equipment = installed.equipment;
-      const updated = { ...fighter, equipment };
-      const beforeHp = fighterGearStats(fighter).hp;
-      const afterHp = fighterGearStats(updated).hp;
-      updated.hp = Math.min(afterHp, Math.max(0, fighter.hp + afterHp - beforeHp));
-      const fighters = profile.fighters.map((entry) => entry.id === fighterId ? updated : entry);
+      const inventory = receiveGear(profile, item, fighterId);
+      if (!inventory) {
+        set({ notice: `${fighter.name} is too wounded to lose that much maximum HP.` });
+        return;
+      }
       const runTree = {
         ...tree,
         nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, storeGearBought: true } : room),
       };
       const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { fighters, itemStash, credits: profile.credits - cost, runTree })
+        ? touch(entry, { ...inventory, credits: profile.credits - cost, runTree })
         : entry);
       persist(set, get, profiles);
       set({ notice: `${item.name} equipped by ${fighter.name} for ${cost} credits.` });
