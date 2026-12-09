@@ -3,7 +3,7 @@ import { aimedFoe, canAim, canWard, cardPreview, foeLine, huntsStrongest, isBarr
 import { useGame, useProfile } from "@/game/store";
 import { gearById } from "@/game/items";
 import type { BattleState, CardKind } from "@/game/types";
-import { Formation, type FormationUnit } from "./Formation";
+import { Formation, type FormationUnit, type CombatPop } from "./Formation";
 import type { FigureAction } from "./Figure";
 import { DeckPiles } from "./PileDialog";
 import { GhostButton, Notice, PrimaryButton, TopBar } from "./ui";
@@ -11,7 +11,7 @@ import { WornCard } from "./WornCard";
 import { GearRewardOptions } from "./EquipmentPanel";
 import { FightReportButton } from "./FightReportButton";
 
-type DamagePop = { id: number; targetId: string; amount: number; kind: "damage" | "heal" | "block" };
+type DamagePop = CombatPop & { targetId: string };
 
 function playedEvents(battle: BattleState) {
   if (battle.phase !== "playback" || battle.cursor === 0) return [];
@@ -206,7 +206,7 @@ export function BattleScreen() {
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [steerId, setSteerId] = useState<string | null>(null);
   const [openPile, setOpenPile] = useState<"draw" | "discard" | "deck" | null>(null);
-  const [damagePops, setDamagePops] = useState<DamagePop[]>([]);
+  const [damagePops, setDamagePops] = useState<{ id: number; values: DamagePop[] }>({ id: 0, values: [] });
   const damagePopTimer = useRef<number | null>(null);
 
   useEffect(() => setSteerId(null), [battle?.round]);
@@ -214,27 +214,23 @@ export function BattleScreen() {
   useEffect(() => {
     if (!battle || battle.phase !== "playback" || battle.cursor <= 0) return;
     const pops: DamagePop[] = [];
+    const targets = new Set([...battle.allies, ...battle.enemies].map((unit) => unit.id));
+    const addPop = (targetId: string | undefined, amount: number | undefined, kind: CombatPop["kind"]) => {
+      if (targetId && targets.has(targetId) && amount !== undefined && amount > 0) {
+        pops.push({ targetId, amount, kind });
+      }
+    };
     for (const event of playedEvents(battle)) {
-      if ((event.amount ?? 0) <= 0 && (event.healing ?? 0) <= 0 && (event.absorbed ?? 0) <= 0) continue;
-      const sideHeal = (event.healing ?? 0) > 0 && battle.allies.some((unit) => unit.id === event.healTargetId);
-      const targetId = sideHeal ? event.healTargetId : event.targetId;
-      if (!targetId || ![...battle.allies, ...battle.enemies].some((unit) => unit.id === targetId)) continue;
-      const blocked = (event.absorbed ?? 0) > 0 && battle.allies.some((unit) => unit.id === targetId);
-      const healing = event.kind === "heal" || sideHeal;
-      const damage = event.kind === "melee" || event.kind === "magic";
-      if (!damage && !healing && !blocked) continue;
-      pops.push({
-        id: battle.cursor,
-        targetId,
-        amount: (blocked ? event.absorbed : sideHeal ? event.healing : event.amount) ?? 0,
-        kind: blocked ? "block" : healing ? "heal" : "damage",
-      });
+      addPop(event.targetId, event.absorbed, "block");
+      if (event.kind === "melee" || event.kind === "magic") addPop(event.targetId, event.amount, "damage");
+      if (event.kind === "heal") addPop(event.targetId, event.amount, "heal");
+      addPop(event.healTargetId, event.healing, "heal");
     }
     if (pops.length === 0) return;
-    setDamagePops(pops);
+    setDamagePops({ id: battle.cursor, values: pops });
     if (damagePopTimer.current != null) window.clearTimeout(damagePopTimer.current);
     damagePopTimer.current = window.setTimeout(() => {
-      setDamagePops([]);
+      setDamagePops({ id: 0, values: [] });
       damagePopTimer.current = null;
     }, 2100);
   }, [battle?.cursor, battle?.phase]);
@@ -270,7 +266,7 @@ export function BattleScreen() {
         : undefined);
     return targetAction ? { id: battle.cursor, kind: targetAction as FigureAction } : undefined;
   };
-  const popFor = (id: string) => damagePops.find((pop) => pop.targetId === id);
+  const popsFor = (id: string) => ({ id: damagePops.id, values: damagePops.values.filter((pop) => pop.targetId === id) });
   const allies: FormationUnit[] = battle.allies.map((unit) => {
     const uid = battle.assignments[unit.id];
     const card = battle.hand.find((entry) => entry.uid === uid);
@@ -351,9 +347,9 @@ export function BattleScreen() {
       <div className="battle-notice"><Notice /></div>
       <div className="battle-formation mt-1 flex min-h-0 flex-1 items-center">
         <Formation
-          allies={allies.map((unit) => ({ ...unit, damagePop: popFor(unit.id) }))}
+          allies={allies.map((unit) => ({ ...unit, damagePops: popsFor(unit.id) }))}
           enemies={battle.enemies.filter((unit) => !battle.allies.some((ally) => ally.raisedFromId === unit.id)).map((unit) => {
-            return { ...unit, damagePop: popFor(unit.id), motion: motionFor(unit.id) };
+            return { ...unit, damagePops: popsFor(unit.id), motion: motionFor(unit.id) };
           })}
           flashId={battle.flashId}
           round={battle.round}

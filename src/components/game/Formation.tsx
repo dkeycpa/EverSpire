@@ -3,9 +3,17 @@ import { useEffect, useState } from "react";
 import { type CardKind, type Combatant } from "@/game/types";
 import { MedievalFigure, type FigureAction } from "./Figure";
 
+export type CombatPop = { amount: number; kind: "damage" | "heal" | "block" };
+
+const POP_COLORS: Record<CombatPop["kind"], string> = {
+  heal: "text-sky-300 [text-shadow:0_2px_4px_#000,0_0_8px_#168bff]",
+  block: "text-yellow-300 [text-shadow:0_2px_4px_#000,0_0_8px_#f0c419]",
+  damage: "text-white [text-shadow:0_2px_4px_#000,0_0_8px_#d32323]",
+};
+
 export type FormationUnit = Combatant & {
   badge?: string;
-  damagePop?: { id: number; amount: number; kind: "damage" | "heal" | "block" };
+  damagePops?: { id: number; values: CombatPop[] };
   motion?: { id: number; kind: FigureAction };
   estimate?: string;
   tucked?: { uid: string; kind: CardKind; rank: number; no: number };
@@ -117,9 +125,11 @@ function Standee({
       <div className={`absolute inset-0 ${unit.alive ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy ? "-scale-x-100" : ""}`}>
         <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />
       </div>
-      {unit.damagePop ? (
-        <span key={unit.damagePop.id} className={`ever-damage-pop absolute left-1/2 top-[22%] z-20 whitespace-nowrap text-2xl font-black ${unit.damagePop.kind === "heal" ? "text-sky-300 [text-shadow:0_2px_4px_#000,0_0_8px_#168bff]" : unit.damagePop.kind === "block" ? "text-yellow-300 [text-shadow:0_2px_4px_#000,0_0_8px_#f0c419]" : "text-white [text-shadow:0_2px_4px_#000,0_0_8px_#d32323]"}`} aria-hidden>
-          {unit.damagePop.amount}
+      {unit.damagePops?.values.length ? (
+        <span key={unit.damagePops.id} className="ever-damage-pop absolute left-1/2 top-[22%] z-20 flex items-center gap-1.5 whitespace-nowrap text-xl font-black sm:text-2xl" aria-hidden>
+          {unit.damagePops.values.map((pop, index) => (
+            <span key={index} className={POP_COLORS[pop.kind]}>{pop.amount}</span>
+          ))}
         </span>
       ) : null}
     </>
