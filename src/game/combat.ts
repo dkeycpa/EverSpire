@@ -1,6 +1,6 @@
 import { CARD_INFO, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, rollBetween, scaledEffect, scaledMana, swingBounds, WIND_REGEN_MULT } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
-import { randomGoblinRank } from "./goblins";
+import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import { undeadSpec } from "./undead";
 import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
 
@@ -64,7 +64,7 @@ function isBossCorpse(unit: Combatant): boolean {
 
 function attackMissesInSmoke(actor: Combatant, target: Combatant, label: string, events: CombatEvent[]): boolean {
   const smokeApplies = actor.side === "ally" || Boolean(target.raisedFromId);
-  if (!smokeApplies || !target.goblin?.smokeTurns || Math.random() >= 2 / 3) return false;
+  if (!smokeApplies || !target.goblin?.smokeTurns || Math.random() >= GOBLIN_SMOKE_MISS_CHANCE) return false;
   events.push({ kind: "info", text: `${actor.name}'s ${label} misses in ${target.name}'s smoke screen.`, sourceId: actor.id, targetId: target.id, missed: true, updates: [snap(target), snap(actor)] });
   return true;
 }
@@ -1119,7 +1119,7 @@ function goblinTarget(enemy: Combatant, allies: Combatant[], taunters: ReadonlyS
   const focused = enemy.goblin?.focusTargetId ? allies.find((unit) => unit.id === enemy.goblin?.focusTargetId && unit.alive && !unit.sheltered) : undefined;
   if (focused) return focused;
   const pool = exposed(allies);
-  if (enemy.goblin?.id === "skirmisher" && Math.random() < 2 / 3) {
+  if (enemy.goblin?.id === "skirmisher" && Math.random() < GOBLIN_NON_TANK_CHANCE) {
     const soft = pool.find((unit) => !isTankClass(unit.classId));
     if (soft) return soft;
   }
@@ -1197,7 +1197,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
 
 function throwGoblinNets(enemies: Combatant[], allies: Combatant[], events: CombatEvent[]) {
   for (const enemy of living(enemies)) {
-    if (enemy.goblin?.id !== "trapper" || Math.random() >= 0.25) continue;
+    if (enemy.goblin?.id !== "trapper" || Math.random() >= GOBLIN_SPECIAL_CHANCE) continue;
     const pool = exposed(allies);
     const target = pool[Math.floor(Math.random() * pool.length)];
     if (!target) continue;
@@ -1220,8 +1220,8 @@ function addGoblinWave(enemies: Combatant[], events: CombatEvent[], amount: numb
     if (slot == null) break;
     const fresh = randomGoblinRank(level, slot, `${slot}-${Math.floor(Math.random() * 1_000_000)}`);
     fresh.hp = fresh.maxHp = Math.round(fresh.maxHp * hpMultiplier);
-    fresh.melee = Math.round(fresh.melee * attackMultiplier);
-    fresh.cast = Math.round(fresh.cast * attackMultiplier);
+    fresh.melee = boostGoblinAction(Math.round(fresh.melee * attackMultiplier));
+    fresh.cast = boostGoblinAction(Math.round(fresh.cast * attackMultiplier));
     enemies.push(fresh);
     spawned += 1;
     events.push({ kind: "heal", avatarAction: "backup", text: `${caller.name} calls a rank-and-file goblin into spot ${slot}.`, sourceId: caller.id, targetId: fresh.id, amount: fresh.maxHp, updates: [snap(fresh), snap(caller)] });
@@ -1242,8 +1242,8 @@ function callGoblinThresholdWaves(enemies: Combatant[], events: CombatEvent[], l
 
 function callGoblinChanceBackups(enemies: Combatant[], events: CombatEvent[], round: number, level: number, attackMultiplier: number, hpMultiplier: number) {
   for (const caller of living(enemies)) {
-    const chance = caller.goblin?.id === "warboss" || caller.goblin?.id === "elder" ? 1 / 3
-      : caller.goblin?.id === "shaman" || caller.goblin?.id === "soothsayer" ? 1 / 4 : 0;
+    const chance = caller.goblin?.id === "warboss" || caller.goblin?.id === "elder" ? GOBLIN_CAPTAIN_BACKUP_CHANCE
+      : caller.goblin?.id === "shaman" || caller.goblin?.id === "soothsayer" ? GOBLIN_SPECIAL_CHANCE : 0;
     if (chance > 0 && Math.random() < chance) addGoblinWave(enemies, events, 1, level, attackMultiplier, hpMultiplier, caller);
   }
   void round;
@@ -1281,7 +1281,7 @@ function goblinSacrifice(enemy: Combatant, enemies: Combatant[], events: CombatE
   }
   victim.hp = 0;
   victim.alive = false;
-  const healed = Math.min(300, enemy.maxHp - enemy.hp);
+  const healed = Math.min(GOBLIN_SACRIFICE_HEAL, enemy.maxHp - enemy.hp);
   enemy.hp += healed;
   events.push({ kind: "heal", avatarAction: "sacrifice", text: `${enemy.name} sacrifices ${victim.name} and regains ${healed} HP.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(victim), snap(enemy)] });
 }
@@ -1289,8 +1289,7 @@ function goblinSacrifice(enemy: Combatant, enemies: Combatant[], events: CombatE
 function goblinShotgun(enemy: Combatant, allies: Combatant[], events: CombatEvent[]) {
   for (const target of living(allies)) {
     if (attackMissesInSmoke(enemy, target, "shotgun blast", events)) continue;
-    const scaledCap = Math.round(50 * enemy.cast / 132);
-    const result = applyDamage(target, weakenedPower(enemy, Math.min(scaledCap, enemy.cast)));
+    const result = applyDamage(target, weakenedPower(enemy, goblinShotgunDamage(enemy.cast)));
     events.push({ kind: "magic", avatarAction: "shotgun", attackSound: "arrow", text: `${enemy.name}'s shotgun blasts ${target.name} for ${result.dealt}${result.absorbed > 0 ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
   }
 }
@@ -1298,7 +1297,7 @@ function goblinShotgun(enemy: Combatant, allies: Combatant[], events: CombatEven
 function goblinSmoke(enemy: Combatant, enemies: Combatant[], events: CombatEvent[]) {
   for (const unit of living(enemies)) if (unit.goblin) unit.goblin.smokeTurns = 1;
   const subject = enemy.side === "ally" ? "Enemy attacks" : "Hero attacks";
-  events.push({ kind: "info", avatarAction: "smokeScreen", attackSound: "smoke", text: `${enemy.name} casts Smoke Screen! The battlefield fills with choking green-gray smoke; ${subject} have a 2-in-3 chance to miss until the next turn.`, sourceId: enemy.id, updates: living(enemies).map(snap) });
+  events.push({ kind: "info", avatarAction: "smokeScreen", attackSound: "smoke", text: `${enemy.name} casts Smoke Screen! The battlefield fills with choking green-gray smoke; ${subject} have a ${Math.round(GOBLIN_SMOKE_MISS_CHANCE * 100)}% chance to miss until the next turn.`, sourceId: enemy.id, updates: living(enemies).map(snap) });
 }
 
 function goblinFire(enemy: Combatant, target: Combatant, events: CombatEvent[], level: number) {
@@ -1306,7 +1305,7 @@ function goblinFire(enemy: Combatant, target: Combatant, events: CombatEvent[], 
   target.burnTurns = 3;
   const last = events[events.length - 1];
   if (last) {
-    last.text = `${last.text.replace(/\.$/, "")}. ${target.name} is burning for 50 damage at each of the next three turn ends.`;
+    last.text = `${last.text.replace(/\.$/, "")}. ${target.name} is burning for ${GOBLIN_BURN_DAMAGE} damage at each of the next three turn ends.`;
     last.updates = [...last.updates.filter((update) => update.id !== target.id), snap(target)];
   }
 }
@@ -1315,7 +1314,7 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (missAsleep(enemy, events)) return;
   const id = enemy.goblin?.id;
   const special = Math.random();
-  if (id === "cutthroat" && special < 0.25) {
+  if (id === "cutthroat" && special < GOBLIN_SPECIAL_CHANCE) {
     if (enemy.rooted) {
       events.push({ kind: "info", text: `${enemy.name} is held fast and cannot backstab.`, sourceId: enemy.id, updates: [snap(enemy)] });
       return;
@@ -1325,7 +1324,7 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     pushStrike(events, enemy, target, "melee", Math.round(enemy.melee * 1.75), "backstab", level);
     return;
   }
-  if (id === "shaman" && special < 0.25) {
+  if (id === "shaman" && special < GOBLIN_SPECIAL_CHANCE) {
     goblinMend(enemy, enemies, events);
     return;
   }
@@ -1334,16 +1333,16 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     if (target) goblinInfect(enemy, target, events);
     return;
   }
-  if (id === "guntak" && special < 0.25) {
+  if (id === "guntak" && special < GOBLIN_SPECIAL_CHANCE) {
     goblinShotgun(enemy, allies, events);
     return;
   }
-  if (id === "varkish" && special < 0.25) {
+  if (id === "varkish" && special < GOBLIN_SPECIAL_CHANCE) {
     goblinSacrifice(enemy, enemies, events);
     return;
   }
-  if (id === "driggs" && special < 0.5) {
-    if (special < 0.25) goblinSmoke(enemy, enemies, events);
+  if (id === "driggs" && special < GOBLIN_SPECIAL_CHANCE * 2) {
+    if (special < GOBLIN_SPECIAL_CHANCE) goblinSmoke(enemy, enemies, events);
     else {
       const target = goblinTarget(enemy, allies, taunters);
       if (target) goblinFire(enemy, target, events, level);
@@ -1948,7 +1947,7 @@ export function simulateRound(
   }
 
   for (const enemy of living(enemies).filter((unit) => unit.goblin?.id === "grukk")) {
-    if (Math.random() < 0.25) goblinFocus(enemy, allies, enemies, events);
+    if (Math.random() < GOBLIN_SPECIAL_CHANCE) goblinFocus(enemy, allies, enemies, events);
   }
 
   for (const enemy of living(enemies)) {
@@ -1973,7 +1972,7 @@ export function simulateRound(
 
   for (const corpse of living(allies).filter((unit) => unit.raisedFromId)) {
     if (living(enemies).length === 0) break;
-    if (corpse.goblin?.id === "grukk" && Math.random() < 0.25) goblinFocus(corpse, enemies, allies, events);
+    if (corpse.goblin?.id === "grukk" && Math.random() < GOBLIN_SPECIAL_CHANCE) goblinFocus(corpse, enemies, allies, events);
     if (corpse.bandit) banditStrike(corpse, enemies, events, { left: 0, taken: 0 }, level, undefined, new Set());
     else if (corpse.goblin) goblinStrike(corpse, enemies, allies, events, new Set(), level);
     else if (corpse.undead) undeadStrike(corpse, enemies, allies, events, new Set());
@@ -2042,13 +2041,13 @@ export function simulateRound(
 
   for (const ally of allies) {
     if (!ally.alive || (ally.infection ?? 0) <= 0) continue;
-    const tick = (ally.infection ?? 0) * 6;
+    const tick = (ally.infection ?? 0) * GOBLIN_INFECTION_DAMAGE;
     const result = applyDamage(ally, tick);
     events.push({ kind: "magic", text: ally.alive ? `${ally.name} suffers ${tick} infection damage (${ally.infection} stacks).` : `${ally.name} succumbs to ${tick} infection damage.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
   }
   for (const ally of allies) {
     if (!ally.alive || !burnAtStart.has(ally.id) || (ally.burnTurns ?? 0) <= 0) continue;
-    const result = applyDamage(ally, 50);
+    const result = applyDamage(ally, GOBLIN_BURN_DAMAGE);
     ally.burnTurns = Math.max(0, (ally.burnTurns ?? 0) - 1);
     events.push({ kind: "magic", text: ally.alive ? `${ally.name} burns for ${result.dealt} damage.${ally.burnTurns ? ` ${ally.burnTurns} turns of fire remain.` : " The flames die out."}` : `${ally.name} burns for ${result.dealt} damage and falls.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
   }

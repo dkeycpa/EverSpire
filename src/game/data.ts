@@ -1,5 +1,5 @@
 import { banditStrengthPercent, makeBanditEncounter } from "./bandits";
-import { goblinStrengthPercent, makeGoblinEncounter } from "./goblins";
+import { goblinShotgunDamage, goblinStrengthPercent, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SPECIAL_CHANCE, makeGoblinEncounter } from "./goblins";
 import { undeadStrengthPercent, makeUndeadEncounter } from "./undead";
 import { gearAdjustedPoints, gearArmor, gearDamage } from "./items";
 import type {
@@ -779,7 +779,7 @@ export function foeLine(faction: FactionId, level: number, room: number, spireBo
   }
   if (faction === "goblin") {
     const attackNote = room >= 3 ? " · attacks +15%" : "";
-    return `Goblin faction · ${goblinStrengthPercent(level)}% of the sheet${attackNote}`;
+    return `Goblin faction · ${goblinStrengthPercent(level)}% of the sheet${attackNote} · effects +5%`;
   }
   if (faction === "undead") return `Undead fortress · ${undeadStrengthPercent(level)}% of the sheet · fewer, stronger enemies`;
   const strength = enemyStrengthPercent(level, room) * (spireBoss ? 1.1 : 1);
@@ -842,7 +842,7 @@ function banditPlayLabel(unit: Combatant, play: BanditPlay): string {
 
 export function intentLabel(unit: Combatant, round?: number): string {
   if ((unit.asleep ?? 0) > 0) return `Asleep · ${unit.asleep} ${unit.asleep === 1 ? "turn" : "turns"}`;
-  if (unit.goblin) return goblinIntent(unit.goblin.id, unit.melee, unit.cast);
+  if (unit.goblin) return goblinIntent(unit.goblin.id, unit.melee, unit.cast, unit.healPower);
   const mark = unit.bandit;
   if (mark) {
     const backup = mark.backupEvery > 0 ? ` · backup every ${mark.backupEvery}` : "";
@@ -859,19 +859,20 @@ export function intentLabel(unit: Combatant, round?: number): string {
   return `Strike ${unit.melee}`;
 }
 
-function goblinIntent(id: GoblinId, melee: number, range: number): string {
-  const backup = id === "shaman" || id === "soothsayer" ? " · backup 1 in 4" : id === "warboss" || id === "elder" ? " · backup 1 in 3" : "";
+function goblinIntent(id: GoblinId, melee: number, range: number, heal: number): string {
+  const chance = `${GOBLIN_SPECIAL_CHANCE * 100}%`;
+  const backup = id === "shaman" || id === "soothsayer" ? ` · backup ${chance}` : id === "warboss" || id === "elder" ? ` · backup ${Math.round(GOBLIN_CAPTAIN_BACKUP_CHANCE * 100)}%` : "";
   const attack = `Melee ${melee} / range ${range}`;
-  if (id === "skirmisher") return `${attack} · targets non-tank 2 in 3`;
-  if (id === "trapper") return `${attack} · net 1 in 4 at turn start`;
-  if (id === "cutthroat") return `${attack} · backstab 1 in 4 (175%)`;
-  if (id === "shaman") return `${attack} · Mend 120 1 in 4${backup}`;
-  if (id === "soothsayer") return `${attack} · infection on hit${backup}`;
+  if (id === "skirmisher") return `${attack} · targets non-tank ${Math.round(GOBLIN_NON_TANK_CHANCE * 100)}%`;
+  if (id === "trapper") return `${attack} · net ${chance} at turn start`;
+  if (id === "cutthroat") return `${attack} · backstab ${chance} (175%)`;
+  if (id === "shaman") return `${attack} · Mend ${heal} · ${chance}${backup}`;
+  if (id === "soothsayer") return `${attack} · infection on hit (${GOBLIN_INFECTION_DAMAGE}/stack)${backup}`;
   if (id === "warboss" || id === "elder") return `${attack}${backup}`;
-  if (id === "guntak") return `${attack} · shotgun 1 in 4 (up to 50 each)`;
-  if (id === "grukk") return `${attack} · focus order 1 in 4`;
-  if (id === "varkish") return `${attack} · sacrifice 1 in 4 (+300 HP)`;
-  if (id === "driggs") return `${attack} · smoke or fire 1 in 4 each`;
+  if (id === "guntak") return `${attack} · shotgun ${chance} (${goblinShotgunDamage(range)} each)`;
+  if (id === "grukk") return `${attack} · focus order ${chance}`;
+  if (id === "varkish") return `${attack} · sacrifice ${chance} (+${GOBLIN_SACRIFICE_HEAL} HP)`;
+  if (id === "driggs") return `${attack} · smoke or fire ${chance} each`;
   return attack;
 }
 

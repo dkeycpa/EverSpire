@@ -1,5 +1,22 @@
 import type { Combatant, GoblinId, GoblinMark, GoblinTier } from "./types";
 
+export const GOBLIN_ACTION_BOOST = 1.05;
+export const GOBLIN_SPECIAL_CHANCE = 0.25 * GOBLIN_ACTION_BOOST;
+export const GOBLIN_CAPTAIN_BACKUP_CHANCE = GOBLIN_ACTION_BOOST / 3;
+export const GOBLIN_NON_TANK_CHANCE = GOBLIN_ACTION_BOOST * 2 / 3;
+export const GOBLIN_SMOKE_MISS_CHANCE = GOBLIN_ACTION_BOOST * 2 / 3;
+export const GOBLIN_BURN_DAMAGE = Math.round(50 * GOBLIN_ACTION_BOOST);
+export const GOBLIN_SACRIFICE_HEAL = Math.round(300 * GOBLIN_ACTION_BOOST);
+export const GOBLIN_INFECTION_DAMAGE = 20;
+
+export function boostGoblinAction(value: number): number {
+  return Math.round(value * GOBLIN_ACTION_BOOST);
+}
+
+export function goblinShotgunDamage(ranged: number): number {
+  return Math.min(Math.round(50 * ranged / 132), ranged);
+}
+
 type GoblinSpec = {
   id: GoblinId;
   name: string;
