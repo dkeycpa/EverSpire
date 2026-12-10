@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { ArrowLeft, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
 import { CARD_INFO, CARD_KINDS, deckCounts, removalCost } from "@/game/data";
-import { canEquipGear, gearById, gearDescription, gearPurchasePrice } from "@/game/items";
+import { gearById, gearDescription } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
 import { roomLabel } from "@/game/runTree";
 import type { RoomKind, RunNode } from "@/game/types";
 import { GhostButton, PrimaryButton } from "./ui";
 import { WornCard } from "./WornCard";
-import { ExpeditionEquipment } from "./EquipmentPanel";
+import { ExpeditionEquipment, StoreGearComparison } from "./EquipmentPanel";
 import { FightStatsLines } from "./FightStatsLines";
 
 function RoomGlyph({ kind }: { kind: RoomKind | "unknown" | "treasure" }) {
@@ -35,14 +35,12 @@ function nodeY(level: number) {
 }
 
 export function RunMapScreen() {
-  const [gearBuyerId, setGearBuyerId] = useState("");
   const profile = useProfile();
   const faction = useGame((state) => state.faction);
   const notice = useGame((state) => state.notice);
   const activateRunNode = useGame((state) => state.activateRunNode);
   const startBattle = useGame((state) => state.startBattle);
   const buyRunCard = useGame((state) => state.buyRunCard);
-  const buyRunGear = useGame((state) => state.buyRunGear);
   const ensureRunStoreStock = useGame((state) => state.ensureRunStoreStock);
   const removeCard = useGame((state) => state.removeCard);
   const tree = profile?.runTree;
@@ -63,8 +61,6 @@ export function RunMapScreen() {
   const selectable = Boolean(selected && activeIds.has(selected.id));
   const counts = deckCounts(profile.deck);
   const storeGear = current?.kind === "store" ? gearById(current.storeGearId) : undefined;
-  const gearBuyers = storeGear ? profile.fighters.filter((fighter) => canEquipGear(storeGear, fighter.classId, storeGear.slot)) : [];
-  const gearBuyer = gearBuyers.find((fighter) => fighter.id === gearBuyerId) ?? gearBuyers[0];
 
   function visibleKind(node: RunNode) {
     return node.hidden ? null : node.kind;
@@ -194,15 +190,7 @@ export function RunMapScreen() {
                       <>
                         <p className="mt-1 text-xs font-semibold text-fg">{storeGear.name}</p>
                         <p className="text-[10px] text-muted">{storeGear.slot} · {gearDescription(storeGear) || "A useful bit of kit"}</p>
-                        <label className="mt-2 block text-[10px] text-muted">
-                          Equip for
-                          <select className="mt-1 w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs text-fg" value={gearBuyer?.id ?? ""} onChange={(event) => setGearBuyerId(event.target.value)} disabled={current.storeGearBought || gearBuyers.length === 0}>
-                            {gearBuyers.map((fighter) => <option key={fighter.id} value={fighter.id}>{fighter.name} · {fighter.classId}</option>)}
-                          </select>
-                        </label>
-                        <GhostButton type="button" className="mt-2 w-full justify-center px-2 py-1 text-[10px]" onClick={() => gearBuyer && buyRunGear(gearBuyer.id)} disabled={current.storeGearBought || !gearBuyer || profile.credits < gearPurchasePrice(storeGear)}>
-                          {current.storeGearBought ? "Sold" : `Buy and equip · ${gearPurchasePrice(storeGear)} credits`}
-                        </GhostButton>
+                        <StoreGearComparison key={current.id} item={storeGear} profile={profile} sold={Boolean(current.storeGearBought)} />
                       </>
                     ) : <p className="mt-1 text-xs text-muted">No gear matches this party.</p>}
                   </article>

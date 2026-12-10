@@ -3,7 +3,7 @@ import { Shield } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ATTR_LABEL, CLASSES, fighterGearStats, type Stats } from "@/game/data";
 import { fighterWithEquipment, installGear, removeEquippedGear } from "@/game/equipment";
-import { canEquipGear, gearArmor, gearById, gearDescription, gearSlotLabel, gearSlots, type GearItem } from "@/game/items";
+import { canEquipGear, gearArmor, gearById, gearDescription, gearPurchasePrice, gearSlotLabel, gearSlots, type GearItem } from "@/game/items";
 import { useGame } from "@/game/store";
 import { ATTRIBUTES, GEAR_SLOTS, type Fighter, type GearItemId, type Profile } from "@/game/types";
 import { GhostButton, Portrait, PrimaryButton } from "./ui";
@@ -83,11 +83,17 @@ function DifferenceTable({ label, rows, bonuses = false }: { label: string; rows
   );
 }
 
-function GearComparison({ fighter, item, onEquip }: { fighter: Fighter; item: GearItem; onEquip: () => void }) {
+function GearComparison({ fighter, item, onEquip, purchase }: {
+  fighter: Fighter;
+  item: GearItem;
+  onEquip: () => void;
+  purchase?: { price: number; credits: number };
+}) {
   const { equipment, displaced } = installGear(fighter.equipment ?? {}, item, item.slot);
   const replaced = displaced.flatMap((id) => gearById(id) ?? []);
   const eligible = canEquipGear(item, fighter.classId, item.slot);
   const safe = fighterWithEquipment(fighter, equipment) !== null;
+  const affordable = !purchase || purchase.credits >= purchase.price;
   const before = fighterGearStats(fighter);
   const after = fighterGearStats({ ...fighter, equipment });
   const bonuses = ATTRIBUTES.map((attribute) => ({
@@ -128,8 +134,9 @@ function GearComparison({ fighter, item, onEquip }: { fighter: Fighter; item: Ge
       {!eligible ? <p className="text-sm text-red-300">{CLASSES[fighter.classId].name} cannot equip this item.</p> : null}
       {eligible && !safe ? <p className="text-sm text-red-300">{fighter.name} is too wounded to lose that much maximum HP.</p> : null}
       {eligible && safe && replaced.length ? <p className="text-xs text-muted">Displaced equipment returns to the stash.</p> : null}
-      <PrimaryButton type="button" className="w-full justify-center" disabled={!eligible || !safe} onClick={onEquip}>
-        Equip on {fighter.name}
+      {!affordable ? <p className="text-sm text-red-300">You don’t have enough credits for this item.</p> : null}
+      <PrimaryButton type="button" className="w-full justify-center" disabled={!eligible || !safe || !affordable} onClick={onEquip}>
+        {purchase ? `Buy and equip on ${fighter.name} · ${purchase.price} credits` : `Equip on ${fighter.name}`}
       </PrimaryButton>
     </section>
   );
@@ -245,6 +252,31 @@ export function GearRewardDialog({ trigger, fighters, item, onClaim }: { trigger
   return (
     <EquipmentWindow title="Compare equipment reward" trigger={trigger}>
       <GearRewardOptions fighters={fighters} choices={[item]} onClaim={onClaim} />
+    </EquipmentWindow>
+  );
+}
+
+
+export function StoreGearComparison({ item, profile, sold }: { item: GearItem; profile: Profile; sold: boolean }) {
+  const buyRunGear = useGame((state) => state.buyRunGear);
+  const [fighterId, setFighterId] = useState("");
+  const fighters = orderedFighters(profile.fighters);
+  const fighter = fighters.find((entry) => entry.id === fighterId)
+    ?? fighters.find((entry) => canEquipGear(item, entry.classId, item.slot))
+    ?? fighters[0];
+  const price = gearPurchasePrice(item);
+  return (
+    <EquipmentWindow title="Compare field gear" trigger={
+      <GhostButton type="button" className="mt-2 w-full justify-center" disabled={sold || !fighter}>
+        {sold ? "Sold" : `Compare gear · ${price} credits`}
+      </GhostButton>
+    }>
+      {sold ? <p role="status">{item.name} purchased and equipped.</p> : fighter ? (
+        <div className="grid gap-3">
+          <FighterPicker fighters={fighters} fighter={fighter} onSelect={setFighterId} />
+          <GearComparison fighter={fighter} item={item} purchase={{ price, credits: profile.credits }} onEquip={() => buyRunGear(fighter.id)} />
+        </div>
+      ) : null}
     </EquipmentWindow>
   );
 }
