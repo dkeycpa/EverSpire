@@ -1198,14 +1198,10 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   const result = applyDamage(target, weakenedPower(enemy, power));
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
-  if (result.dealt > 0 && mark.id === "rotting-zombie" && target.side === "ally") {
+  if (result.dealt > 0 && target.side === "ally" && (mark.id === "rotting-zombie" || mark.id === "plaguebearer")) {
     const added = 5 * Math.max(FACTION_LEVEL.undead, level);
     target.rot = (target.rot ?? 0) + added;
     parts.push(`— adds ${added} Rot (${target.rot} total)`);
-  } else if (action === "rotGrab" && mark.id === "plaguebearer" && result.dealt > 0) {
-    target.bleed = Math.max(target.bleed ?? 0, 15);
-    target.bleedTurns = 3;
-    parts.push("— rot festers for 3 turns");
   }
   if ((action === "consumeSoul" || action === "lifeSiphon" || action === "soulHarvest") && result.dealt > 0) {
     const healed = Math.min(Math.round(result.dealt * .55), enemy.maxHp - enemy.hp);
