@@ -156,7 +156,7 @@ export function CampScreen() {
           </div>
         </div>
       </section>
-      <DeckPiles deck={profile.deck} draw={null} discard={null} hideButtons openPile={deckPile} onOpenChange={setDeckPile} />
+      <DeckPiles deck={profile.deck} draw={null} discard={null} hideButtons openPile={deckPile} onOpenChange={(pile) => setDeckPile(pile === "exhausted" ? null : pile)} />
       {profile.expedition ? (
         <section className="mt-4">
           <h2 className="font-display text-2xl">Held back</h2>

@@ -2,6 +2,7 @@ import { CARD_INFO, cardManaCost, cardOnly, cardRank } from "@/game/data";
 import type { CardKind } from "@/game/types";
 
 const MARK: Record<CardKind, string> = {
+  fear: "!",
   melee: "M",
   ranged: "R",
   block: "B",
@@ -52,20 +53,20 @@ export function WornCard({
       {fan ? (
         <div className="absolute inset-x-1 top-[14%] flex flex-col items-center text-center [overflow-wrap:anywhere]">
           <p className="font-display text-[10px] leading-none">
-            {MARK[kind]} · Lv {level}
+            {kind === "fear" ? MARK.fear : `${MARK[kind]} · Lv ${level}`}
           </p>
           <p className="mt-1.5 font-display text-[11px] leading-tight [overflow-wrap:anywhere]">{name}</p>
-          <p className="mt-1 text-[9px] leading-tight text-[#1e4f86]">{mana != null ? `Mana ${mana}` : "No mana"}</p>
+          <p className="mt-1 text-[9px] leading-tight text-[#1e4f86]">{kind === "fear" ? "Face your fear." : mana != null ? `Mana ${mana}` : "No mana"}</p>
           {only ? <p className="mt-1 text-[8px] leading-tight text-[#6a3b24] [overflow-wrap:anywhere]">{only}</p> : null}
         </div>
       ) : (
         <>
           <div className="absolute left-2 top-1 font-display text-[10px] leading-none">{MARK[kind]}</div>
-          <div className="absolute right-2 top-1 font-display text-[10px] leading-none">Lv {level}</div>
+          {kind !== "fear" ? <div className="absolute right-2 top-1 font-display text-[10px] leading-none">Lv {level}</div> : null}
           <div className="absolute inset-x-2 top-[28%] flex flex-col items-center text-center">
             <p className="font-display text-xs leading-tight sm:text-sm">{name}</p>
             <p className="mt-1 text-[10px] leading-tight text-[#1e4f86]">
-              {mana != null ? `Mana ${mana}` : "No mana"}
+              {kind === "fear" ? "Face your fear." : mana != null ? `Mana ${mana}` : "No mana"}
               {only ? <span className="text-[#6a3b24]"> · {only}</span> : null}
             </p>
           </div>

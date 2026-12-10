@@ -1,4 +1,4 @@
-import { CARD_INFO, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, rollBetween, scaledEffect, scaledMana, swingBounds, WIND_REGEN_MULT } from "./data";
+import { CARD_INFO, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, rollBetween, scaledEffect, scaledMana, swingBounds, WIND_REGEN_MULT } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
 import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import { undeadSpec } from "./undead";
@@ -88,6 +88,7 @@ function snap(unit: Combatant): CombatUpdate {
     maxHp: unit.maxHp,
     asleep: unit.asleep ?? 0,
     weakenedTurns: unit.weakenedTurns ?? 0,
+    fearCardUid: unit.fearCardUid,
     rooted: Boolean(unit.rooted),
     fortitudes: (unit.fortitudes ?? []).map((echo) => ({ ...echo })),
     banditDraw: [...(unit.banditDraw ?? [])],
@@ -220,7 +221,7 @@ function pushStrike(
     power = rollBetween(bounds.low, bounds.high);
     if (bounds.low !== bounds.high) swingNote = ` Swing ${power}, from ${bounds.low} to ${bounds.high}.`;
   }
-  power = weakenedPower(actor, power);
+  power = fearAdjusted(actor, weakenedPower(actor, power));
   const result = applyDamage(target, power);
   const normalizedLabel = label.toLowerCase();
   const avatarAction = actor.goblin
@@ -339,12 +340,18 @@ function resolveAlly(
 ): number {
   const printed = cardRank(card);
   const rank = effectiveRank(printed, actor.characterLevel ?? 1);
+  if (card.kind === "fear") {
+    if (actor.fearCardUid !== card.uid) return 0;
+    delete actor.fearCardUid;
+    events.push({ kind: "info", text: `${actor.name} faces their fear. Fear is exhausted.`, sourceId: actor.id, exhaustedCardUid: card.uid, updates: [snap(actor)] });
+    return 0;
+  }
   if (card.kind === "block" || card.kind === "taunt") {
     if (card.kind === "taunt" && !payMana(actor, scaledMana(MANA_COST.taunt, rank), events, "Taunt")) return 0;
     const lead = living(allies)[0];
     const wanted = canWard(actor.classId) ? wards[actor.id] : actor.id;
     const recipient = allies.find((unit) => unit.id === wanted && unit.alive) ?? actor;
-    const barrier = scaledEffect(actor.blockPower, rank);
+    const barrier = fearAdjusted(actor, scaledEffect(actor.blockPower, rank));
     recipient.barrier += barrier;
     if (barrier > 0) gains.push({ id: recipient.id, amount: barrier });
     let healed = 0;
@@ -1162,8 +1169,11 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (special && mark.id === "banshee") {
     for (const victim of exposed(allies)) {
       const result = applyDamage(victim, weakenedPower(enemy, Math.round(enemy.cast * .68)));
-      if (result.dealt > 0) victim.weakenedTurns = Math.max(victim.weakenedTurns ?? 0, 1);
-      events.push({ kind: "magic", avatarAction: "wail", targetAction: !victim.alive ? "fall" : result.absorbed ? "block" : "hit", attackSound: "spell", text: `${enemy.name}'s Wail strikes ${victim.name} for ${result.dealt}${result.absorbed ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: victim.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(victim), snap(enemy)] });
+      const fearCard: CardInst | undefined = result.dealt > 0 && victim.classId && !victim.fearCardUid
+        ? { uid: crypto.randomUUID(), kind: "fear", rank: 1, no: 0 }
+        : undefined;
+      if (fearCard) victim.fearCardUid = fearCard.uid;
+      events.push({ kind: "magic", avatarAction: "wail", targetAction: !victim.alive ? "fall" : result.absorbed ? "block" : "hit", attackSound: "spell", text: `${enemy.name}'s Wail strikes ${victim.name} for ${result.dealt}${result.absorbed ? `; ${result.absorbed} is absorbed` : ""}.${fearCard ? ` ${victim.name} gains Fear. A Fear card enters the discard pile.` : ""}`, sourceId: enemy.id, targetId: victim.id, amount: result.dealt, absorbed: result.absorbed, fearCard, updates: [snap(victim), snap(enemy)] });
     }
     return;
   }
@@ -1902,7 +1912,7 @@ export function simulateRound(
       events.push({ kind: "info", text: `${actor.name}'s turn with ${CARD_INFO[action.card.kind].name} passes; ${reason}.`, sourceId: actor.id, updates: [snap(actor)] });
     }
     stripFallenMends(allies, events);
-    if (actor.classId) {
+    if (actor.classId && action.card.kind !== "fear") {
       plays.push({
         classId: actor.classId,
         kind: action.card.kind,

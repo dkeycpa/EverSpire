@@ -5,14 +5,15 @@ import type { CardInst } from "@/game/types";
 import { GhostButton } from "./ui";
 import { WornCard } from "./WornCard";
 
-type PileId = "draw" | "discard" | "deck";
+type PileId = "draw" | "discard" | "exhausted" | "deck";
+const PILE_CARD_KINDS = [...CARD_KINDS, "fear"] as const;
 
 function sorted(cards: CardInst[]): CardInst[] {
-  return [...cards].sort((a, b) => CARD_KINDS.indexOf(a.kind) - CARD_KINDS.indexOf(b.kind));
+  return [...cards].sort((a, b) => PILE_CARD_KINDS.indexOf(a.kind) - PILE_CARD_KINDS.indexOf(b.kind));
 }
 
 function summary(cards: CardInst[]): string {
-  return CARD_KINDS.filter((kind) => cards.some((card) => card.kind === kind))
+  return PILE_CARD_KINDS.filter((kind) => cards.some((card) => card.kind === kind))
     .map((kind) => `${CARD_INFO[kind].name} ×${cards.filter((card) => card.kind === kind).length}`)
     .join(" · ");
 }
@@ -21,6 +22,8 @@ export function DeckPiles({
   deck,
   draw,
   discard,
+  exhausted = [],
+  fearOwners = [],
   hand = [],
   hideButtons = false,
   openPile,
@@ -30,6 +33,8 @@ export function DeckPiles({
   /** Null outside a fight. An empty array is an emptied pile. */
   draw: CardInst[] | null;
   discard: CardInst[] | null;
+  exhausted?: CardInst[];
+  fearOwners?: { uid: string; name: string }[];
   hand?: CardInst[];
   hideButtons?: boolean;
   openPile?: PileId | null;
@@ -54,12 +59,13 @@ export function DeckPiles({
   }, [open]);
 
   const cards: CardInst[] =
-    open === "deck" ? deck : open === "discard" ? (discard ?? []) : open === "draw" ? (draw ?? deck) : [];
+    open === "deck" ? deck : open === "exhausted" ? exhausted : open === "discard" ? (discard ?? []) : open === "draw" ? (draw ?? deck) : [];
   const listed = sorted(cards);
 
   const titles: Record<PileId, string> = {
     draw: "Draw pile",
     discard: "Discard pile",
+    exhausted: "Exhausted pile",
     deck: "Whole deck",
   };
 
@@ -78,6 +84,7 @@ export function DeckPiles({
         ? "Every card you own. Order is hidden. Tags show where each card sits this round."
         : "Every card you own, including ones bought from the quartermaster.";
     }
+    if (open === "exhausted") return "Cards here stay out of the draw and discard piles for the rest of the fight.";
     if (open === "draw") {
       if (!inFight) return "Between fights these cards wait together. Marching shuffles them into the draw pile.";
       if (listed.length === 0) return "Nothing left to draw. The discard is shuffled in the next time a card is needed.";
@@ -138,9 +145,11 @@ export function DeckPiles({
                 <ul className="mt-3 grid min-h-0 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
                   {listed.map((card) => {
                     const where = place(card);
+                    const owner = fearOwners.find((entry) => entry.uid === card.uid);
                     return (
                       <li key={card.uid} className="flex flex-col gap-1">
                         <WornCard kind={card.kind} rank={card.rank} />
+                        {owner ? <p className="text-center text-xs text-muted">{owner.name}</p> : null}
                         {where ? <p className="text-center text-xs font-semibold">{where}</p> : null}
                       </li>
                     );

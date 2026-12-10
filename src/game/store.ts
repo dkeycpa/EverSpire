@@ -258,6 +258,16 @@ function settle(battle: BattleState): BattleState {
   };
 }
 
+function clearFightCards(battle: BattleState) {
+  return {
+    allies: battle.allies.filter((unit) => !unit.raisedFromId).map((unit) => ({ ...unit, fearCardUid: undefined })),
+    draw: battle.draw.filter((card) => card.kind !== "fear"),
+    discard: battle.discard.filter((card) => card.kind !== "fear"),
+    hand: battle.hand.filter((card) => card.kind !== "fear"),
+    exhausted: [],
+  };
+}
+
 function withHpForPoints(fighter: Fighter, previous: Fighter, ready: boolean): Fighter {
   if (!ready) return fighter;
   const level = characterLevel(fighter);
@@ -312,7 +322,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         battle: {
           ...current,
-          allies: current.allies.filter((unit) => !unit.raisedFromId),
+          ...clearFightCards(current),
           log: dust ? [...current.log, dust.trim()] : current.log,
           phase: "victory",
           outcome: {
@@ -340,7 +350,7 @@ export const useGame = create<GameState>((set, get) => {
     set({
       battle: {
         ...current,
-        allies: current.allies.filter((unit) => !unit.raisedFromId),
+        ...clearFightCards(current),
         log: dust ? [...current.log, dust.trim()] : current.log,
         phase: "defeat",
         outcome: { kind: "defeat", credits: 0, tonic: false, ascended: false, penalty: result.penalty, stolen: 0, pilfered: battle.pilfered ?? 0, prize: "", xp: "" },
@@ -1263,6 +1273,7 @@ export const useGame = create<GameState>((set, get) => {
         })),
         draw: piled.draw,
         discard: piled.discard,
+        exhausted: [],
         hand: piled.drawn,
         selectedUid: piled.drawn[0]?.uid ?? null,
         assignments: {},
@@ -1306,6 +1317,10 @@ export const useGame = create<GameState>((set, get) => {
       }
       const card = battle.hand.find((entry) => entry.uid === battle.selectedUid);
       if (!card) return;
+      if (card.kind === "fear" && ally.fearCardUid !== card.uid) {
+        set({ notice: "Only the fighter who received this Fear card can play it." });
+        return;
+      }
       const printed = cardRank(card);
       const rank = effectiveRank(printed, ally.characterLevel ?? 1);
       const cost = cardManaCost(card.kind, rank);
@@ -1612,6 +1627,7 @@ export const useGame = create<GameState>((set, get) => {
               maxHp: update.maxHp,
               asleep: update.asleep,
               weakenedTurns: update.weakenedTurns,
+              fearCardUid: update.fearCardUid,
               rooted: update.rooted,
               fortitudes: update.fortitudes,
               banditDraw: update.banditDraw,
@@ -1625,8 +1641,13 @@ export const useGame = create<GameState>((set, get) => {
           }
           return result;
         });
+      const added = batch.flatMap((queued) => queued.fearCard ?? []);
+      const spent = new Set(batch.flatMap((queued) => queued.exhaustedCardUid ?? []));
       const next: BattleState = {
         ...battle,
+        discard: added.length ? [...battle.discard, ...added] : battle.discard,
+        hand: spent.size ? battle.hand.filter((card) => !spent.has(card.uid)) : battle.hand,
+        exhausted: spent.size ? [...battle.exhausted, ...battle.hand.filter((card) => spent.has(card.uid))] : battle.exhausted,
         allies: apply(battle.allies),
         enemies: apply(battle.enemies),
         cursor: end,

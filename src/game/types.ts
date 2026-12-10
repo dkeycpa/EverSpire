@@ -52,7 +52,7 @@ export type GoblinMark = {
 export type UndeadId = "specter" | "banshee" | "rotting-zombie" | "skeleton-soldier" | "grave-abomination" | "skeletal-archer" | "wraith" | "undead-necromancer" | "plaguebearer" | "gravebound" | "soul-eater" | "ancient" | "soul-tyrant" | "deathless" | "unhallowed";
 export type UndeadTier = "rank" | "professional" | "officer" | "boss";
 export type UndeadMark = { id: UndeadId; tier: UndeadTier; soulCharges?: number; graveMarked?: boolean; ephemeral?: boolean; raised?: boolean };
-export type CardKind = "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root";
+export type CardKind = "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear";
 export type CardInst = { uid: string; kind: CardKind; rank: number; /** Assigned once, in the order the card was acquired. */ no: number };
 export type PotionId = "heal" | "fortitude" | "mana-juice" | "sleep";
 export type Backpack = [PotionId | null, PotionId | null];
@@ -299,6 +299,7 @@ export type Combatant = {
   asleep?: number;
   /** Enemy turns with attacks reduced by 25%. */
   weakenedTurns?: number;
+  fearCardUid?: string;
   /** Prevents enemy movement and melee attacks for the current turn. */
   rooted?: boolean;
   backpack?: Backpack;
@@ -332,6 +333,7 @@ export type CombatUpdate = {
   maxHp: number;
   asleep: number;
   weakenedTurns: number;
+  fearCardUid?: string;
   rooted: boolean;
   fortitudes: Fortitude[];
   banditDraw: BanditPlay[];
@@ -365,6 +367,8 @@ export type CombatEvent = {
   stolen?: number;
   /** Automatic between-turn recovery; affects state and stats without a combat log action. */
   silent?: boolean;
+  fearCard?: CardInst;
+  exhaustedCardUid?: string;
   updates: CombatUpdate[];
 };
 
@@ -400,6 +404,7 @@ export type BattleState = {
   enemyHpMultiplier?: number;
   draw: CardInst[];
   discard: CardInst[];
+  exhausted: CardInst[];
   hand: CardInst[];
   selectedUid: string | null;
   assignments: Record<string, string>;

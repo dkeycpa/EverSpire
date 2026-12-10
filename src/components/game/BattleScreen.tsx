@@ -21,6 +21,7 @@ function playedEvents(battle: BattleState) {
 }
 
 const SHORT_CARD: Record<CardKind, string> = {
+  fear: "Face Fear",
   melee: "Melee",
   ranged: "Ranged",
   block: "Block",
@@ -205,7 +206,7 @@ export function BattleScreen() {
   const [logOpen, setLogOpen] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [steerId, setSteerId] = useState<string | null>(null);
-  const [openPile, setOpenPile] = useState<"draw" | "discard" | "deck" | null>(null);
+  const [openPile, setOpenPile] = useState<"draw" | "discard" | "exhausted" | "deck" | null>(null);
   const [damagePops, setDamagePops] = useState<{ id: number; values: DamagePop[] }>({ id: 0, values: [] });
   const damagePopTimer = useRef<number | null>(null);
 
@@ -314,7 +315,8 @@ export function BattleScreen() {
         ?? [...battle.allies].filter((unit) => unit.alive).sort((a, b) => a.slot - b.slot)[0]
       : focusedActor
     : undefined;
-  const targetId = active?.targetId ?? blockTarget?.id;
+  const selectedFearOwner = battle.allies.find((unit) => unit.fearCardUid && unit.fearCardUid === battle.selectedUid);
+  const targetId = active?.targetId ?? blockTarget?.id ?? selectedFearOwner?.id;
 
   function retargetAlly(steer: Steer, id: string) {
     if (steer.kind === "ward") setWard(steer.actorId, id);
@@ -360,6 +362,8 @@ export function BattleScreen() {
           discardCount={battle.discard?.length ?? 0}
           onDraw={() => setOpenPile("draw")}
           onDiscard={() => setOpenPile("discard")}
+          exhaustedCount={battle.exhausted.length}
+          onExhausted={() => setOpenPile("exhausted")}
           onAlly={
             assigning
               ? (id) => {
@@ -429,6 +433,8 @@ export function BattleScreen() {
         deck={profile.deck}
         draw={battle.draw}
         discard={battle.discard}
+        exhausted={battle.exhausted}
+        fearOwners={battle.allies.flatMap((unit) => unit.fearCardUid ? [{ uid: unit.fearCardUid, name: unit.name }] : [])}
         hand={battle.hand}
         hideButtons
         openPile={openPile}
@@ -445,9 +451,11 @@ export function BattleScreen() {
         <section className="battle-command-dock" aria-label="Battle commands">
           <p className="battle-guidance mt-1 text-xs text-muted">
             {battle.selectedUid
-              ? active
-                ? `${active.hint} The next card remains selected; tap it to set it aside before choosing an ally target.`
-                : "Now tap a living fighter."
+              ? selectedFearOwner
+                ? `Face your fear. Only ${selectedFearOwner.name} can play this card to clear the 15% damage and block penalty.`
+                : active
+                  ? `${active.hint} The next card remains selected; tap it to set it aside before choosing an ally target.`
+                  : "Now tap a living fighter."
               : active
                 ? `${active.hint}${steers.length > 1 ? " Tap another fighter who is acting to switch." : ""}`
                 : "Choose a card, then a fighter. Tap that fighter again to take the card back. Unassigned cards are discarded."}
@@ -457,15 +465,18 @@ export function BattleScreen() {
               .filter((card) => !battle.allies.some((unit) => battle.assignments[unit.id] === card.uid))
               .map((card, index) => {
               const selected = battle.selectedUid === card.uid;
+              const owner = card.kind === "fear" ? battle.allies.find((unit) => unit.fearCardUid === card.uid) : undefined;
               return (
                 <li key={card.uid} className="ever-deal shrink-0" style={{ animationDelay: `${index * 90}ms` }}>
                   <button
                     type="button"
                     onClick={() => selectCard(card.uid)}
                     aria-pressed={selected}
+                    aria-label={owner ? `Fear for ${owner.name}. Face your fear.` : undefined}
                     className={`block w-[3.6rem] transition-transform duration-200 sm:w-[4.25rem] ${selected ? "-translate-y-2" : ""}`}
                   >
                     <WornCard kind={card.kind} rank={card.rank} selected={selected} fan />
+                    {owner ? <span className="block truncate text-[10px] text-amber-200">{owner.name}</span> : null}
                   </button>
                 </li>
               );

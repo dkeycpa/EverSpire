@@ -231,6 +231,7 @@ function mendLeft(unit: FormationUnit, company: FormationUnit[]): number {
 
 function effectsFor(unit: FormationUnit, company: FormationUnit[]): string {
   const bits: string[] = [];
+  if (unit.fearCardUid) bits.push("Fear");
   if ((unit.asleep ?? 0) > 0) bits.push("Asleep");
   if ((unit.weakenedTurns ?? 0) > 0) bits.push(`Weaken-${unit.weakenedTurns}`);
   if (unit.rooted) bits.push("Rooted");
@@ -261,8 +262,10 @@ export function Formation({
   scene = "dungeon",
   drawCount,
   discardCount,
+  exhaustedCount,
   onDraw,
   onDiscard,
+  onExhausted,
   onAlly,
   onEnemy,
   selectFallenEnemies = false,
@@ -276,8 +279,10 @@ export function Formation({
   scene?: "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
   drawCount?: number;
   discardCount?: number;
+  exhaustedCount?: number;
   onDraw?: () => void;
   onDiscard?: () => void;
+  onExhausted?: () => void;
   onAlly?: (id: string) => void;
   onEnemy?: (id: string) => void;
   selectFallenEnemies?: boolean;
@@ -342,17 +347,30 @@ export function Formation({
             <span>{drawCount ?? 0}</span>
           </button>
         ) : null}
-        {onDiscard ? (
-          <button
-            type="button"
-            className="absolute bottom-2 right-2 z-20 flex items-center gap-1 rounded-lg border border-border/70 bg-black/70 px-2 py-1 text-xs font-medium text-fg shadow-md backdrop-blur-sm"
-            onClick={onDiscard}
-            aria-label={`Discard pile, ${discardCount ?? 0} cards`}
-          >
-            <span>{discardCount ?? 0}</span>
-            <span className="grid size-6 place-items-center rounded bg-surface-2 text-[10px] font-bold">X</span>
-          </button>
-        ) : null}
+        <div className="absolute bottom-2 right-2 z-[75] flex gap-1">
+          {onExhausted ? (
+            <button
+              type="button"
+              className="flex min-h-10 items-center gap-1 rounded-lg border border-border/70 bg-black/70 px-2 text-xs font-medium text-fg shadow-md backdrop-blur-sm"
+              onClick={onExhausted}
+              aria-label={`Exhausted pile, ${exhaustedCount ?? 0} cards`}
+            >
+              <span className="text-amber-200">Exhausted</span>
+              <span>{exhaustedCount ?? 0}</span>
+            </button>
+          ) : null}
+          {onDiscard ? (
+            <button
+              type="button"
+              className="flex items-center gap-1 rounded-lg border border-border/70 bg-black/70 px-2 py-1 text-xs font-medium text-fg shadow-md backdrop-blur-sm"
+              onClick={onDiscard}
+              aria-label={`Discard pile, ${discardCount ?? 0} cards`}
+            >
+              <span>{discardCount ?? 0}</span>
+              <span className="grid size-6 place-items-center rounded bg-surface-2 text-[10px] font-bold">X</span>
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="battle-roster mt-1 flex shrink-0 items-start justify-between gap-2 pb-0.5">
         <div className="battle-roster-team battle-roster-allies flex gap-1">
