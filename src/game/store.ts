@@ -36,6 +36,7 @@ import {
   effectiveRank,
   pointCost,
   upgradeCost,
+  canUpgradeCard,
   type ShopId,
 } from "./data";
 import { applyDefeat, applyVictory } from "./progress";
@@ -804,7 +805,7 @@ export const useGame = create<GameState>((set, get) => {
       const profile = activeProfile(get());
       if (!profile || get().screen !== "camp") return;
       const card = profile.deck.find((entry) => entry.uid === uid);
-      if (!card) return;
+      if (!card || !canUpgradeCard(card.kind)) return;
       const rank = cardRank(card);
       const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
       if (rank >= highestHeroLevel) {

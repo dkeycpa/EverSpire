@@ -3,7 +3,7 @@ import { HallOfLegends } from "./HallOfLegends";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
 import { Layers3 } from "lucide-react";
-import { CARD_INFO, CARD_KINDS, cardRank, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, potionName, SHOP, upgradeCost } from "@/game/data";
+import { CARD_INFO, CARD_KINDS, canUpgradeCard, cardRank, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, potionName, SHOP, upgradeCost } from "@/game/data";
 import { canEquipGear, gearById, gearDescription, gearSlotLabel, gearSlots, GEAR } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
 import type { CardKind } from "@/game/types";
@@ -66,7 +66,7 @@ export function CampScreen() {
   const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
   const purchasableCards = SHOP.filter(isDeckCard).filter((item) => item.cost <= 100);
   const upgradeableCards = [...profile.deck]
-    .filter((card) => cardRank(card) < highestHeroLevel)
+    .filter((card) => canUpgradeCard(card.kind) && cardRank(card) < highestHeroLevel)
     .sort((a, b) => CARD_KINDS.indexOf(a.kind) - CARD_KINDS.indexOf(b.kind) || cardRank(a) - cardRank(b));
 
   return (
@@ -432,7 +432,7 @@ export function CampScreen() {
               ) : (
                 <>
                   <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                    <div><h3 className="font-display text-xl">Sharpen your deck</h3><p className="mt-1 text-xs text-[#c4b79e]">Each level adds 50% to the card’s effect and 25% to its mana cost.</p></div>
+                    <div><h3 className="font-display text-xl">Sharpen your deck</h3><p className="mt-1 text-xs text-[#c4b79e]">Card levels increase scaling effects and mana costs.</p></div>
                     <span className="card-vendor-level-note">Highest Hero · Lv {highestHeroLevel}</span>
                   </div>
                   {upgradeableCards.length ? (
@@ -451,7 +451,7 @@ export function CampScreen() {
                       })}
                     </ul>
                   ) : (
-                    <div className="card-vendor-empty"><p className="font-display text-lg">The deck is fully honed</p><p className="mt-1 text-sm">Every card has reached level {highestHeroLevel}, the level of your highest Hero.</p></div>
+                    <div className="card-vendor-empty"><p className="font-display text-lg">The deck is fully honed</p><p className="mt-1 text-sm">No cards can be upgraded at your company’s current level.</p></div>
                   )}
                 </>
               )}

@@ -83,6 +83,10 @@ export function pointCost(purchaseNumber: number): number {
   const n = Math.max(1, Math.floor(purchaseNumber));
   return Math.round(POINT_COST * Math.pow(1.04, n - 1));
 }
+export function canUpgradeCard(kind: CardKind): boolean {
+  return kind !== "enfeeble" && kind !== "root" && kind !== "fear";
+}
+
 /** Upgrade cost is 100 for rank 1 → 2, then rises by 25 for each rank already held. */
 export function upgradeCost(rank: number): number {
   return UPGRADE_COST + 25 * Math.max(0, Math.floor(rank) - 1);
