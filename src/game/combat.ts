@@ -1,4 +1,4 @@
-import { CARD_INFO, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, rollBetween, scaledEffect, scaledMana, swingBounds, WIND_REGEN_MULT } from "./data";
+import { CARD_INFO, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, rollBetween, scaledEffect, scaledMana, swingBounds, WIND_REGEN_MULT } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
 import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import { undeadSpec } from "./undead";
@@ -96,6 +96,7 @@ function snap(unit: Combatant): CombatUpdate {
     goblin: unit.goblin ? { ...unit.goblin, waves: unit.goblin.waves?.map((wave) => ({ ...wave })) } : undefined,
     undead: unit.undead ? { ...unit.undead } : undefined,
     infection: unit.infection ?? 0,
+    rot: unit.rot ?? 0,
     burnTurns: unit.burnTurns ?? 0,
     tangled: Boolean(unit.tangled),
   };
@@ -494,6 +495,7 @@ function resolveAlly(
         bleedTurns: 0,
         asleep: 0,
         infection: 0,
+        rot: 0,
         burnTurns: 0,
         tangled: false,
         banditDraw: target.banditDraw ? [...target.banditDraw] : undefined,
@@ -816,6 +818,8 @@ function resolveAlly(
     const gained = applyMend(target, heal);
     const infectionRemoved = Math.min(5, target.infection ?? 0);
     if (infectionRemoved > 0) target.infection = Math.max(0, (target.infection ?? 0) - infectionRemoved);
+    const rotRemoved = Math.min(target.rot ?? 0, 10 * rank);
+    if (rotRemoved > 0) target.rot = (target.rot ?? 0) - rotRemoved;
     const extinguished = (target.burnTurns ?? 0) > 0;
     if (extinguished) target.burnTurns = 0;
     if (isHealer(actor.classId)) {
@@ -827,7 +831,7 @@ function resolveAlly(
       kind: "heal",
       avatarAction: target.id === actor.id ? "bless" : "mend",
       targetAction: target.id === actor.id ? undefined : "mendReceive",
-      text: `${gained > 0 ? `${actor.name} mends ${who} for ${gained}` : `${target.id === actor.id ? actor.name : target.name} is already whole`}, spending ${scaledMana(MANA_COST.mend, rank)} mana.${infectionRemoved ? ` Removes ${infectionRemoved} infection stack${infectionRemoved === 1 ? "" : "s"}.` : ""}${extinguished ? " The fire is extinguished." : ""}${linger}`,
+      text: `${gained > 0 ? `${actor.name} mends ${who} for ${gained}` : `${target.id === actor.id ? actor.name : target.name} is already whole`}, spending ${scaledMana(MANA_COST.mend, rank)} mana.${infectionRemoved ? ` Removes ${infectionRemoved} infection stack${infectionRemoved === 1 ? "" : "s"}.` : ""}${rotRemoved > 0 ? ` Removes ${rotRemoved} Rot${target.rot ? `; ${target.rot} remains.` : ". Rot clears."}` : ""}${extinguished ? " The fire is extinguished." : ""}${linger}`,
       sourceId: actor.id,
       targetId: target.id,
       amount: gained,
@@ -1133,7 +1137,7 @@ function goblinTarget(enemy: Combatant, allies: Combatant[], taunters: ReadonlyS
   return closestFighter(allies, taunters);
 }
 
-function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[], taunters: ReadonlySet<string>) {
+function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[], taunters: ReadonlySet<string>, level: number) {
   const mark = enemy.undead;
   if (!mark || missAsleep(enemy, events)) return;
   const spec = undeadSpec(mark.id);
@@ -1194,7 +1198,15 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   const result = applyDamage(target, weakenedPower(enemy, power));
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
-  if (action === "rotGrab" && result.dealt > 0) { target.bleed = Math.max(target.bleed ?? 0, 15); target.bleedTurns = 3; parts.push("— rot festers for 3 turns"); }
+  if (result.dealt > 0 && mark.id === "rotting-zombie" && target.side === "ally") {
+    const added = 5 * Math.max(FACTION_LEVEL.undead, level);
+    target.rot = (target.rot ?? 0) + added;
+    parts.push(`— adds ${added} Rot (${target.rot} total)`);
+  } else if (action === "rotGrab" && mark.id === "plaguebearer" && result.dealt > 0) {
+    target.bleed = Math.max(target.bleed ?? 0, 15);
+    target.bleedTurns = 3;
+    parts.push("— rot festers for 3 turns");
+  }
   if ((action === "consumeSoul" || action === "lifeSiphon" || action === "soulHarvest") && result.dealt > 0) {
     const healed = Math.min(Math.round(result.dealt * .55), enemy.maxHp - enemy.hp);
     enemy.hp += healed;
@@ -1975,7 +1987,7 @@ export function simulateRound(
       if (enemy.goblin.id === "grukk" && enemy.goblin.focusTargetId) continue;
       goblinStrike(enemy, allies, enemies, events, taunters, level);
     }
-    else if (enemy.undead) undeadStrike(enemy, allies, enemies, events, taunters);
+    else if (enemy.undead) undeadStrike(enemy, allies, enemies, events, taunters, level);
     else resolveEnemy(enemy, allies, enemies, events, taunters);
     stripFallenMends(allies, events);
   }
@@ -1985,7 +1997,7 @@ export function simulateRound(
     if (corpse.goblin?.id === "grukk" && Math.random() < GOBLIN_SPECIAL_CHANCE) goblinFocus(corpse, enemies, allies, events);
     if (corpse.bandit) banditStrike(corpse, enemies, events, { left: 0, taken: 0 }, level, undefined, new Set());
     else if (corpse.goblin) goblinStrike(corpse, enemies, allies, events, new Set(), level);
-    else if (corpse.undead) undeadStrike(corpse, enemies, allies, events, new Set());
+    else if (corpse.undead) undeadStrike(corpse, enemies, allies, events, new Set(), level);
     else resolveEnemy(corpse, enemies, allies, events, new Set());
   }
 
@@ -2048,6 +2060,23 @@ export function simulateRound(
     });
   }
   stripFallenMends(allies, events);
+
+  for (const ally of allies) {
+    const rot = ally.rot ?? 0;
+    if (!ally.alive || rot <= 0) continue;
+    const result = applyDamage(ally, rot);
+    if (ally.alive) ally.rot = rot + 1;
+    events.push({
+      kind: "magic",
+      text: ally.alive
+        ? `${ally.name} takes ${result.dealt} HP damage from Rot. Rot rises to ${ally.rot}.`
+        : `${ally.name} takes ${result.dealt} HP damage from Rot and falls.`,
+      targetId: ally.id,
+      amount: result.dealt,
+      absorbed: result.absorbed,
+      updates: [snap(ally)],
+    });
+  }
 
   for (const ally of allies) {
     if (!ally.alive || (ally.infection ?? 0) <= 0) continue;

@@ -245,6 +245,7 @@ function effectsFor(unit: FormationUnit, company: FormationUnit[]): string {
   if (unit.barrier > 0) bits.push("Barrier");
   if (unit.stunned || unit.sheltered) bits.push("Stun");
   if ((unit.bleedTurns ?? 0) > 0) bits.push("Bleed");
+  if ((unit.rot ?? 0) > 0) bits.push(`Rot ${unit.rot}`);
   if ((unit.infection ?? 0) > 0) bits.push(`Infection ×${unit.infection}`);
   if ((unit.burnTurns ?? 0) > 0) bits.push(`Burn-${unit.burnTurns}`);
   if (unit.tangled) bits.push("Tangled");

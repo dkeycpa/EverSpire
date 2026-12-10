@@ -258,9 +258,9 @@ function settle(battle: BattleState): BattleState {
   };
 }
 
-function clearFightCards(battle: BattleState) {
+function clearFightEffects(battle: BattleState) {
   return {
-    allies: battle.allies.filter((unit) => !unit.raisedFromId).map((unit) => ({ ...unit, fearCardUid: undefined })),
+    allies: battle.allies.filter((unit) => !unit.raisedFromId).map((unit) => ({ ...unit, fearCardUid: undefined, rot: undefined })),
     draw: battle.draw.filter((card) => card.kind !== "fear"),
     discard: battle.discard.filter((card) => card.kind !== "fear"),
     hand: battle.hand.filter((card) => card.kind !== "fear"),
@@ -322,7 +322,7 @@ export const useGame = create<GameState>((set, get) => {
       set({
         battle: {
           ...current,
-          ...clearFightCards(current),
+          ...clearFightEffects(current),
           log: dust ? [...current.log, dust.trim()] : current.log,
           phase: "victory",
           outcome: {
@@ -350,7 +350,7 @@ export const useGame = create<GameState>((set, get) => {
     set({
       battle: {
         ...current,
-        ...clearFightCards(current),
+        ...clearFightEffects(current),
         log: dust ? [...current.log, dust.trim()] : current.log,
         phase: "defeat",
         outcome: { kind: "defeat", credits: 0, tonic: false, ascended: false, penalty: result.penalty, stolen: 0, pilfered: battle.pilfered ?? 0, prize: "", xp: "" },
@@ -1635,6 +1635,7 @@ export const useGame = create<GameState>((set, get) => {
               goblin: update.goblin,
               undead: update.undead,
               infection: update.infection,
+              rot: update.rot,
               burnTurns: update.burnTurns,
               tangled: update.tangled,
             };

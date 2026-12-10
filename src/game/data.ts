@@ -461,7 +461,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   mend: {
     name: "Mend",
-    rule: "A Cleric or Shaman may aim it at any living fighter, including themself; it starts on the fighter nearest the enemy. Other classes mend the most wounded ally. Uses Charisma and spends 50 mana. A healer's mend returns to that same fighter at the start of the next three turns. If that fighter falls, the remaining ticks are lost.",
+    rule: "A Cleric or Shaman may aim it at any living fighter, including themself; it starts on the fighter nearest the enemy. Other classes mend the most wounded ally. Uses Charisma and spends 50 mana. A healer's mend returns to that same fighter at the start of the next three turns. If that fighter falls, the remaining ticks are lost. Playing Mend removes 10 Rot per effective card level.",
   },
   taunt: {
     name: "Taunt",

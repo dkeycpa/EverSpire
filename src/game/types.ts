@@ -311,6 +311,8 @@ export type Combatant = {
   goblin?: GoblinMark;
   undead?: UndeadMark;
   infection?: number;
+  /** Current Rot damage per turn. */
+  rot?: number;
   burnTurns?: number;
   tangled?: boolean;
 };
@@ -341,6 +343,7 @@ export type CombatUpdate = {
   goblin?: GoblinMark;
   undead?: UndeadMark;
   infection: number;
+  rot: number;
   burnTurns: number;
   tangled: boolean;
 };
