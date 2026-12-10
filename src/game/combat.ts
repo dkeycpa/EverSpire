@@ -1047,6 +1047,15 @@ function tickFortitude(allies: Combatant[], events: CombatEvent[]) {
   }
 }
 
+function levelScaledAilment(level: number, factionLevel: number): number {
+  return 5 * Math.max(level, factionLevel);
+}
+
+function addBleed(target: Combatant, amount: number) {
+  target.bleed = (target.bleed ?? 0) + amount;
+  target.bleedTurns = target.bleed;
+}
+
 function banditStrike(
   enemy: Combatant,
   allies: Combatant[],
@@ -1099,9 +1108,9 @@ function banditStrike(
     }
   }
   if (mark.ability === "bleed" && result.dealt > 0) {
-    target.bleed = (target.bleed ?? 0) + 5;
-    target.bleedTurns = target.bleed;
-    parts.push(`— bleed ${target.bleed}`);
+    const added = levelScaledAilment(level, FACTION_LEVEL.bandit);
+    addBleed(target, added);
+    parts.push(`— adds ${added} Bleed (${target.bleed} total)`);
   }
   if (special && mark.ability === "dirt") {
     if (result.dealt > 0 && result.absorbed === 0) {
@@ -1199,9 +1208,14 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
   if (result.dealt > 0 && target.side === "ally" && (mark.id === "rotting-zombie" || mark.id === "plaguebearer")) {
-    const added = 5 * Math.max(FACTION_LEVEL.undead, level);
+    const added = levelScaledAilment(level, FACTION_LEVEL.undead);
     target.rot = (target.rot ?? 0) + added;
     parts.push(`— adds ${added} Rot (${target.rot} total)`);
+  }
+  if (action === "boneVolley" && result.dealt > 0 && target.side === "ally") {
+    const added = levelScaledAilment(level, FACTION_LEVEL.undead);
+    addBleed(target, added);
+    parts.push(`— adds ${added} Bleed (${target.bleed} total)`);
   }
   if ((action === "consumeSoul" || action === "lifeSiphon" || action === "soulHarvest") && result.dealt > 0) {
     const healed = Math.min(Math.round(result.dealt * .55), enemy.maxHp - enemy.hp);

@@ -834,12 +834,12 @@ function banditSpecialName(ability: BanditAbility): string {
 }
 
 function banditPlayLabel(unit: Combatant, play: BanditPlay): string {
-  if (play === "ranged") return `Shot ${unit.cast}${unit.bandit?.ability === "bleed" ? " · bleed +5" : ""}`;
-  if (play === "melee") return `Strike ${unit.melee}${unit.bandit?.ability === "bleed" ? " · bleed +5" : ""}`;
+  if (play === "ranged") return `Shot ${unit.cast}${unit.bandit?.ability === "bleed" ? " · Bleed" : ""}`;
+  if (play === "melee") return `Strike ${unit.melee}${unit.bandit?.ability === "bleed" ? " · Bleed" : ""}`;
   const ability = unit.bandit?.ability;
   if (ability === "dirt") return `Dirt bomb ${unit.cast}`;
   if (ability === "knife") return `Thrown knife ${unit.cast}`;
-  if (ability === "bleed") return `Bleed +5`;
+  if (ability === "bleed") return "Bleed strike";
   if (ability === "pilfer") return `Pilfer ${unit.melee} · 2% of the purse`;
   if (ability === "rush") return `Bum rush ${unit.melee}`;
   return `Strike ${unit.melee}`;
