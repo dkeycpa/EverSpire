@@ -1,6 +1,7 @@
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/game/store";
+import { AscensionRewardScreen } from "./AscensionRewardScreen";
 import { AscendScreen } from "./AscendScreen";
 import { BattleScreen } from "./BattleScreen";
 import { CampScreen } from "./CampScreen";
@@ -42,6 +43,7 @@ export function EverSpire() {
   else if (screen === "map") page = <RunMapScreen />;
   else if (screen === "treasure") page = <TreasureScreen />;
   else if (screen === "battle") page = <BattleScreen />;
+  else if (screen === "ascension-reward") page = <AscensionRewardScreen />;
   else if (screen === "ascend") page = <AscendScreen />;
   else if (screen === "codex") page = <CodexScreen />;
   else page = <HomeScreen musicVolume={musicVolume} setMusicVolume={setMusicVolume} />;

@@ -8,6 +8,7 @@ import type { RoomKind, RunNode } from "@/game/types";
 import { GhostButton, PrimaryButton } from "./ui";
 import { WornCard } from "./WornCard";
 import { ExpeditionEquipment, StoreGearComparison } from "./EquipmentPanel";
+import { AbandonAscension } from "./AbandonAscension";
 import { FightStatsLines } from "./FightStatsLines";
 
 function RoomGlyph({ kind }: { kind: RoomKind | "unknown" | "treasure" }) {
@@ -39,6 +40,7 @@ export function RunMapScreen() {
   const faction = useGame((state) => state.faction);
   const notice = useGame((state) => state.notice);
   const activateRunNode = useGame((state) => state.activateRunNode);
+  const goHome = useGame((state) => state.goHome);
   const startBattle = useGame((state) => state.startBattle);
   const buyRunCard = useGame((state) => state.buyRunCard);
   const ensureRunStoreStock = useGame((state) => state.ensureRunStoreStock);
@@ -48,8 +50,8 @@ export function RunMapScreen() {
   const nodesByLevel = useMemo(() => Array.from({ length: 10 }, (_, index) =>
     tree?.nodes.filter((node) => node.level === index + 1) ?? []), [tree?.nodes]);
   useEffect(() => {
-    if (activeNode?.kind === "store" && (!activeNode.storeCardId || !activeNode.storeGearId)) ensureRunStoreStock();
-  }, [activeNode?.id, activeNode?.kind, activeNode?.storeCardId, activeNode?.storeGearId, ensureRunStoreStock]);
+    if (activeNode?.kind === "store" && ((!tree?.ascensionLevel && !activeNode.storeCardId) || !activeNode.storeGearId)) ensureRunStoreStock();
+  }, [activeNode?.id, activeNode?.kind, activeNode?.storeCardId, activeNode?.storeGearId, ensureRunStoreStock, tree?.ascensionLevel]);
   if (!profile || !tree) return null;
   const current = tree.nodes.find((node) => node.id === tree.currentNodeId) ?? null;
   const selected = tree.nodes.find((node) => node.id === tree.selectedNodeId) ?? null;
@@ -72,9 +74,11 @@ export function RunMapScreen() {
         <div className="run-map-brand"><span className="run-map-brand-mark">E</span><span>EverSpire <i className="hidden sm:inline">· Scout’s Chart</i></span></div>
         <div className="flex shrink-0 items-center gap-1.5">
           <ExpeditionEquipment profile={profile} />
-          <GhostButton type="button" className="run-map-village-link" onClick={() => useGame.setState({ screen: "camp", notice: null })}>
-            <ArrowLeft size={15} /> Village
-          </GhostButton>
+          {tree.ascensionLevel ? <AbandonAscension /> : (
+            <GhostButton type="button" className="run-map-village-link" onClick={() => useGame.setState({ screen: "camp", notice: null })}>
+              <ArrowLeft size={15} /> Village
+            </GhostButton>
+          )}
         </div>
       </header>
 
@@ -83,6 +87,12 @@ export function RunMapScreen() {
           <p className="run-map-eyebrow"><Footprints size={14} /> EXPEDITION ROUTE · {faction === "bandit" ? "BANDIT WOODLANDS" : faction === "goblin" ? "GOBLIN WARLANDS" : faction === "undead" ? "THE UNDEAD FORTRESS" : "THE SPIRE"}</p>
           <h1>Choose your path.</h1>
           <p className="run-map-lede">Tap a room to select it. Tap it again to enter, or to reveal it first if it’s hidden.</p>
+          {tree.ascensionLevel ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <p className="text-sm text-primary">Ascension playtest · Level {tree.ascensionLevel} · No XP</p>
+              <GhostButton type="button" onClick={goHome}>Save and exit</GhostButton>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -168,7 +178,7 @@ export function RunMapScreen() {
                 <div className="run-map-current-room"><span className="run-map-mini-mark is-store"><RoomGlyph kind="store" /></span><div><b>Wayfarer’s Store</b><small>{profile.credits} credits</small></div></div>
                 <p className="run-map-route-copy">A traveling quartermaster has a few scarce finds. Stock stays with this room until the climb moves on.</p>
                 <div className="mt-2 space-y-2">
-                  <article className="rounded-lg border border-[#b79051]/30 bg-black/20 p-2">
+                  {!tree.ascensionLevel ? <article className="rounded-lg border border-[#b79051]/30 bg-black/20 p-2">
                     <p className="text-[9px] font-bold uppercase tracking-[.14em] text-primary">Featured card · random find</p>
                     {current.storeCardId ? (
                       <div className="mt-2 flex items-start gap-2">
@@ -182,7 +192,7 @@ export function RunMapScreen() {
                         </div>
                       </div>
                     ) : <p className="mt-1 text-xs text-muted">The quartermaster has no cards to offer.</p>}
-                  </article>
+                  </article> : <p className="text-xs text-muted">Card services are unavailable in this playtest.</p>}
 
                   <article className="rounded-lg border border-[#b79051]/30 bg-black/20 p-2">
                     <p className="text-[9px] font-bold uppercase tracking-[.14em] text-primary">A piece of field gear</p>
@@ -195,7 +205,7 @@ export function RunMapScreen() {
                     ) : <p className="mt-1 text-xs text-muted">No gear matches this party.</p>}
                   </article>
 
-                  <details className="rounded-lg border border-border/70 px-2 py-1.5">
+                  {!tree.ascensionLevel ? <details className="rounded-lg border border-border/70 px-2 py-1.5">
                     <summary className="cursor-pointer text-xs font-semibold text-fg">Card removal service · {removalCost(profile.removals ?? 0)} credits</summary>
                     <p className="mt-1 text-[10px] leading-snug text-muted">Each removal costs 25 more than the last. The lowest-level copy is removed, and one card must remain.</p>
                     <ul className="mt-2 space-y-2">
@@ -210,9 +220,9 @@ export function RunMapScreen() {
                         </li>;
                       })}
                     </ul>
-                  </details>
+                  </details> : null}
                 </div>
-                {current.storeCardBought && current.storeGearBought ? <p className="mt-2 text-[10px] text-muted">The limited stock is gone. The card removal service remains open.</p> : null}
+                {!tree.ascensionLevel && current.storeCardBought && current.storeGearBought ? <p className="mt-2 text-[10px] text-muted">The limited stock is gone. The card removal service remains open.</p> : null}
                 {selected ? (
                   <PrimaryButton type="button" className="run-map-action mt-2" disabled={!selectable} onClick={() => activateRunNode(selected.id)}>
                     {selected.hidden ? "Reveal this room" : `Leave for the ${roomLabel(selected.kind)} room`} <span aria-hidden="true">→</span>

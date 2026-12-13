@@ -1,12 +1,22 @@
 import { CARD_KINDS, CHARACTER_LEVELS, characterLevel, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck, sumPoints } from "./data";
-import { normalizeAscension } from "./ascension";
+import { ASCENSION_MAX_LEVEL, ASCENSION_PLAYTEST, normalizeAscension } from "./ascension";
 import { parseStatKey } from "./stats";
 import type { Backpack, BossReward, CardInst, CardKind, CardTally, ClassId, FactionId, FightRecord, FightStats, Fighter, FighterSlot, GearItemId, GearSlot, Points, PotionId, Profile, RoomKind, RunRoomStats, RunStats, RunTree } from "./types";
 import { canEquipGear, GEAR, gearById, gearSlots } from "./items";
 import { ATTRIBUTES, CLASS_IDS, GEAR_SLOTS } from "./types";
 import { normalizeRunTreeLinks } from "./runTree";
 
-const KEY = "everspire.save.v1";
+const STANDARD_KEY = "everspire.save.v1";
+const KEY = ASCENSION_PLAYTEST ? "everspire.ascension-playtest.v1" : STANDARD_KEY;
+
+export function readStandardLedgerForPlaytest(): string | null {
+  if (!ASCENSION_PLAYTEST || typeof localStorage === "undefined") return null;
+  try {
+    return localStorage.getItem(STANDARD_KEY);
+  } catch {
+    return null;
+  }
+}
 
 function asFightStats(value: unknown): FightStats | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -28,6 +38,7 @@ function asFightRecords(value: unknown): FightRecord[] {
     const outcome = raw.outcome;
     if (!stats || !validFaction || !validKind || (outcome !== "victory" && outcome !== "defeat" && outcome !== "retreated")) return [];
     return [{
+      mode: raw.mode === "ascension" ? "ascension" as const : undefined,
       faction: faction as FactionId,
       level: typeof raw.level === "number" ? Math.max(1, Math.min(10, Math.floor(raw.level))) : 1,
       combatRoom: typeof raw.combatRoom === "number" ? Math.max(1, Math.min(10, Math.floor(raw.combatRoom))) : 1,
@@ -75,7 +86,11 @@ function asRunTree(value: unknown, savedFaction: FactionId): RunTree | undefined
   const ids = new Set(nodes.map((node) => node.id));
   for (const node of nodes) node.links = node.links.filter((id) => ids.has(id));
   const validId = (id: unknown) => typeof id === "string" && ids.has(id) ? id : null;
+  const ascensionLevel = ASCENSION_PLAYTEST && typeof raw.ascensionLevel === "number"
+    && Number.isInteger(raw.ascensionLevel) && raw.ascensionLevel >= 1 && raw.ascensionLevel <= ASCENSION_MAX_LEVEL
+    ? raw.ascensionLevel : undefined;
   const tree: RunTree = {
+    ascensionLevel,
     faction: raw.faction === "computer" || raw.faction === "bandit" || raw.faction === "goblin" || raw.faction === "undead" ? raw.faction : savedFaction,
     nodes,
     currentLevel: Math.max(0, Math.min(10, typeof raw.currentLevel === "number" ? Math.floor(raw.currentLevel) : 0)),
@@ -85,11 +100,23 @@ function asRunTree(value: unknown, savedFaction: FactionId): RunTree | undefined
       ? raw.completedNodeIds.filter((id): id is string => typeof id === "string" && ids.has(id))
       : [],
   };
+  if (ascensionLevel && tree.currentNodeId && tree.completedNodeIds.includes(tree.currentNodeId)
+    && raw.ascensionReward && typeof raw.ascensionReward === "object") {
+    const reward = raw.ascensionReward as Record<string, unknown>;
+    const node = nodes.find((entry) => entry.id === tree.currentNodeId);
+    const choices = Array.isArray(reward.choices) ? reward.choices.filter((id): id is GearItemId => Boolean(gearById(id))) : [];
+    if (reward.kind === "summit" && node?.kind === "boss" && node.level === 10) {
+      tree.ascensionReward = { kind: "summit", choices: choices.slice(0, 1) };
+    } else if (reward.kind === "gear" && (node?.kind === "fight" || node?.kind === "elite") && choices.length) {
+      tree.ascensionReward = { kind: "gear", choices: [...new Set(choices)].slice(0, 2) };
+    }
+  }
   return normalizeRunTreeLinks(tree);
 }
 
 export type SaveFile = {
   version: 1;
+  ascensionPlaytest?: true;
   profiles: Profile[];
   activeId: string | null;
   muted: boolean;
@@ -407,6 +434,7 @@ export function loadSave(): SaveFile {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as Partial<SaveFile>;
+    if (parsed.ascensionPlaytest && !ASCENSION_PLAYTEST) return empty;
     const faction = parsed.faction === "bandit" || parsed.faction === "goblin" || parsed.faction === "undead" ? parsed.faction : "computer";
     const profiles = Array.isArray(parsed.profiles)
       ? parsed.profiles.map((profile) => normalizeProfile(profile, faction)).filter((profile): profile is Profile => profile !== null)
@@ -419,7 +447,7 @@ export function loadSave(): SaveFile {
 }
 
 export function writeSave(profiles: Profile[], activeId: string | null, muted: boolean, faction: FactionId) {
-  const payload: SaveFile = { version: 1, profiles, activeId, muted, faction };
+  const payload: SaveFile = { version: 1, ascensionPlaytest: ASCENSION_PLAYTEST ? true : undefined, profiles, activeId, muted, faction };
   const encoded = JSON.stringify(payload);
   const previous = localStorage.getItem(KEY);
   if (previous) localStorage.setItem(`${KEY}.bak`, previous);
@@ -427,5 +455,5 @@ export function writeSave(profiles: Profile[], activeId: string | null, muted: b
 }
 
 export function serializeSave(profiles: Profile[], activeId: string | null, muted: boolean, faction: FactionId): string {
-  return JSON.stringify({ version: 1, profiles, activeId, muted, faction } satisfies SaveFile, null, 2);
+  return JSON.stringify({ version: 1, ascensionPlaytest: ASCENSION_PLAYTEST ? true : undefined, profiles, activeId, muted, faction } satisfies SaveFile, null, 2);
 }

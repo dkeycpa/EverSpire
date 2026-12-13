@@ -100,3 +100,18 @@ test("selection preserves a Standard run and rejects locked levels", () => {
   assert.equal(current().ascension.selection.level, 1);
   assert.equal(highestUnlockedAscension(current().ascension.progress.goblin), 0);
 });
+
+test("the normal build cannot start an unfinished Ascension or import a playtest ledger", () => {
+  const profile = profileWith({
+    ascension: {
+      selection: { mode: "ascension", faction: "computer", level: 1 },
+      progress: { computer: { standardCleared: true } },
+    },
+  });
+  useGame.setState({ profiles: [profile], activeId: profile.id, faction: "computer", screen: "camp" });
+  useGame.getState().startAscension();
+  assert.equal(useGame.getState().profiles[0], profile);
+  assert.equal(useGame.getState().screen, "camp");
+  assert.match(useGame.getState().importSave(JSON.stringify({ ascensionPlaytest: true, profiles: [profile] })), /only.*playtest/);
+  assert.equal(useGame.getState().profiles[0], profile);
+});

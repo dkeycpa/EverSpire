@@ -31,6 +31,13 @@ jobs:
       - run: npm run build:pages
         env:
           VITE_AUTH_ENABLED: "false"
+      - name: Build isolated Ascension playtest
+        run: npm run build:pages
+        env:
+          VITE_AUTH_ENABLED: "false"
+          VITE_EVER_SPIRE_ASCENSION_PLAYTEST: "true"
+      - name: Add playtest to site
+        run: cp -a dist/pages-playtest/client dist/pages/client/playtest
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/pages/client

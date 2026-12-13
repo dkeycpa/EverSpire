@@ -1,12 +1,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { injectGrokPwaHead, renderWebManifest } from "./grok-pwa-shared.mjs";
 
-const base = "/EverSpire/";
-const output = new URL("../dist/pages/client/", import.meta.url);
+const playtest = process.env.VITE_EVER_SPIRE_ASCENSION_PLAYTEST === "true";
+const base = playtest ? "/EverSpire/playtest/" : "/EverSpire/";
+const name = playtest ? "EverSpire Ascension Playtest" : "EverSpire";
+const output = new URL(playtest ? "../dist/pages-playtest/client/" : "../dist/pages/client/", import.meta.url);
 const index = new URL("index.html", output);
 const html = await readFile(index, "utf8");
 const head = injectGrokPwaHead(html.replaceAll(`href="${base}__grok/`, 'href="/__grok/'), {
-  appName: "EverSpire",
+  appName: name,
 });
 await writeFile(
   index,
@@ -14,8 +16,8 @@ await writeFile(
 );
 
 const manifest = JSON.parse(renderWebManifest());
-manifest.name = "EverSpire";
-manifest.short_name = "EverSpire";
+manifest.name = name;
+manifest.short_name = playtest ? "EverSpire Playtest" : "EverSpire";
 manifest.id = base;
 manifest.start_url = base;
 manifest.scope = base;

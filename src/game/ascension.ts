@@ -13,6 +13,8 @@ export const ASCENSION_CHALLENGES = [
   { name: "Dwindling Supplies", description: "Consumables can only be used between battles. Rest rooms still work." },
 ] as const;
 
+export const ASCENSION_PLAYTEST = import.meta.env.VITE_EVER_SPIRE_ASCENSION_PLAYTEST === "true";
+
 export const ASCENSION_MAX_LEVEL = ASCENSION_CHALLENGES.length;
 const FACTIONS: readonly FactionId[] = ["computer", "bandit", "goblin", "undead"];
 
@@ -47,6 +49,12 @@ export function recordStandardVictory(state: AscensionState | undefined, faction
   };
 }
 
+export function recordAscensionVictory(state: AscensionState | undefined, faction: FactionId, level: number): AscensionState | undefined {
+  const previous = state?.progress[faction];
+  if (!state || !previous || !levelInRange(level) || level !== previous.highestCompleted + 1 || level > highestUnlockedAscension(previous)) return state;
+  return { ...state, progress: { ...state.progress, [faction]: { ...previous, highestCompleted: level } } };
+}
+
 export function normalizeAscension(value: unknown, records: FightRecord[]): AscensionState {
   const raw = object(value);
   const savedProgress = object(raw.progress);
@@ -58,7 +66,7 @@ export function normalizeAscension(value: unknown, records: FightRecord[]): Asce
     const entry = object(savedProgress[id]);
     const highestCompleted = levelInRange(entry.highestCompleted) ? entry.highestCompleted : 0;
     const recordedVictory = records.some((record) =>
-      record.faction === id && record.kind === "boss" && record.level === 10 && record.outcome === "victory");
+      record.mode !== "ascension" && record.faction === id && record.kind === "boss" && record.level === 10 && record.outcome === "victory");
     if (entry.standardCleared === true || recordedVictory || highestCompleted > 0) {
       progress[id] = { standardCleared: true, highestCompleted };
     }

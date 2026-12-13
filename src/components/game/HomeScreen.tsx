@@ -1,8 +1,9 @@
+import { ASCENSION_PLAYTEST } from "@/game/ascension";
 import { publicAsset } from "@/lib/public-asset";
 import { Download, Trash2, Upload, BookOpen, Music2, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ROOM_NAMES } from "@/game/data";
-import { serializeSave } from "@/game/save";
+import { readStandardLedgerForPlaytest, serializeSave } from "@/game/save";
 import { useGame } from "@/game/store";
 import { GhostButton, Notice, Panel, PrimaryButton, SpireMark } from "./ui";
 
@@ -65,7 +66,7 @@ export function HomeScreen({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "everspire-ledger.json";
+    link.download = ASCENSION_PLAYTEST ? "everspire-ascension-playtest.json" : "everspire-ledger.json";
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -182,6 +183,7 @@ export function HomeScreen({
         </aside>
       </section>
 
+      {ASCENSION_PLAYTEST ? <p className="mx-4 text-sm text-primary">Ascension playtest · Separate ledger</p> : null}
       <Notice />
       {importError ? <p className="mt-3 text-sm text-danger" role="alert">{importError}</p> : null}
 
@@ -196,6 +198,12 @@ export function HomeScreen({
             <GhostButton type="button" onClick={download} disabled={profiles.length === 0}>
               <Download className="size-4" /> Export saves
             </GhostButton>
+            {ASCENSION_PLAYTEST && profiles.length === 0 ? (
+              <GhostButton type="button" onClick={() => {
+                const ledger = readStandardLedgerForPlaytest();
+                setImportError(ledger ? importSave(ledger) : "No regular save was found in this browser. You can import a save file instead.");
+              }}>Copy regular save</GhostButton>
+            ) : null}
             <GhostButton type="button" onClick={() => fileRef.current?.click()}>
               <Upload className="size-4" /> Import save
             </GhostButton>

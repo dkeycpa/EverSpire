@@ -151,6 +151,7 @@ export type FightStats = {
 };
 export type RunRoomStats = { level: number; kind: RoomKind; stats: FightStats };
 export type FightRecord = {
+  mode?: "ascension";
   faction: FactionId;
   level: number;
   combatRoom: number;
@@ -174,8 +175,15 @@ export type RunNode = {
   rewardClaimed?: boolean;
   fightStats?: FightStats;
 };
+export type AscensionReward =
+  | { kind: "gear"; choices: GearItemId[] }
+  | { kind: "summit"; choices: GearItemId[] };
+
 export type RunTree = {
   faction: FactionId;
+  /** Standard expeditions do not carry an Ascension level. */
+  ascensionLevel?: number;
+  ascensionReward?: AscensionReward;
   nodes: RunNode[];
   currentLevel: number;
   currentNodeId: string | null;
@@ -378,7 +386,7 @@ export type CombatEvent = {
   updates: CombatUpdate[];
 };
 
-export type Screen = "home" | "draft" | "points" | "camp" | "map" | "treasure" | "battle" | "ascend" | "codex";
+export type Screen = "home" | "draft" | "points" | "camp" | "map" | "treasure" | "battle" | "ascend" | "ascension-reward" | "codex";
 export type TaskMode = "none" | "shop" | "gifts" | "tonic";
 
 export type BattleOutcome = {

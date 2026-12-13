@@ -1,4 +1,4 @@
-import { recordStandardVictory } from "./ascension";
+import { recordAscensionVictory, recordStandardVictory } from "./ascension";
 import { characterLevel, experienceAward, FACTION_LEVEL, fighterGearStats, pointsOnLevel, ROOMS_PER_LEVEL, VICTORY_XP, xpRequired } from "./data";
 import type { BossReward, CardKind, ClassId, Combatant, FactionId, Fighter, GearItemId, PotionId, Profile } from "./types";
 import { eligibleGearForFaction, GEAR, pickTreasureGear, preferUnownedGear } from "./items";
@@ -105,6 +105,7 @@ export function applyVictory(
   faction: FactionId = "computer",
   pilfered = 0,
 ): { profile: Profile; credits: number; tonic: boolean; ascended: boolean; prize: string; xp: string; equipmentChoices: GearItemId[] } {
+  const ascensionLevel = profile.runTree?.ascensionLevel;
   const reward = roomReward(profile.campaignLevel, profile.room);
   const currentRunNode = profile.runTree?.nodes.find((node) => node.id === profile.runTree?.currentNodeId);
   const fightKind = currentRunNode?.kind ?? "fight";
@@ -115,7 +116,8 @@ export function applyVictory(
   const partyClasses = new Set((party.length ? party : profile.fighters).map((fighter) => fighter.classId));
   const lootLevel = currentRunNode?.level ?? Math.max(profile.campaignLevel, FACTION_LEVEL[faction]);
   const factionGear = freshGearFor(profile, eligibleGearForFaction(faction, partyClasses, lootLevel));
-  const bossReward = isBoss ? bossRewardFor(profile, allies, faction, lootLevel) : undefined;
+  const bossReward = isBoss && !ascensionLevel ? bossRewardFor(profile, allies, faction, lootLevel) : undefined;
+  const summitGear = isBoss && ascensionLevel ? pickTreasureGear(factionGear, lootLevel, 1, 2) : undefined;
   const equipmentChoices = isRewardFight ? gearChoices(factionGear, lootLevel, isElite ? 1 : 2) : [];
   const credits = reward.credits + Math.max(0, stolen);
   const finished = profile.runTree
@@ -129,7 +131,7 @@ export function applyVictory(
     let hp = fighter.hp;
     if (unit) hp = unit.alive ? Math.min(statsBefore.hp, unit.hp) : Math.max(1, unit.recovery || 1);
     let next = fighter;
-    if (unit) {
+    if (unit && !ascensionLevel) {
       const amount = experienceAward(levelBefore, FACTION_LEVEL[faction], VICTORY_XP[faction]);
       const granted = grantXp(fighter, amount);
       next = granted.fighter;
@@ -144,7 +146,9 @@ export function applyVictory(
     const choiceNames = equipmentChoices.map((id) => GEAR.find((item) => item.id === id)?.name ?? "gear");
     prizeParts.push(`Choose one piece of equipment: ${choiceNames.join(" or ")}`);
   }
-  if (isBoss) prizeParts.push("Boss cache awaits: choose one piece of gear, one 250-credit card, or 250 credits");
+  if (isBoss) prizeParts.push(ascensionLevel
+    ? "Summit cache awaits: choose equipment or 250 credits"
+    : "Boss cache awaits: choose one piece of gear, one 250-credit card, or 250 credits");
   const prize = prizeParts.length ? `Fight rewards: ${prizeParts.join(" · ")}.` : "";
   const deck = profile.deck;
   return {
@@ -163,7 +167,15 @@ export function applyVictory(
       room: profile.runTree ? profile.room : finished ? 1 : profile.room + 1,
       fighters,
       deck,
-      ascension: finished ? recordStandardVictory(profile.ascension, faction) : profile.ascension,
+      ascension: finished
+        ? ascensionLevel ? recordAscensionVictory(profile.ascension, faction, ascensionLevel) : recordStandardVictory(profile.ascension, faction)
+        : profile.ascension,
+      runTree: ascensionLevel && currentRunNode && profile.runTree ? {
+        ...profile.runTree,
+        completedNodeIds: [...new Set([...profile.runTree.completedNodeIds, currentRunNode.id])],
+        ascensionReward: finished ? { kind: "summit", choices: summitGear ? [summitGear.id] : [] }
+          : equipmentChoices.length ? { kind: "gear", choices: equipmentChoices } : undefined,
+      } : profile.runTree,
       bossReward: finished && bossReward ? bossReward : finished ? undefined : profile.bossReward,
       banditPrize: profile.banditPrize,
       prizeNote: prize,

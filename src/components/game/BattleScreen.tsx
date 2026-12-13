@@ -330,7 +330,7 @@ export function BattleScreen() {
     <main className="battle-screen flex h-[100dvh] w-full flex-col overflow-hidden px-3 py-2 sm:px-5">
       <TopBar
         onBack={assigning ? retreat : undefined}
-        backLabel="Retreat"
+        backLabel={profile.runTree?.ascensionLevel ? "Retreat to trail" : "Retreat"}
         menu={[
           { id: "briefing", label: "Briefing", onClick: () => setBriefingOpen(true) },
           { id: "log", label: "Battle log", onClick: () => setLogOpen(true) },
@@ -341,6 +341,7 @@ export function BattleScreen() {
           <h1 className="font-display text-xl sm:text-2xl">
             {runNode ? `Room Level ${runNode.level} · ${runNode.kind === "boss" ? "Boss" : runNode.kind === "elite" ? "Elite" : "Fight"}` : `Level ${battle.level}, Room ${battle.room}`}
           </h1>
+          {profile.runTree?.ascensionLevel ? <p className="text-xs text-primary">Ascension playtest · Level {profile.runTree.ascensionLevel}</p> : null}
           <p className="text-xs text-muted">
             {runNode ? `${runNode.kind === "boss" ? "The summit stands before you" : runNode.kind === "elite" ? "An elite band blocks the route" : "A fight on the trail"} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}` : `${ROOM_NAMES[battle.room]} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}`}
           </p>
@@ -649,7 +650,7 @@ export function BattleScreen() {
               disabled={Boolean(battle.outcome.equipmentChoices?.length && !battle.outcome.equipmentClaimed)}
               onClick={continueAfter}
             >
-              {profile?.runTree ? battle.outcome?.ascended ? "Finish the expedition" : "Return to scout map" : "Return to camp"}
+              {profile.runTree?.ascensionReward ? "Choose reward" : profile?.runTree ? battle.outcome?.ascended ? "Finish the expedition" : "Return to scout map" : "Return to camp"}
             </PrimaryButton>
           </div>
         </div>
