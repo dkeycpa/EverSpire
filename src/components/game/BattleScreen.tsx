@@ -333,6 +333,7 @@ export function BattleScreen() {
         backLabel={profile.runTree?.ascensionLevel ? "Retreat to trail" : "Retreat"}
         menu={[
           { id: "briefing", label: "Briefing", onClick: () => setBriefingOpen(true) },
+          ...(profile.runTree?.ascensionDeck ? [{ id: "ascension-deck", label: "Ascension deck", onClick: () => setOpenPile("deck") }] : []),
           { id: "log", label: "Battle log", onClick: () => setLogOpen(true) },
         ]}
       />
@@ -431,7 +432,8 @@ export function BattleScreen() {
         />
       </div>
       <DeckPiles
-        deck={profile.deck}
+        deck={profile.runTree?.ascensionDeck?.cards ?? profile.deck}
+        deckTitle={profile.runTree?.ascensionDeck ? "Ascension deck" : undefined}
         draw={battle.draw}
         discard={battle.discard}
         exhausted={battle.exhausted}

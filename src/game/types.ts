@@ -1,3 +1,4 @@
+import type { AscensionDeck, AscensionStoreOffer } from "./ascensionDeck";
 import type { AscensionState } from "./ascension";
 
 export const ATTRIBUTES = [
@@ -167,6 +168,8 @@ export type RunNode = {
   links: string[];
   hidden: boolean;
   storeCardId?: CardKind;
+  ascensionStoreCards?: AscensionStoreOffer[];
+  ascensionTreasureCard?: CardKind;
   storeCardBought?: boolean;
   storeGearId?: GearItemId;
   storeGearBought?: boolean;
@@ -176,13 +179,14 @@ export type RunNode = {
   fightStats?: FightStats;
 };
 export type AscensionReward =
-  | { kind: "gear"; choices: GearItemId[] }
+  | { kind: "gear"; choices: GearItemId[]; cards?: CardKind[] }
   | { kind: "summit"; choices: GearItemId[] };
 
 export type RunTree = {
   faction: FactionId;
   /** Standard expeditions do not carry an Ascension level. */
   ascensionLevel?: number;
+  ascensionDeck?: AscensionDeck;
   ascensionReward?: AscensionReward;
   nodes: RunNode[];
   currentLevel: number;

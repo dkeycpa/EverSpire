@@ -1,3 +1,4 @@
+import { AscensionCardDetails } from "./AscensionCards";
 import { GearRewardDialog } from "./EquipmentPanel";
 import { Coins, Gem, PackageOpen, Sparkles } from "lucide-react";
 import { useGame, useProfile } from "@/game/store";
@@ -32,6 +33,13 @@ export function TreasureScreen() {
           <p className="treasure-room-eyebrow"><Sparkles size={14} /> LEVEL {node.level} · TREASURE ROOM</p>
           <h1>A Scout’s lucky find</h1>
           <p className="treasure-room-copy">Among the old provisions, you find one prize worth carrying. Choose one and leave the rest behind.</p>
+          {profile.runTree?.ascensionDeck && node.ascensionTreasureCard ? (
+            <div className="mb-3 rounded-lg border border-border p-3">
+              <AscensionCardDetails kind={node.ascensionTreasureCard} rank={profile.runTree.ascensionDeck.rank}>
+                <GhostButton type="button" onClick={() => claimTreasure("card")}>Take Ascension card</GhostButton>
+              </AscensionCardDetails>
+            </div>
+          ) : null}
           <div className="treasure-choice-grid">
           {item ? <GearRewardDialog trigger={gearTrigger} fighters={profile.fighters} item={item.id} onClaim={(_, fighterId) => claimTreasure("item", fighterId)} /> : null}
             <button type="button" className="treasure-choice" onClick={() => claimTreasure("potion")}>

@@ -1,3 +1,4 @@
+import { ascensionCardOffers } from "./ascensionDeck";
 import { recordAscensionVictory, recordStandardVictory } from "./ascension";
 import { characterLevel, experienceAward, FACTION_LEVEL, fighterGearStats, pointsOnLevel, ROOMS_PER_LEVEL, VICTORY_XP, xpRequired } from "./data";
 import type { BossReward, CardKind, ClassId, Combatant, FactionId, Fighter, GearItemId, PotionId, Profile } from "./types";
@@ -119,6 +120,7 @@ export function applyVictory(
   const bossReward = isBoss && !ascensionLevel ? bossRewardFor(profile, allies, faction, lootLevel) : undefined;
   const summitGear = isBoss && ascensionLevel ? pickTreasureGear(factionGear, lootLevel, 1, 2) : undefined;
   const equipmentChoices = isRewardFight ? gearChoices(factionGear, lootLevel, isElite ? 1 : 2) : [];
+  const eliteCards = ascensionLevel && isElite ? ascensionCardOffers(profile.fighters, 3) : [];
   const credits = reward.credits + Math.max(0, stolen);
   const finished = profile.runTree
     ? currentRunNode?.level === 10 && currentRunNode.kind === "boss"
@@ -174,7 +176,7 @@ export function applyVictory(
         ...profile.runTree,
         completedNodeIds: [...new Set([...profile.runTree.completedNodeIds, currentRunNode.id])],
         ascensionReward: finished ? { kind: "summit", choices: summitGear ? [summitGear.id] : [] }
-          : equipmentChoices.length ? { kind: "gear", choices: equipmentChoices } : undefined,
+          : equipmentChoices.length || eliteCards.length ? { kind: "gear", choices: equipmentChoices, cards: eliteCards.length ? eliteCards : undefined } : undefined,
       } : profile.runTree,
       bossReward: finished && bossReward ? bossReward : finished ? undefined : profile.bossReward,
       banditPrize: profile.banditPrize,

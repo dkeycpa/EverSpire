@@ -20,6 +20,7 @@ function summary(cards: CardInst[]): string {
 
 export function DeckPiles({
   deck,
+  deckTitle = "Whole deck",
   draw,
   discard,
   exhausted = [],
@@ -30,6 +31,7 @@ export function DeckPiles({
   onOpenChange,
 }: {
   deck: CardInst[];
+  deckTitle?: string;
   /** Null outside a fight. An empty array is an emptied pile. */
   draw: CardInst[] | null;
   discard: CardInst[] | null;
@@ -66,7 +68,7 @@ export function DeckPiles({
     draw: "Draw pile",
     discard: "Discard pile",
     exhausted: "Exhausted pile",
-    deck: "Whole deck",
+    deck: deckTitle,
   };
 
   function place(card: CardInst): string | null {
@@ -80,6 +82,7 @@ export function DeckPiles({
   function blurb(): string {
     if (!open) return "";
     if (open === "deck") {
+      if (deckTitle === "Ascension deck") return "Cards available for this expedition.";
       return inFight
         ? "Every card you own. Order is hidden. Tags show where each card sits this round."
         : "Every card you own, including ones bought from the quartermaster.";

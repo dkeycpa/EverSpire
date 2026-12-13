@@ -338,9 +338,10 @@ function resolveAlly(
   gains: { id: string; amount: number }[],
   raisedCorpses: Combatant[],
   level: number,
+  ascensionCardRank?: number,
 ): number {
   const printed = cardRank(card);
-  const rank = effectiveRank(printed, actor.characterLevel ?? 1);
+  const rank = ascensionCardRank ?? effectiveRank(printed, actor.characterLevel ?? 1);
   if (card.kind === "fear") {
     if (actor.fearCardUid !== card.uid) return 0;
     delete actor.fearCardUid;
@@ -1771,6 +1772,7 @@ export function simulateRound(
   gifts: Record<string, string> = {},
   enemyAttackMultiplier = 1,
   enemyHpMultiplier = 1,
+  ascensionCardRank?: number,
 ): RoundResult {
   const allies: Combatant[] = alliesIn.map(cloneCombatant);
   const enemies = enemiesIn.map((unit) => ({
@@ -1870,7 +1872,7 @@ export function simulateRound(
     const actor = allies.find((unit) => unit.id === action.fighterId);
     if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
     const start = events.length;
-    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level);
+    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level, ascensionCardRank);
     stripFallenMends(allies, events);
     if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRank(action.card), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
   }
@@ -1902,7 +1904,7 @@ export function simulateRound(
     if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
     const target = chosenFoe(enemies, roundAims[actor.id]);
     const start = events.length;
-    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level);
+    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level, ascensionCardRank);
     if (target?.alive && target.stunned && events.slice(start).some((event) => event.targetId === target.id && event.kind === "info")) grappledTargets.add(target.id);
     stripFallenMends(allies, events);
     if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRank(action.card), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
@@ -1928,7 +1930,7 @@ export function simulateRound(
     if (action.card.kind === "root") continue;
     if (action.card.kind === "grappling") continue;
     const from = events.length;
-    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level);
+    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, level, ascensionCardRank);
     if (events.length === from) {
       const reason = living(enemies).length === 0 ? "the battle is already won" : "there is no available target";
       events.push({ kind: "info", text: `${actor.name}'s turn with ${CARD_INFO[action.card.kind].name} passes; ${reason}.`, sourceId: actor.id, updates: [snap(actor)] });

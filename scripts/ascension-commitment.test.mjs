@@ -24,6 +24,7 @@ after(async () => {
 const { loadSave, normalizeProfile, serializeSave } = await server.ssrLoadModule("/src/game/save.ts");
 const { useGame } = await server.ssrLoadModule("/src/game/store.ts");
 const { highestUnlockedAscension } = await server.ssrLoadModule("/src/game/ascension.ts");
+const { ASCENSION_BASE_CARDS, eligibleAscensionCards } = await server.ssrLoadModule("/src/game/ascensionDeck.ts");
 const { applyVictory } = await server.ssrLoadModule("/src/game/progress.ts");
 
 const storage = new Map();
@@ -72,6 +73,14 @@ function win({ usePotion = false } = {}) {
   const battle = useGame.getState().battle;
   assert.equal(battle.phase, "assign");
   const wizard = battle.allies.find((unit) => unit.classId === "wizard");
+  const wave = [...battle.hand, ...battle.draw].find((card) => card.kind === "scorching-wave");
+  assert.ok(wave);
+  if (!battle.hand.includes(wave)) {
+    const swapped = battle.hand[0];
+    useGame.setState({ battle: { ...battle, hand: [wave, ...battle.hand.slice(1)], draw: battle.draw.map((card) => card.uid === wave.uid ? swapped : card) } });
+  }
+  useGame.getState().selectCard(wave.uid);
+  if (!useGame.getState().battle.selectedUid) useGame.getState().selectCard(wave.uid);
   useGame.getState().assignTo(wizard.id);
   if (usePotion) useGame.getState().armPotion(wizard.id, 0);
   useGame.getState().commit();
@@ -89,7 +98,7 @@ function reopen() {
 
 test("the attempt persists its faction and rank, and abandonment retains spent credits and equipment", () => {
   const initial = setup();
-  useGame.getState().startAscension();
+  useGame.getState().startAscension(["scorching-wave"]);
   assert.equal(current().runTree.ascensionLevel, 1);
   assert.equal(current().runTree.faction, "computer");
   useGame.getState().setFaction("bandit");
@@ -120,7 +129,7 @@ test("the attempt persists its faction and rank, and abandonment retains spent c
 test("regular and elite rewards are resumable, do not award XP, and cannot pay twice", () => {
   for (const kind of ["fight", "elite"]) {
     const initial = setup();
-    useGame.getState().startAscension();
+    useGame.getState().startAscension(["scorching-wave"]);
     routeTo(kind);
     win({ usePotion: true });
     assert.equal(current().runTree.ascensionReward.kind, "gear");
@@ -140,6 +149,7 @@ test("regular and elite rewards are resumable, do not award XP, and cannot pay t
       initial.fighters.map(({ xp, level, unspent }) => ({ xp, level, unspent })));
     assert.equal(current().fighters.find((fighter) => fighter.id === "wizard").backpack[0], null);
     assert.deepEqual(current().deck, initial.deck);
+    if (kind === "elite") useGame.getState().claimAscensionEliteCard(null);
     useGame.getState().abandonAscension();
     assert.equal(current().fighters.find((fighter) => fighter.id === "wizard").backpack[0], null);
     assert.ok(current().itemStash.includes(item));
@@ -148,7 +158,7 @@ test("regular and elite rewards are resumable, do not award XP, and cannot pay t
 
 test("summit completion survives reload, unlocks one faction and awards only one cache", () => {
   const initial = setup();
-  useGame.getState().startAscension();
+  useGame.getState().startAscension(["scorching-wave"]);
   routeTo("boss");
   win();
   assert.equal(current().runTree.ascensionReward.kind, "summit");
@@ -168,7 +178,7 @@ test("summit completion survives reload, unlocks one faction and awards only one
   assert.equal(current().runTree, undefined);
 
   const profile = current();
-  useGame.getState().startAscension();
+  useGame.getState().startAscension(["scorching-wave"]);
   routeTo("boss");
   win();
   assert.equal(current().ascension.progress.computer.highestCompleted, profile.ascension.progress.computer.highestCompleted);
@@ -185,7 +195,7 @@ test("Standard victories still award experience", () => {
 
 test("an Ascension Rest room heals without opening village services", () => {
   setup();
-  useGame.getState().startAscension();
+  useGame.getState().startAscension(["scorching-wave"]);
   const profile = current();
   const first = profile.runTree.nodes.find((node) => node.level === 1);
   const fighters = profile.fighters.map((fighter) => ({
@@ -202,4 +212,136 @@ test("an Ascension Rest room heals without opening village services", () => {
   assert.equal(current().runTree.ascensionLevel, 1);
   assert.ok(current().runTree.completedNodeIds.includes(first.id));
   assert.ok(current().fighters.every((fighter) => fighter.hp > 1));
+});
+
+test("base deck and optional selection use the highest participating rank without touching Standard", () => {
+  const profile = setup();
+  const company = { ...profile, fighters: profile.fighters.map((fighter, index) => ({ ...fighter, level: index === 1 ? 12 : 1 })) };
+  useGame.setState({ profiles: [company] });
+  assert.ok(eligibleAscensionCards(company.fighters, true).includes("taunt"));
+  assert.ok(eligibleAscensionCards(company.fighters, true).includes("scorching-wave"));
+  assert.ok(!eligibleAscensionCards(company.fighters, true).includes("enfeeble"));
+  for (const invalid of [["taunt", "taunt"], ["melee"], ["enfeeble"], ["taunt", "scorching-wave", "old-toby"]]) {
+    useGame.getState().startAscension(invalid);
+    assert.equal(current().runTree, undefined);
+  }
+  for (const optional of [[], ["taunt"], ["taunt", "scorching-wave"]]) {
+    useGame.getState().startAscension(optional);
+    const deck = current().runTree.ascensionDeck;
+    assert.deepEqual(deck.cards.map((card) => card.kind), [...ASCENSION_BASE_CARDS, ...optional]);
+    assert.ok(deck.cards.every((card) => card.rank === 12));
+    assert.equal(current().credits, company.credits);
+    assert.deepEqual(current().deck, company.deck);
+    useGame.getState().abandonAscension();
+    assert.equal(current().runTree, undefined);
+  }
+});
+
+test("store offers survive reload and purchases and removals affect only the temporary deck", () => {
+  const initial = setup();
+  useGame.getState().startAscension(["taunt"]);
+  routeTo("store");
+  useGame.getState().ensureRunStoreStock();
+  const store = () => current().runTree.nodes.find((node) => node.id === current().runTree.currentNodeId);
+  const stock = store().ascensionStoreCards;
+  assert.equal(stock.length, 3);
+  assert.equal(new Set(stock.map((offer) => offer.kind)).size, 3);
+  assert.ok(stock.every(({ kind }) => eligibleAscensionCards(current().fighters).includes(kind)));
+  reopen();
+  assert.deepEqual(store().ascensionStoreCards, stock);
+  const kind = stock[0].kind;
+  const beforeCount = current().runTree.ascensionDeck.cards.filter((card) => card.kind === kind).length;
+  useGame.getState().buyAscensionCard(kind);
+  useGame.getState().buyAscensionCard(kind);
+  assert.equal(current().credits, 750);
+  assert.equal(current().runTree.ascensionDeck.cards.filter((card) => card.kind === kind).length, beforeCount + 1);
+  assert.equal(store().ascensionStoreCards[0].bought, true);
+  assert.equal(current().runTree.ascensionDeck.cards.at(-1).rank, current().runTree.ascensionDeck.rank);
+  const [a, b] = current().runTree.ascensionDeck.cards.filter((card) => card.kind === "block");
+  useGame.getState().removeAscensionCard(a.uid);
+  useGame.getState().removeAscensionCard(a.uid);
+  assert.equal(current().credits, 650);
+  reopen();
+  assert.equal(current().runTree.ascensionDeck.removals, 1);
+  assert.ok(!current().runTree.ascensionDeck.cards.some((card) => card.uid === a.uid));
+  useGame.getState().removeAscensionCard(b.uid);
+  assert.equal(current().credits, 525);
+  assert.equal(current().removals, initial.removals);
+  assert.deepEqual(current().deck, initial.deck);
+  const acts = current().runTree.ascensionDeck.cards.filter((card) => ["melee", "ranged"].includes(card.kind));
+  for (const card of acts.slice(0, -1)) {
+    useGame.setState({ profiles: [{ ...current(), credits: 1000 }] });
+    useGame.getState().removeAscensionCard(card.uid);
+  }
+  const before = current().credits;
+  useGame.getState().removeAscensionCard(acts.at(-1).uid);
+  assert.equal(current().credits, before);
+  useGame.getState().abandonAscension();
+  useGame.getState().startAscension([]);
+  assert.equal(current().runTree.ascensionDeck.removals, 0);
+});
+
+test("treasure and Elite cards are awarded once and remain independent of gear rewards", () => {
+  const initial = setup();
+  useGame.getState().startAscension(["scorching-wave"]);
+  routeTo("treasure");
+  const tree = current().runTree;
+  useGame.setState({ screen: "treasure", profiles: [{
+    ...current(), runTree: { ...tree, nodes: tree.nodes.map((node) => node.id === tree.currentNodeId ? { ...node, ascensionTreasureCard: "melee" } : node) },
+  }] });
+  const kindCount = () => current().runTree.ascensionDeck.cards.filter((card) => card.kind === "melee").length;
+  useGame.getState().claimTreasure("card");
+  useGame.getState().claimTreasure("card");
+  assert.equal(kindCount(), 3);
+  assert.equal(current().runTree.ascensionDeck.cards.at(-1).rank, current().runTree.ascensionDeck.rank);
+  routeTo("elite");
+  // Reuse another room on the same floor for this independent reward transaction.
+  const active = current().runTree;
+  useGame.setState({ profiles: [{ ...current(), runTree: { ...active, completedNodeIds: [] } }] });
+  win();
+  const reward = current().runTree.ascensionReward;
+  assert.equal(reward.cards.length, 3);
+  reopen();
+  assert.deepEqual(current().runTree.ascensionReward.cards, reward.cards);
+  const credit = current().credits;
+  useGame.getState().claimAscensionReward(null);
+  useGame.getState().claimAscensionReward(null);
+  assert.equal(current().credits, credit + 75);
+  assert.equal(useGame.getState().screen, "ascension-reward");
+  const length = current().runTree.ascensionDeck.cards.length;
+  useGame.getState().claimAscensionEliteCard(reward.cards[0]);
+  useGame.getState().claimAscensionEliteCard(reward.cards[0]);
+  assert.equal(current().runTree.ascensionDeck.cards.length, length + 1);
+  assert.equal(current().runTree.ascensionDeck.cards.at(-1).rank, current().runTree.ascensionDeck.rank);
+  assert.equal(useGame.getState().screen, "map");
+  assert.deepEqual(current().deck, initial.deck);
+});
+
+test("legacy active playtest saves receive a base deck without adding completion or touching Standard", () => {
+  const initial = setup();
+  useGame.getState().startAscension(["taunt"]);
+  const saved = current();
+  const restored = normalizeProfile({ ...saved, runTree: { ...saved.runTree, ascensionDeck: undefined } }, "computer");
+  assert.deepEqual(restored.runTree.ascensionDeck.cards.map((card) => card.kind), [...ASCENSION_BASE_CARDS]);
+  assert.deepEqual(restored.deck, initial.deck);
+  assert.deepEqual(restored.ascension.progress, initial.ascension.progress);
+});
+
+test("Ascension combat uses company rank while Standard keeps the individual cap and reshuffling still works", async () => {
+  const { allyFromFighter } = await server.ssrLoadModule("/src/game/data.ts");
+  const { simulateRound, drawCards } = await server.ssrLoadModule("/src/game/combat.ts");
+  const profile = setup();
+  const [first, second] = profile.fighters;
+  const unit = { ...allyFromFighter(first), blockPower: 100, characterLevel: 1 };
+  const enemy = { ...allyFromFighter(second), id: "enemy", side: "enemy", melee: 0, ai: "strike" };
+  const card = { kind: "block", rank: 12, uid: "block", no: 1 };
+  const assignments = [{ fighterId: unit.id, card }];
+  const standard = simulateRound([unit], [enemy], assignments);
+  const ascension = simulateRound([unit], [enemy], assignments, {}, {}, 1, 1, 0, {}, {}, 1, 1, 12);
+  const barrier = (round) => round.events.find((event) => event.kind === "block" && event.sourceId === unit.id).amount;
+  assert.equal(barrier(standard), 100);
+  assert.equal(barrier(ascension), 650);
+  const drawn = drawCards([], [card], 5);
+  assert.deepEqual(drawn.drawn, [card]);
+  assert.equal(drawn.reshuffled, true);
 });

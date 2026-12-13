@@ -121,20 +121,30 @@ export function scaledMana(base: number, rank: number): number {
   return Math.max(0, Math.round(base * manaFactor(rank)));
 }
 
-const CARD_ONLY: Partial<Record<CardKind, string>> = {
-  "give-blood": "Necromancer",
-  "take-blood": "Necromancer",
-  resurrect: "Cleric, Shaman, or Necromancer",
-  grappling: "Warrior or Paladin",
-  enfeeble: "Shaman",
-  root: "Caster or Healer",
-  backstab: "Rogue",
-  "piercing-wind": "Ranger",
-  "scorching-wave": "Wizard",
+const CARD_CLASSES: Partial<Record<CardKind, readonly ClassId[]>> = {
+  "give-blood": ["necromancer"],
+  "take-blood": ["necromancer"],
+  resurrect: ["cleric", "shamon", "necromancer"],
+  grappling: ["warrior", "paladin"],
+  enfeeble: ["shamon"],
+  root: ["wizard", "necromancer", "cleric", "shamon"],
+  backstab: ["rogue"],
+  "piercing-wind": ["ranger"],
+  "scorching-wave": ["wizard"],
 };
 
 export function cardOnly(kind: CardKind): string | null {
-  return CARD_ONLY[kind] ?? null;
+  const classes = CARD_CLASSES[kind];
+  if (!classes) return null;
+  if (kind === "root") return "Caster or Healer";
+  const names = classes.map((classId) => CLASSES[classId].name);
+  if (names.length === 1) return names[0]!;
+  if (names.length === 2) return names.join(" or ");
+  return `${names.slice(0, -1).join(", ")}, or ${names.at(-1)}`;
+}
+
+export function cardUsableBy(kind: CardKind, classId: ClassId): boolean {
+  return kind !== "fear" && (CARD_CLASSES[kind]?.includes(classId) ?? true);
 }
 
 export function cardManaCost(kind: CardKind, rank = 1): number | null {

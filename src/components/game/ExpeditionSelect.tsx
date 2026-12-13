@@ -1,12 +1,12 @@
 import { ASCENSION_CHALLENGES, ASCENSION_PLAYTEST, DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension } from "@/game/ascension";
 import { useGame } from "@/game/store";
 import type { Profile } from "@/game/types";
+import { AscensionPreparation } from "./AscensionCards";
 import { FactionSelect } from "./FactionSelect";
 import { PrimaryButton } from "./ui";
 
 export function ExpeditionSelect({ profile }: { profile: Profile }) {
   const standardFaction = useGame((state) => state.faction);
-  const startAscension = useGame((state) => state.startAscension);
   const openRunMap = useGame((state) => state.openRunMap);
   const setSelection = useGame((state) => state.setAscensionSelection);
   const selection = profile.ascension?.selection ?? DEFAULT_ASCENSION_SELECTION;
@@ -58,7 +58,7 @@ export function ExpeditionSelect({ profile }: { profile: Profile }) {
         <section className="mt-3 grid gap-2 rounded-lg border border-border bg-surface p-3" aria-label="Ascension challenges">
           <p id="village-ascension-status" className="text-sm text-muted">
             {unlocked ? ASCENSION_PLAYTEST
-              ? profile.runTree ? "Finish the open Standard expedition before starting the playtest." : "Private playtest. Uses a copy of your Standard deck with difficulty modifiers off. Progress stays in this playtest ledger."
+              ? profile.runTree ? "Finish the open Standard expedition before starting the playtest." : "This playtest uses a temporary Ascension deck. Difficulty modifiers are off and progress stays in this playtest ledger."
               : "Ascension departures are coming soon." : "Defeat this faction’s final boss in a Standard Expedition to unlock Level 1."}
           </p>
           <h2 className="font-display text-lg">{unlocked ? `Level ${level} challenges` : "Level 1 challenge preview"}</h2>
@@ -71,9 +71,7 @@ export function ExpeditionSelect({ profile }: { profile: Profile }) {
             ))}
           </ol>
           {ASCENSION_PLAYTEST && unlocked > 0 ? (
-            <PrimaryButton type="button" className="justify-center sm:justify-self-start" disabled={Boolean(profile.runTree)} onClick={startAscension}>
-              Begin Ascension Level {level} playtest
-            </PrimaryButton>
+            <AscensionPreparation fighters={profile.fighters} level={level} disabled={Boolean(profile.runTree)} />
           ) : null}
         </section>
       ) : null}

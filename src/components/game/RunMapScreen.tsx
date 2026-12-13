@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
 import { CARD_INFO, CARD_KINDS, deckCounts, removalCost } from "@/game/data";
 import { gearById, gearDescription } from "@/game/items";
@@ -8,6 +8,8 @@ import type { RoomKind, RunNode } from "@/game/types";
 import { GhostButton, PrimaryButton } from "./ui";
 import { WornCard } from "./WornCard";
 import { ExpeditionEquipment, StoreGearComparison } from "./EquipmentPanel";
+import { AscensionCardStore } from "./AscensionCards";
+import { DeckPiles } from "./PileDialog";
 import { AbandonAscension } from "./AbandonAscension";
 import { FightStatsLines } from "./FightStatsLines";
 
@@ -36,6 +38,7 @@ function nodeY(level: number) {
 }
 
 export function RunMapScreen() {
+  const [deckOpen, setDeckOpen] = useState(false);
   const profile = useProfile();
   const faction = useGame((state) => state.faction);
   const notice = useGame((state) => state.notice);
@@ -50,8 +53,8 @@ export function RunMapScreen() {
   const nodesByLevel = useMemo(() => Array.from({ length: 10 }, (_, index) =>
     tree?.nodes.filter((node) => node.level === index + 1) ?? []), [tree?.nodes]);
   useEffect(() => {
-    if (activeNode?.kind === "store" && ((!tree?.ascensionLevel && !activeNode.storeCardId) || !activeNode.storeGearId)) ensureRunStoreStock();
-  }, [activeNode?.id, activeNode?.kind, activeNode?.storeCardId, activeNode?.storeGearId, ensureRunStoreStock, tree?.ascensionLevel]);
+    if (activeNode?.kind === "store" && ((tree?.ascensionLevel ? !activeNode.ascensionStoreCards : !activeNode.storeCardId) || !activeNode.storeGearId)) ensureRunStoreStock();
+  }, [activeNode?.id, activeNode?.kind, activeNode?.storeCardId, activeNode?.storeGearId, activeNode?.ascensionStoreCards, ensureRunStoreStock, tree?.ascensionLevel]);
   if (!profile || !tree) return null;
   const current = tree.nodes.find((node) => node.id === tree.currentNodeId) ?? null;
   const selected = tree.nodes.find((node) => node.id === tree.selectedNodeId) ?? null;
@@ -91,11 +94,14 @@ export function RunMapScreen() {
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <p className="text-sm text-primary">Ascension playtest · Level {tree.ascensionLevel} · No XP</p>
               <GhostButton type="button" onClick={goHome}>Save and exit</GhostButton>
+              {tree.ascensionDeck ? <GhostButton type="button" onClick={() => setDeckOpen(true)}>Ascension deck ({tree.ascensionDeck.cards.length})</GhostButton> : null}
             </div>
           ) : null}
         </div>
       </section>
 
+      {tree.ascensionDeck ? <DeckPiles deck={tree.ascensionDeck.cards} deckTitle="Ascension deck" draw={null} discard={null}
+        hideButtons openPile={deckOpen ? "deck" : null} onOpenChange={(pile) => setDeckOpen(pile === "deck")} /> : null}
       <section className="run-map-layout" aria-label="Scouting map and route controls">
         <div className="run-map-paper-wrap">
           <div className="run-map-paper">
@@ -192,7 +198,9 @@ export function RunMapScreen() {
                         </div>
                       </div>
                     ) : <p className="mt-1 text-xs text-muted">The quartermaster has no cards to offer.</p>}
-                  </article> : <p className="text-xs text-muted">Card services are unavailable in this playtest.</p>}
+                  </article> : tree.ascensionDeck ? (
+                    <AscensionCardStore key={current.id} deck={tree.ascensionDeck} node={current} fighters={profile.fighters} credits={profile.credits} />
+                  ) : null}
 
                   <article className="rounded-lg border border-[#b79051]/30 bg-black/20 p-2">
                     <p className="text-[9px] font-bold uppercase tracking-[.14em] text-primary">A piece of field gear</p>

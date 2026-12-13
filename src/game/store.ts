@@ -1,3 +1,4 @@
+import { addAscensionCard, ASCENSION_STORE_CARD_PRICE, ascensionCardOffers, ascensionRemovalCost, canRemoveAscensionCard, eligibleAscensionCards, makeAscensionDeck } from "./ascensionDeck";
 import { ASCENSION_PLAYTEST, DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension, type AscensionSelection } from "./ascension";
 import { create } from "zustand";
 import { assignCard, dealHand, marchIn, setBatchAudio, setMuted, sfx, sfxAvatarAction, sfxForEvent, unlockAudio } from "./audio";
@@ -177,12 +178,15 @@ type GameState = {
   startBattle: () => void;
   setAscensionSelection: (change: Partial<AscensionSelection>) => void;
   openRunMap: () => void;
-  startAscension: () => void;
+  startAscension: (optional?: CardKind[]) => void;
+  claimAscensionEliteCard: (kind: CardKind | null) => void;
+  buyAscensionCard: (kind: CardKind) => void;
+  removeAscensionCard: (uid: string) => void;
   abandonAscension: () => void;
   claimAscensionReward: (itemId: GearItemId | null, fighterId?: string) => void;
   activateRunNode: (nodeId: string) => void;
   enterRunNode: () => void;
-  claimTreasure: (choice: "item" | "potion" | "credits", fighterId?: string) => void;
+  claimTreasure: (choice: "item" | "potion" | "credits" | "card", fighterId?: string) => void;
   claimBossReward: (choice: "item" | "card" | "credits", fighterId?: string) => void;
   claimFightGear: (itemId: GearItemId | null, fighterId?: string) => void;
   equipGear: (fighterId: string, slot: GearSlot, itemId: GearItemId | "") => void;
@@ -935,7 +939,7 @@ export const useGame = create<GameState>((set, get) => {
       set({ screen: "map", battle: null, task: "none", notice: null });
     },
 
-    startAscension: () => {
+    startAscension: (optional = []) => {
       if (!ASCENSION_PLAYTEST) return;
       const state = get();
       const profile = activeProfile(state);
@@ -948,7 +952,10 @@ export const useGame = create<GameState>((set, get) => {
         set({ notice: "Finish the open Standard expedition or its cache before beginning this playtest." });
         return;
       }
-      const runTree = { ...createRunTree(faction), ascensionLevel: selection.level };
+      if (profile.fighters.filter((fighter) => fighter.slot != null).length !== PARTY_SIZE) return;
+      const eligible = eligibleAscensionCards(profile.fighters, true);
+      if (optional.length > 2 || new Set(optional).size !== optional.length || optional.some((kind) => !eligible.includes(kind))) return;
+      const runTree = { ...createRunTree(faction), ascensionLevel: selection.level, ascensionDeck: makeAscensionDeck(profile.fighters, optional) };
       const profiles = state.profiles.map((entry) => entry.id === profile.id ? touch(entry, {
         runTree, room: 1, fightRecords: [], fightLog: [], lastFightStats: undefined,
         completedRunStats: undefined, completedRoomStats: undefined, bossReward: undefined,
@@ -976,21 +983,37 @@ export const useGame = create<GameState>((set, get) => {
       const tree = profile?.runTree;
       const reward = tree?.ascensionReward;
       if (state.screen !== "ascension-reward" || !profile || !tree?.ascensionLevel || !reward) return;
+      if (reward.kind === "gear" && !reward.choices.length) return;
       if (itemId !== null && !reward.choices.includes(itemId)) return;
       const item = gearById(itemId ?? undefined);
       const inventory = item ? receiveGear(profile, item, fighterId) : {};
       if (!inventory || (itemId !== null && !item)) return;
       const summit = reward.kind === "summit";
       const credits = item ? 0 : summit ? 250 : 75;
+      const nextReward = reward.kind === "gear" && reward.cards?.length ? { ...reward, choices: [] } : undefined;
       const profiles = state.profiles.map((entry) => entry.id === profile.id ? touch(entry, {
         ...inventory,
         credits: profile.credits + credits,
-        runTree: summit ? undefined : { ...tree, ascensionReward: undefined },
+        runTree: summit ? undefined : { ...tree, ascensionReward: nextReward },
         ...(summit ? { room: 1 } : {}),
       }) : entry);
       persist(set, get, profiles);
-      set({ screen: summit ? "camp" : "map", battle: null, task: "none",
+      set({ screen: summit ? "camp" : nextReward ? "ascension-reward" : "map", battle: null, task: "none",
         notice: item ? fighterId ? `${item.name} equipped.` : `${item.name} added to the stash.` : `${credits} credits added to the company purse.` });
+    },
+
+    claimAscensionEliteCard: (kind) => {
+      const state = get();
+      const profile = activeProfile(state);
+      const tree = profile?.runTree;
+      const deck = tree?.ascensionDeck;
+      const reward = tree?.ascensionReward;
+      if (state.screen !== "ascension-reward" || !profile || !tree || !deck || reward?.kind !== "gear" || !reward.cards?.length) return;
+      if (kind !== null && (!reward.cards.includes(kind) || !eligibleAscensionCards(profile.fighters).includes(kind))) return;
+      const nextReward = reward.choices.length ? { ...reward, cards: undefined } : undefined;
+      const runTree = { ...tree, ascensionDeck: kind ? addAscensionCard(deck, kind) : deck, ascensionReward: nextReward };
+      persist(set, get, state.profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree }) : entry));
+      set({ screen: nextReward ? "ascension-reward" : "map", notice: kind ? `${CARD_INFO[kind].name} added to the Ascension deck.` : null });
     },
 
     activateRunNode: (nodeId) => {
@@ -1039,6 +1062,12 @@ export const useGame = create<GameState>((set, get) => {
       const offeredStoreCard = node.kind === "store" && !tree.ascensionLevel
         ? node.storeCardId ?? storeCards[Math.floor(Math.random() * storeCards.length)]
         : node.storeCardId;
+      const ascensionStoreCards = tree.ascensionDeck && node.kind === "store"
+        ? node.ascensionStoreCards ?? ascensionCardOffers(profile.fighters, 3).map((kind) => ({ kind, bought: false }))
+        : node.ascensionStoreCards;
+      const ascensionTreasureCard = tree.ascensionDeck && node.kind === "treasure"
+        ? node.ascensionTreasureCard ?? ascensionCardOffers(profile.fighters, 1)[0]
+        : node.ascensionTreasureCard;
       const offeredStoreGear = node.kind === "store"
         ? node.storeGearId ?? pickTreasureGear(eligibleStoreGear, node.level)?.id
         : node.storeGearId;
@@ -1061,6 +1090,8 @@ export const useGame = create<GameState>((set, get) => {
           rewardPotionId: offeredPotion,
           storeCardId: offeredStoreCard,
           storeGearId: offeredStoreGear,
+          ascensionStoreCards,
+          ascensionTreasureCard,
         } : entry),
       };
       const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree: currentTree }) : entry);
@@ -1086,7 +1117,13 @@ export const useGame = create<GameState>((set, get) => {
       const potions = { ...profile.potions };
       let credits = profile.credits;
       let notice = "";
-      if (choice === "item") {
+      let ascensionDeck = tree.ascensionDeck;
+      if (choice === "card") {
+        const kind = node.ascensionTreasureCard;
+        if (!ascensionDeck || !kind || !eligibleAscensionCards(profile.fighters).includes(kind)) return;
+        ascensionDeck = addAscensionCard(ascensionDeck, kind);
+        notice = `${CARD_INFO[kind].name} added to the Ascension deck.`;
+      } else if (choice === "item") {
         const item = gearById(node.rewardItemId);
         const received = item && receiveGear(profile, item, fighterId);
         if (!item || !received) return;
@@ -1101,6 +1138,7 @@ export const useGame = create<GameState>((set, get) => {
       } else return;
       const runTree = {
         ...tree,
+        ascensionDeck,
         completedNodeIds: [...new Set([...tree.completedNodeIds, node.id])],
         nodes: tree.nodes.map((entry) => entry.id === node.id ? { ...entry, rewardClaimed: true } : entry),
       };
@@ -1227,7 +1265,7 @@ export const useGame = create<GameState>((set, get) => {
       const profile = activeProfile(get());
       const tree = profile?.runTree;
       const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
-      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || ((tree.ascensionLevel || node.storeCardId) && node.storeGearId)) return;
+      if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || ((tree.ascensionLevel ? node.ascensionStoreCards : node.storeCardId) && node.storeGearId)) return;
       const cardPool = runStoreCardPool(profile);
       const gearPool = preferUnownedGear(
         eligibleGearForFaction(get().faction, profile.fighters.map((fighter) => fighter.classId), node.level),
@@ -1236,12 +1274,51 @@ export const useGame = create<GameState>((set, get) => {
       );
       const storeCardId = tree.ascensionLevel ? undefined : node.storeCardId ?? cardPool[Math.floor(Math.random() * cardPool.length)];
       const storeGearId = node.storeGearId ?? pickTreasureGear(gearPool, node.level)?.id;
+      const ascensionStoreCards = tree.ascensionDeck
+        ? node.ascensionStoreCards ?? ascensionCardOffers(profile.fighters, 3).map((kind) => ({ kind, bought: false }))
+        : undefined;
       const runTree = {
         ...tree,
-        nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, storeCardId, storeGearId } : room),
+        nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, storeCardId, storeGearId, ascensionStoreCards } : room),
       };
       const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree }) : entry);
       persist(set, get, profiles);
+    },
+
+    buyAscensionCard: (kind) => {
+      const state = get();
+      const profile = activeProfile(state);
+      const tree = profile?.runTree;
+      const deck = tree?.ascensionDeck;
+      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
+      if (!profile || !tree || !deck || state.screen !== "map" || node?.kind !== "store"
+        || profile.credits < ASCENSION_STORE_CARD_PRICE || !eligibleAscensionCards(profile.fighters).includes(kind)) return;
+      const offer = node.ascensionStoreCards?.find((entry) => entry.kind === kind && !entry.bought);
+      if (!offer) return;
+      const runTree = {
+        ...tree,
+        ascensionDeck: addAscensionCard(deck, kind),
+        nodes: tree.nodes.map((room) => room.id === node.id ? {
+          ...room, ascensionStoreCards: room.ascensionStoreCards?.map((entry) => entry.kind === kind ? { ...entry, bought: true } : entry),
+        } : room),
+      };
+      persist(set, get, state.profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { runTree, credits: profile.credits - ASCENSION_STORE_CARD_PRICE }) : entry));
+      set({ notice: `${CARD_INFO[kind].name} purchased for the Ascension deck.` });
+    },
+
+    removeAscensionCard: (uid) => {
+      const state = get();
+      const profile = activeProfile(state);
+      const tree = profile?.runTree;
+      const deck = tree?.ascensionDeck;
+      const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
+      if (!profile || !tree || !deck || state.screen !== "map" || node?.kind !== "store") return;
+      const cost = ascensionRemovalCost(deck);
+      if (profile.credits < cost || !canRemoveAscensionCard(deck, uid, profile.fighters)) return;
+      const runTree = { ...tree, ascensionDeck: { ...deck, cards: deck.cards.filter((card) => card.uid !== uid), removals: deck.removals + 1 } };
+      persist(set, get, state.profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree, credits: profile.credits - cost }) : entry));
+      set({ notice: "Card removed from the Ascension deck." });
     },
 
     buyRunCard: () => {
@@ -1317,7 +1394,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!profile || profile.setup !== "ready" || get().battle) return;
       const tree = profile.runTree;
       const activeRunNode = tree?.nodes.find((node) => node.id === tree.currentNodeId);
-      if (tree?.ascensionLevel && (!ASCENSION_PLAYTEST || get().screen !== "map" || tree.ascensionReward
+      if (tree?.ascensionLevel && (!ASCENSION_PLAYTEST || !tree.ascensionDeck || get().screen !== "map" || tree.ascensionReward
         || !activeRunNode || !["fight", "elite", "boss"].includes(activeRunNode.kind) || tree.completedNodeIds.includes(activeRunNode.id))) return;
       const field = profile.fighters.filter((fighter) => fighter.slot != null);
       if (field.length !== PARTY_SIZE) {
@@ -1330,7 +1407,7 @@ export const useGame = create<GameState>((set, get) => {
       }
       unlockAudio();
       marchIn();
-      const piled = drawCards(shuffle(profile.deck.map((card) => ({ ...card }))), [], DRAW_COUNT);
+      const piled = drawCards(shuffle((tree?.ascensionDeck?.cards ?? profile.deck).map((card) => ({ ...card }))), [], DRAW_COUNT);
       // Spire/Bandit use five combat tiers; Goblin/Undead rosters change by actual route floor.
       const isGoblinFaction = get().faction === "goblin";
       const isTenFloorFaction = isGoblinFaction || get().faction === "undead";
@@ -1419,7 +1496,7 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       const printed = cardRank(card);
-      const rank = effectiveRank(printed, ally.characterLevel ?? 1);
+      const rank = activeProfile(get())?.runTree?.ascensionDeck?.rank ?? effectiveRank(printed, ally.characterLevel ?? 1);
       const cost = cardManaCost(card.kind, rank);
       if (cost != null && cost > 0 && ally.mana < cost) {
         set({ notice: "Not enough mana." });
@@ -1645,6 +1722,7 @@ export const useGame = create<GameState>((set, get) => {
         battle.gifts ?? {},
         battle.enemyAttackMultiplier ?? 1,
         battle.enemyHpMultiplier ?? 1,
+        profile?.runTree?.ascensionDeck?.rank,
       );
       const queue = sim.events.filter((event) => !event.silent);
       const tally = tallyRound(battle, sim.events);
