@@ -1,4 +1,4 @@
-import { FactionSelect } from "./FactionSelect";
+import { ExpeditionSelect } from "./ExpeditionSelect";
 import { HallOfLegends } from "./HallOfLegends";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
@@ -37,7 +37,6 @@ export function CampScreen() {
   const equipGear = useGame((state) => state.equipGear);
   const sellStashedGear = useGame((state) => state.sellStashedGear);
   const sellEquippedGear = useGame((state) => state.sellEquippedGear);
-  const openRunMap = useGame((state) => state.openRunMap);
   const goHome = useGame((state) => state.goHome);
   const changePoint = useGame((state) => state.changePoint);
   const suggestFighter = useGame((state) => state.suggestFighter);
@@ -539,25 +538,7 @@ export function CampScreen() {
         </div>
       ) : null}
 
-      <div className="mt-6 border-t border-border bg-bg/95 py-3">
-        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <div className="grid min-w-0 gap-1.5">
-            <label htmlFor="village-expedition" className="text-sm text-muted">Choose expedition</label>
-            <FactionSelect id="village-expedition" />
-          </div>
-          <div className="grid min-w-0 gap-1.5">
-            <label htmlFor="village-expedition-mode" className="text-sm text-muted">Expedition mode</label>
-            <select id="village-expedition-mode" className="ever-faction-select" aria-describedby="village-ascension-status" defaultValue="standard">
-              <option value="standard">Standard Expedition</option>
-              <option value="ascension" disabled>Ascension Expedition — Coming Soon</option>
-            </select>
-            <p id="village-ascension-status" className="text-xs text-muted">Ascension Expedition · Coming Soon</p>
-          </div>
-          <PrimaryButton type="button" className="justify-center sm:col-span-2 lg:col-span-1 lg:mt-6" data-testid="march" onClick={openRunMap}>
-            Scout the Run · View Path <span aria-hidden="true">→</span>
-          </PrimaryButton>
-        </div>
-      </div>
+      <ExpeditionSelect profile={profile} />
     </main>
   );
 }

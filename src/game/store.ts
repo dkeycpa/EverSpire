@@ -1,3 +1,4 @@
+import { DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension, type AscensionSelection } from "./ascension";
 import { create } from "zustand";
 import { assignCard, dealHand, marchIn, setBatchAudio, setMuted, sfx, sfxAvatarAction, sfxForEvent, unlockAudio } from "./audio";
 import { foldStats } from "./stats";
@@ -173,6 +174,7 @@ type GameState = {
   packPotion: (fighterId: string, id: PotionId) => void;
   unpackPotion: (fighterId: string, slot: 0 | 1) => void;
   startBattle: () => void;
+  setAscensionSelection: (change: Partial<AscensionSelection>) => void;
   openRunMap: () => void;
   activateRunNode: (nodeId: string) => void;
   enterRunNode: () => void;
@@ -888,6 +890,22 @@ export const useGame = create<GameState>((set, get) => {
       const potions = { ...profile.potions, [item]: (profile.potions[item] ?? 0) + 1 };
       const fighters = profile.fighters.map((entry) => (entry.id === fighterId ? { ...entry, backpack } : entry));
       const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, potions }) : entry));
+      persist(set, get, profiles);
+    },
+
+    setAscensionSelection: (change) => {
+      const state = get();
+      const profile = activeProfile(state);
+      if (!profile || state.screen !== "camp") return;
+      const previous = profile.ascension ?? { selection: DEFAULT_ASCENSION_SELECTION, progress: {} };
+      const faction = change.faction ?? previous.selection.faction ?? state.faction;
+      const unlocked = highestUnlockedAscension(previous.progress[faction]);
+      if (change.level !== undefined && (!Number.isInteger(change.level) || change.level < 1 || change.level > unlocked)) return;
+      const level = change.level ?? (faction === previous.selection.faction && previous.selection.level <= unlocked ? previous.selection.level : 1);
+      const selection = { mode: change.mode ?? previous.selection.mode, faction, level };
+      const profiles = state.profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { ascension: { ...previous, selection } })
+        : entry);
       persist(set, get, profiles);
     },
 

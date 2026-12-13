@@ -1,0 +1,81 @@
+import type { FactionId, FightRecord } from "./types";
+
+export const ASCENSION_CHALLENGES = [
+  { name: "Mortal Wounds", description: "Passive HP recovery is halved, including recovery from Fortitude." },
+  { name: "Mana Drought", description: "Passive MP recovery is halved, including recovery from Focus." },
+  { name: "Diminished Hand", description: "Draw four cards per hand." },
+  { name: "Frailty", description: "Healing from cards is reduced by 25%, including secondary heals." },
+  { name: "Burdened Deck", description: "Start with three unplayable Debris cards that cycle through the deck until removed at a Store." },
+  { name: "Shattered Defenses", description: "New barriers are 25% weaker." },
+  { name: "Curse of Agony", description: "One enemy per fight adds curses to the discard pile. When drawn, each curse damages a random fighter before cards can be played." },
+  { name: "Attrition", description: "Passive HP and MP recovery stop entirely. Active recovery still works." },
+  { name: "Desperation", description: "Draw four cards per hand and play at most three." },
+  { name: "Dwindling Supplies", description: "Consumables can only be used between battles. Rest rooms still work." },
+] as const;
+
+export const ASCENSION_MAX_LEVEL = ASCENSION_CHALLENGES.length;
+const FACTIONS: readonly FactionId[] = ["computer", "bandit", "goblin", "undead"];
+
+export type AscensionSelection = {
+  mode: "standard" | "ascension";
+  faction?: FactionId;
+  level: number;
+};
+
+type FactionProgress = { standardCleared: boolean; highestCompleted: number };
+
+export type AscensionState = {
+  selection: AscensionSelection;
+  progress: Partial<Record<FactionId, FactionProgress>>;
+};
+
+export const DEFAULT_ASCENSION_SELECTION: AscensionSelection = { mode: "standard", level: 1 };
+
+export function highestUnlockedAscension(progress: FactionProgress | undefined): number {
+  return progress?.standardCleared ? Math.min(ASCENSION_MAX_LEVEL, progress.highestCompleted + 1) : 0;
+}
+
+export function recordStandardVictory(state: AscensionState | undefined, faction: FactionId): AscensionState {
+  const previous = state?.progress[faction];
+  if (state && previous?.standardCleared) return state;
+  return {
+    selection: state?.selection ?? DEFAULT_ASCENSION_SELECTION,
+    progress: {
+      ...state?.progress,
+      [faction]: { standardCleared: true, highestCompleted: previous?.highestCompleted ?? 0 },
+    },
+  };
+}
+
+export function normalizeAscension(value: unknown, records: FightRecord[]): AscensionState {
+  const raw = object(value);
+  const savedProgress = object(raw.progress);
+  const savedSelection = object(raw.selection);
+  const faction = FACTIONS.find((id) => id === savedSelection.faction);
+
+  const progress: AscensionState["progress"] = {};
+  for (const id of FACTIONS) {
+    const entry = object(savedProgress[id]);
+    const highestCompleted = levelInRange(entry.highestCompleted) ? entry.highestCompleted : 0;
+    const recordedVictory = records.some((record) =>
+      record.faction === id && record.kind === "boss" && record.level === 10 && record.outcome === "victory");
+    if (entry.standardCleared === true || recordedVictory || highestCompleted > 0) {
+      progress[id] = { standardCleared: true, highestCompleted };
+    }
+  }
+
+  const unlocked = faction ? highestUnlockedAscension(progress[faction]) : 0;
+  const level = levelInRange(savedSelection.level) && savedSelection.level <= unlocked ? savedSelection.level : 1;
+  return {
+    progress,
+    selection: { mode: savedSelection.mode === "ascension" ? "ascension" : "standard", faction, level },
+  };
+}
+
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? value as Record<string, unknown> : {};
+}
+
+function levelInRange(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= ASCENSION_MAX_LEVEL;
+}

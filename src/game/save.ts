@@ -1,4 +1,5 @@
 import { CARD_KINDS, CHARACTER_LEVELS, characterLevel, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck, sumPoints } from "./data";
+import { normalizeAscension } from "./ascension";
 import { parseStatKey } from "./stats";
 import type { Backpack, BossReward, CardInst, CardKind, CardTally, ClassId, FactionId, FightRecord, FightStats, Fighter, FighterSlot, GearItemId, GearSlot, Points, PotionId, Profile, RoomKind, RunRoomStats, RunStats, RunTree } from "./types";
 import { canEquipGear, GEAR, gearById, gearSlots } from "./items";
@@ -395,6 +396,7 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     }) : undefined,
     runTree: asRunTree(raw.runTree, fightRecords.at(-1)?.faction ?? savedFaction),
     bossReward: asBossReward(raw.bossReward),
+    ascension: normalizeAscension(raw.ascension, fightRecords),
   };
 }
 

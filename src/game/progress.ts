@@ -1,3 +1,4 @@
+import { recordStandardVictory } from "./ascension";
 import { characterLevel, experienceAward, FACTION_LEVEL, fighterGearStats, pointsOnLevel, ROOMS_PER_LEVEL, VICTORY_XP, xpRequired } from "./data";
 import type { BossReward, CardKind, ClassId, Combatant, FactionId, Fighter, GearItemId, PotionId, Profile } from "./types";
 import { eligibleGearForFaction, GEAR, pickTreasureGear, preferUnownedGear } from "./items";
@@ -162,6 +163,7 @@ export function applyVictory(
       room: profile.runTree ? profile.room : finished ? 1 : profile.room + 1,
       fighters,
       deck,
+      ascension: finished ? recordStandardVictory(profile.ascension, faction) : profile.ascension,
       bossReward: finished && bossReward ? bossReward : finished ? undefined : profile.bossReward,
       banditPrize: profile.banditPrize,
       prizeNote: prize,

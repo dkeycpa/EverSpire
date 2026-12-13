@@ -1,4 +1,5 @@
 import { FACTION_LEVEL } from "@/game/data";
+import type { FactionId } from "@/game/types";
 import { useGame } from "@/game/store";
 
 const FOE_OPTIONS = [
@@ -8,7 +9,7 @@ const FOE_OPTIONS = [
   ["undead", "Undead Fortress"],
 ] as const;
 
-export function FactionSelect({ id }: { id: string }) {
+export function FactionSelect({ id, selection }: { id: string; selection?: { faction: FactionId; onChange: (faction: FactionId) => void } }) {
   const faction = useGame((state) => state.faction);
   const setFaction = useGame((state) => state.setFaction);
 
@@ -16,10 +17,10 @@ export function FactionSelect({ id }: { id: string }) {
     <select
       id={id}
       className="ever-faction-select"
-      value={faction}
+      value={selection?.faction ?? faction}
       onChange={(event) => {
         const choice = FOE_OPTIONS.find(([id]) => id === event.target.value);
-        if (choice) setFaction(choice[0]);
+        if (choice) (selection?.onChange ?? setFaction)(choice[0]);
       }}
     >
       {FOE_OPTIONS.map(([id, label]) => (

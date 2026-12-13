@@ -1,3 +1,5 @@
+import type { AscensionState } from "./ascension";
+
 export const ATTRIBUTES = [
   "stamina",
   "fortitude",
@@ -131,6 +133,7 @@ export type Profile = {
   /** Generated scouting map for the current expedition. */
   runTree?: RunTree;
   bossReward?: BossReward;
+  ascension?: AscensionState;
 };
 
 export type RoomKind = "fight" | "elite" | "rest" | "store" | "treasure" | "boss";
