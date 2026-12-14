@@ -157,7 +157,7 @@ export function RunMapScreen() {
                 const level = levelIndex + 1;
                 return (
                   <div className="run-map-floor" key={level} style={{ top: `${((10.5 - level) / 10) * 100}%` }}>
-                    <span className="run-map-floor-label">{level === 10 ? "BOSS" : `LEVEL ${String(level).padStart(2, "0")}`}</span>
+                    <span className="run-map-floor-label">{level === 10 ? "BOSS" : `${tree.ascensionLevel ? "ROOM" : "LEVEL"} ${String(level).padStart(2, "0")}`}</span>
                     <div className="run-map-nodes">
                       {levelNodes.map((node) => {
                         const kind = visibleKind(node);
@@ -278,7 +278,7 @@ export function RunMapScreen() {
               </>
             ) : (
               <>
-                <p className="run-map-route-copy">{tree.currentLevel === 0 ? "Choose a room on level 1 to begin the expedition." : canAdvance ? `Choose a connected room on level ${tree.currentLevel + 1}.` : "Finish the current room before moving onward."}</p>
+                <p className="run-map-route-copy">{tree.currentLevel === 0 ? (tree.ascensionLevel ? "Choose your first room to begin the expedition." : "Choose a room on level 1 to begin the expedition.") : canAdvance ? (tree.ascensionLevel ? `Choose a connected room on row ${tree.currentLevel + 1}.` : `Choose a connected room on level ${tree.currentLevel + 1}.`) : "Finish the current room before moving onward."}</p>
                 <span className="run-map-hint"><Sparkles size={13} /> {tree.currentLevel === 0 ? "Your first step shapes the route." : "Only linked rooms can be reached."}</span>
               </>
             )}

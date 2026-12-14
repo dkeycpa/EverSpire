@@ -289,6 +289,16 @@ test("all four factions integrate Standard unlock, ten shared-engine summits, re
               if (floor === 6) state().claimAscensionEliteCard(null);
               state().claimAscensionReward(null);
             }
+            if (floor === 1) {
+              const original = current().runTree.ascensionDeck;
+              state().goHome();
+              reopen();
+              assert.equal(state().screen, "map");
+              assert.equal(current().runTree.currentLevel, 1);
+              assert.deepEqual({ ...current().runTree.ascensionDeck }, { burdenApplied: undefined, ...original });
+              state().startAscension(["taunt"]);
+              assert.deepEqual({ ...current().runTree.ascensionDeck }, { burdenApplied: undefined, ...original });
+            }
           }
         }
       } else {

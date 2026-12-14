@@ -254,7 +254,9 @@ export function HomeScreen({
                     <p className="ever-home-profile-status">
                       {profile.expedition ? "Expedition · " : ""}
                       {profile.setup === "ready"
-                        ? `Level ${profile.campaignLevel} · Room ${profile.room} ${ROOM_NAMES[profile.room] ?? ""} · ${profile.credits} credits`
+                        ? profile.runTree?.ascensionLevel
+                          ? `Ascension Level ${profile.runTree.ascensionLevel} · ${profile.runTree.currentLevel ? `Room ${profile.runTree.currentLevel} of 10` : "Ready to enter Room 1"} · ${profile.credits} credits`
+                          : `Level ${profile.campaignLevel} · Room ${profile.room} ${ROOM_NAMES[profile.room] ?? ""} · ${profile.credits} credits`
                         : profile.setup === "points"
                           ? "Gifts not yet placed"
                           : "Party not chosen"}
@@ -263,7 +265,7 @@ export function HomeScreen({
                     <span className="ever-home-profile-tag">{profile.setup === "ready" ? "JOURNEY IN PROGRESS" : "AWAITING DEPARTURE"}</span>
                   </div>
                   <div className="ever-home-profile-actions">
-                    <PrimaryButton type="button" onClick={() => openProfile(profile.id)}>Continue <span aria-hidden="true">→</span></PrimaryButton>
+                    <PrimaryButton type="button" onClick={() => openProfile(profile.id)}>{profile.runTree?.ascensionLevel ? "Resume Ascension" : "Continue"} <span aria-hidden="true">→</span></PrimaryButton>
                     {pendingDelete === profile.id ? (
                       <GhostButton type="button" onClick={() => deleteProfile(profile.id)}>Confirm delete</GhostButton>
                     ) : (
