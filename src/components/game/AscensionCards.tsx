@@ -1,3 +1,4 @@
+import { ASCENSION_PLAYTEST } from "@/game/ascension";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { ASCENSION_STORE_CARD_PRICE, ascensionCardLevel, ascensionRemovalCost, canRemoveAscensionCard, eligibleAscensionCards, type AscensionDeck } from "@/game/ascensionDeck";
@@ -60,7 +61,7 @@ export function AscensionPreparation({ fighters, level, disabled }: { fighters: 
           </div>
           <footer className="border-t border-border p-3">
             <PrimaryButton type="button" className="w-full justify-center" onClick={() => start(chosen)}>
-              Begin Ascension Level {level} playtest
+              Begin Ascension Level {level}{ASCENSION_PLAYTEST ? " playtest" : ""}
             </PrimaryButton>
           </footer>
         </Dialog.Content>

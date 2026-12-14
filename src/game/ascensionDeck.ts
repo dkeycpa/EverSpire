@@ -1,3 +1,4 @@
+import { ascensionModifiers } from "./ascensionModifiers";
 import { CARD_KINDS, cardManaCost, cardUsableBy, castsWithRanged, characterLevel, fighterGearStats, removalCost } from "./data";
 import type { CardInst, CardKind, Fighter } from "./types";
 
@@ -5,7 +6,7 @@ export const ASCENSION_BASE_CARDS = ["melee", "melee", "ranged", "ranged", "bloc
 export const ASCENSION_STORE_CARD_PRICE = 250;
 const ATTACK_CARDS: readonly CardKind[] = ["melee", "ranged", "backstab", "take-blood", "scorching-wave", "grappling"];
 
-export type AscensionDeck = { cards: CardInst[]; rank: number; removals: number; nextCard: number };
+export type AscensionDeck = { cards: CardInst[]; rank: number; removals: number; nextCard: number; burdenApplied?: true };
 export type AscensionStoreOffer = { kind: CardKind; bought: boolean };
 
 export function ascensionCardLevel(fighters: Fighter[]): number {
@@ -64,18 +65,26 @@ export function ascensionRemovalCost(deck: AscensionDeck): number {
   return removalCost(deck.removals);
 }
 
-export function normalizeAscensionDeck(value: unknown, fighters: Fighter[]): AscensionDeck {
-  if (!value || typeof value !== "object") return makeAscensionDeck(fighters);
+export function applyBurden(deck: AscensionDeck, ascensionLevel: number): AscensionDeck {
+  const count = ascensionModifiers(ascensionLevel).debris;
+  if (!count || deck.burdenApplied) return deck;
+  const cards = Array.from({ length: count }, (_, i) => makeCard("debris", 1, deck.nextCard + i));
+  return { ...deck, burdenApplied: true, cards: [...deck.cards, ...cards], nextCard: deck.nextCard + count };
+}
+
+export function normalizeAscensionDeck(value: unknown, fighters: Fighter[], ascensionLevel: number): AscensionDeck {
+  const fallback = () => applyBurden(makeAscensionDeck(fighters), ascensionLevel);
+  if (!value || typeof value !== "object") return fallback();
   const raw = value as Partial<AscensionDeck>;
   const rank = typeof raw.rank === "number" && Number.isSafeInteger(raw.rank) && raw.rank > 0 ? raw.rank : ascensionCardLevel(fighters);
   const used = new Set<number>();
   const cards = Array.isArray(raw.cards) ? raw.cards.flatMap((card) => {
-    if (!card || !CARD_KINDS.includes(card.kind) || !Number.isSafeInteger(card.no) || card.no < 1 || used.has(card.no)) return [];
+    if (!card || !(CARD_KINDS.includes(card.kind) || (card.kind === "debris" && ascensionModifiers(ascensionLevel).debris)) || !Number.isSafeInteger(card.no) || card.no < 1 || used.has(card.no)) return [];
     used.add(card.no);
-    return [makeCard(card.kind, rank, card.no)];
+    return [makeCard(card.kind, card.kind === "debris" ? 1 : rank, card.no)];
   }) : [];
-  if (!hasAttack(cards, fighters)) return makeAscensionDeck(fighters);
+  if (!hasAttack(cards, fighters)) return fallback();
   const removals = typeof raw.removals === "number" && Number.isSafeInteger(raw.removals) && raw.removals > 0 ? raw.removals : 0;
   const nextCard = typeof raw.nextCard === "number" && Number.isSafeInteger(raw.nextCard) ? raw.nextCard : 1;
-  return { cards, rank, removals, nextCard: Math.max(nextCard, ...cards.map((card) => card.no + 1)) };
+  return applyBurden({ cards, rank, removals, nextCard: Math.max(nextCard, ...cards.map((card) => card.no + 1)), burdenApplied: raw.burdenApplied === true ? true : undefined }, ascensionLevel);
 }

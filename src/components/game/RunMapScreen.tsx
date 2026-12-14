@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
-import { CARD_INFO, CARD_KINDS, deckCounts, removalCost } from "@/game/data";
+import { CARD_INFO, CARD_KINDS, deckCounts, fighterGearStats, removalCost } from "@/game/data";
 import { gearById, gearDescription } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
 import { roomLabel } from "@/game/runTree";
@@ -10,6 +10,7 @@ import { WornCard } from "./WornCard";
 import { ExpeditionEquipment, StoreGearComparison } from "./EquipmentPanel";
 import { AscensionCardStore } from "./AscensionCards";
 import { DeckPiles } from "./PileDialog";
+import { ASCENSION_CHALLENGES, ASCENSION_LABEL } from "@/game/ascension";
 import { AbandonAscension } from "./AbandonAscension";
 import { FightStatsLines } from "./FightStatsLines";
 
@@ -43,6 +44,8 @@ export function RunMapScreen() {
   const faction = useGame((state) => state.faction);
   const notice = useGame((state) => state.notice);
   const activateRunNode = useGame((state) => state.activateRunNode);
+  const useFieldHeal = useGame((state) => state.useFieldHeal);
+  const useTonic = useGame((state) => state.useTonic);
   const goHome = useGame((state) => state.goHome);
   const startBattle = useGame((state) => state.startBattle);
   const buyRunCard = useGame((state) => state.buyRunCard);
@@ -92,7 +95,7 @@ export function RunMapScreen() {
           <p className="run-map-lede">Tap a room to select it. Tap it again to enter, or to reveal it first if it’s hidden.</p>
           {tree.ascensionLevel ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="text-sm text-primary">Ascension playtest · Level {tree.ascensionLevel} · No XP</p>
+              <p className="text-sm text-primary">{ASCENSION_LABEL} · Level {tree.ascensionLevel} · No XP</p>
               <GhostButton type="button" onClick={goHome}>Save and exit</GhostButton>
               {tree.ascensionDeck ? <GhostButton type="button" onClick={() => setDeckOpen(true)}>Ascension deck ({tree.ascensionDeck.cards.length})</GhostButton> : null}
             </div>
@@ -100,6 +103,30 @@ export function RunMapScreen() {
         </div>
       </section>
 
+      {tree.ascensionLevel ? (
+        <div className="mb-3 grid gap-2 sm:grid-cols-2">
+          <details className="min-w-0 rounded-lg border border-border p-2">
+            <summary className="cursor-pointer text-sm">Active Ascension challenges</summary>
+            <ol className="mt-2 grid gap-2 text-xs">
+              {ASCENSION_CHALLENGES.slice(0, tree.ascensionLevel).map((challenge) =>
+                <li key={challenge.name}><b>{challenge.name}</b><p className="text-muted">{challenge.description}</p></li>)}
+            </ol>
+          </details>
+          <details className="min-w-0 rounded-lg border border-border p-2">
+            <summary className="cursor-pointer text-sm">Field supplies</summary>
+            <div className="mt-2 grid gap-2">
+              {profile.fighters.filter((fighter) => fighter.slot != null).map((fighter) => {
+                const maxHp = fighterGearStats(fighter).hp;
+                return <div key={fighter.id} className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs">{fighter.name} · {fighter.hp}/{maxHp} HP</span>
+                  {profile.tonics ? <GhostButton type="button" className="text-xs" disabled={fighter.hp >= maxHp} onClick={() => useTonic(fighter.id)}>Use tonic ({profile.tonics})</GhostButton> : null}
+                  {fighter.backpack.map((potion, index) => potion === "heal" ? <GhostButton key={index} type="button" className="text-xs" disabled={fighter.hp <= 0 || fighter.hp >= maxHp} onClick={() => useFieldHeal(fighter.id, index as 0 | 1)}>Drink Heal</GhostButton> : null)}
+                </div>;
+              })}
+            </div>
+          </details>
+        </div>
+      ) : null}
       {tree.ascensionDeck ? <DeckPiles deck={tree.ascensionDeck.cards} deckTitle="Ascension deck" draw={null} discard={null}
         hideButtons openPile={deckOpen ? "deck" : null} onOpenChange={(pile) => setDeckOpen(pile === "deck")} /> : null}
       <section className="run-map-layout" aria-label="Scouting map and route controls">

@@ -38,7 +38,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 .battle-roster-team > * { flex: 0 0 3.5rem; }
 .battle-command-dock { flex: 0 0 auto; margin: 4px -4px 0; padding: 5px 8px max(6px, env(safe-area-inset-bottom)); border: 1px solid rgba(224,177,90,.19); border-radius: 12px 12px 0 0; background: linear-gradient(180deg, rgba(35,29,22,.97), rgba(18,16,14,.99)); box-shadow: 0 -8px 28px rgba(0,0,0,.22); }
 .battle-guidance { min-height: 1.2em; margin: 0; overflow: hidden; color: #c1b298; font-size: 10px; line-height: 1.35; text-overflow: ellipsis; }
-.battle-hand { max-width: 100%; margin-top: 3px; padding-bottom: 2px; scrollbar-width: thin; }
+.battle-hand { max-width: 100%; margin-top: 3px; padding-top: 8px; padding-bottom: 2px; scrollbar-width: thin; }
 .battle-hand button { width: clamp(4.75rem, 5.6vw, 5.5rem); }
 .battle-hand .font-display { font-size: 9px; }
 .battle-hand p:nth-of-type(2) { font-size: 10px; }
@@ -52,10 +52,12 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 @media (min-width: 760px) {
   .battle-screen { padding: 8px clamp(18px, 2.5vw, 40px); }
   .battle-command-dock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 230px); align-items: center; column-gap: 14px; row-gap: 3px; padding: 6px 12px max(8px, env(safe-area-inset-bottom)); }
-  .battle-guidance { grid-column: 1 / -1; }
+  .battle-restrictions, .battle-guidance { grid-column: 1 / -1; }
   .battle-hand { grid-column: 1; grid-row: 2 / span 2; justify-content: flex-start; }
   .battle-supplies { grid-column: 1 / -1; margin-top: 2px; }
   .battle-commit { grid-column: 2; grid-row: 2 / span 2; }
+  .battle-command-dock:has(.battle-restrictions) .battle-hand,
+  .battle-command-dock:has(.battle-restrictions) .battle-commit { grid-row: 3 / span 2; }
   .battle-commit button { width: 100%; }
   .battle-hand button { width: clamp(4.75rem, 5vw, 5.5rem); }
 }
@@ -1014,4 +1016,103 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 }
 @media (prefers-reduced-motion: reduce) {
   .ever-village-hotspot { transition: none; }
+}
+
+.agony-invocation {
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 12px #8b5cf6);
+  animation: agony-appear 220ms ease-out both, agony-discard var(--agony-flight) ease-in var(--agony-reveal) forwards;
+}
+
+@keyframes agony-appear {
+  from { opacity: 0; scale: 0.8; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes agony-discard {
+  to { left: calc(100% - 27px); top: calc(100% - 26px); scale: 0.22; opacity: 0; }
+}
+
+.agony-impact {
+  text-shadow: 0 0 14px #c084fc;
+  animation: agony-target 520ms ease-out both;
+}
+
+@keyframes agony-target {
+  from { transform: translateY(-65%) scale(0.6); opacity: 0; }
+  55% { opacity: 1; }
+  to { transform: translateY(0) scale(1.1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agony-invocation, .agony-impact { animation: none; }
+}
+
+.relic-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .65rem; }
+.relic-trophy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem;
+  align-items: center;
+  padding: .75rem;
+  border: 1px solid #735634;
+  border-radius: .65rem;
+  background: radial-gradient(ellipse at left, #392923, #201817 75%);
+}
+.relic-trophy.is-locked { border-color: #514540; }
+.relic-trophy.is-locked .relic-trophy-emblem { opacity: .55; filter: saturate(.2); }
+.relic-trophy.is-silver { border-color: #9ca5b4; background: radial-gradient(ellipse at left, #343948, #211e21 75%); }
+.relic-trophy.is-gold { border-color: #b78b41; background: radial-gradient(ellipse at left, #574021, #231917 75%); }
+.relic-trophy.is-mastered { border-color: #e3b96d; box-shadow: inset 0 0 1.2rem #d8a73c35; background: radial-gradient(ellipse at left, #674922, #231917 75%); }
+.relic-trophy-emblem, .relic-symbol {
+  position: relative; display: grid; place-items: center;
+  border: 1px solid currentColor; border-radius: .5rem;
+  background: linear-gradient(155deg, #39312a, #18131c);
+}
+.relic-trophy-emblem { width: 3.1rem; height: 3.25rem; }
+.relic-trophy-emblem svg { width: 76%; height: 76%; }
+.relic-progress { display: block; width: 100%; height: .4rem; margin-top: .4rem; border: 0; border-radius: 1rem; overflow: hidden; background: #493c32; }
+.relic-progress::-webkit-progress-bar { background: #493c32; }
+.relic-progress::-webkit-progress-value { background: #d9ac65; }
+.relic-progress::-moz-progress-bar { background: #d9ac65; }
+.relic-shield { color: #c2d0dc; }
+.relic-sword { color: #dfbf85; }
+.relic-claw { color: #e6aa67; }
+.relic-blood { color: #f18683; }
+.relic-breeze { color: #a7d4cf; }
+.relic-dealer { color: #d3a6ec; }
+.combat-relics { position: absolute; z-index: 65; top: .4rem; left: .4rem; max-width: calc(100% - .8rem); }
+.combat-relic-row { display: flex; flex-wrap: wrap; gap: .25rem; }
+.relic-symbol { width: 2.25rem; height: 2.25rem; }
+.relic-symbol svg { width: 1.45rem; height: 1.45rem; }
+.relic-symbol:focus-visible { outline: 2px solid #fff0b3; outline-offset: 2px; }
+.relic-dealer.is-uncharged { color: #a79ab0; }
+.relic-dealer.is-charged { color: #eec9ff; box-shadow: 0 0 .6rem #cf86f2a6; }
+.relic-dealer.is-active { color: #ffd47e; background: #3d2248; animation: dealer-flare .4s ease-out; }
+.relic-dealer.is-active span { position: absolute; right: .08rem; bottom: 0; color: #fff3d0; font-size: .63rem; font-weight: 800; }
+.relic-inspection { margin-top: .3rem; max-width: 15rem; border: 1px solid #9f8051; border-radius: .45rem; background: #1d1719; color: #f6e5c7; padding: .4rem .5rem; font-size: .75rem; }
+@keyframes dealer-flare { from { box-shadow: 0 0 1.1rem .3rem #f1c7ff; } to { box-shadow: 0 0 .3rem #d6a6ff; } }
+@media (prefers-reduced-motion: reduce) { .relic-dealer.is-active { animation: none; } }
+
+.agony-exhaust-cue {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border: 1px solid #ab82ec;
+  border-radius: .2rem;
+  background: #2d1447;
+  color: #ecd9ff;
+  padding: .15rem .25rem;
+  pointer-events: none;
+  animation: agony-exhaust .5s ease-in both;
+}
+@keyframes agony-exhaust {
+  from { transform: translate(-170%, 80%) scale(1.2); opacity: 1; }
+  75% { opacity: 1; }
+  to { transform: translate(-50%, -50%) scale(.3); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agony-exhaust-cue { display: none; }
 }

@@ -1,3 +1,4 @@
+import { preserveDealerOwnership } from "./relics";
 import { ascensionCardOffers, eligibleAscensionCards, normalizeAscensionDeck } from "./ascensionDeck";
 import { CARD_KINDS, CHARACTER_LEVELS, characterLevel, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck, sumPoints } from "./data";
 import { ASCENSION_MAX_LEVEL, ASCENSION_PLAYTEST, normalizeAscension } from "./ascension";
@@ -55,7 +56,7 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
   if (!value || typeof value !== "object") return undefined;
   const raw = value as Record<string, unknown>;
   if (!Array.isArray(raw.nodes)) return undefined;
-  const ascensionLevel = ASCENSION_PLAYTEST && typeof raw.ascensionLevel === "number"
+  const ascensionLevel = typeof raw.ascensionLevel === "number"
     && Number.isInteger(raw.ascensionLevel) && raw.ascensionLevel >= 1 && raw.ascensionLevel <= ASCENSION_MAX_LEVEL
     ? raw.ascensionLevel : undefined;
   const eligible = ascensionLevel ? eligibleAscensionCards(fighters) : [];
@@ -99,7 +100,7 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
   const validId = (id: unknown) => typeof id === "string" && ids.has(id) ? id : null;
   const tree: RunTree = {
     ascensionLevel,
-    ascensionDeck: ascensionLevel ? normalizeAscensionDeck(raw.ascensionDeck, fighters) : undefined,
+    ascensionDeck: ascensionLevel ? normalizeAscensionDeck(raw.ascensionDeck, fighters, ascensionLevel) : undefined,
     faction: raw.faction === "computer" || raw.faction === "bandit" || raw.faction === "goblin" || raw.faction === "undead" ? raw.faction : savedFaction,
     nodes,
     currentLevel: Math.max(0, Math.min(10, typeof raw.currentLevel === "number" ? Math.floor(raw.currentLevel) : 0)),
@@ -110,6 +111,11 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
       : [],
   };
   const current = nodes.find((node) => node.id === tree.currentNodeId);
+  if (!ascensionLevel && current && (current.kind === "fight" || current.kind === "elite")
+    && tree.completedNodeIds.includes(current.id) && Array.isArray(raw.standardGearReward)) {
+    const choices = [...new Set(raw.standardGearReward.filter((id): id is GearItemId => Boolean(gearById(id))))].slice(0, 2);
+    if (choices.length) tree.standardGearReward = choices;
+  }
   if (ascensionLevel && current?.kind === "treasure" && !current.rewardClaimed && !current.ascensionTreasureCard) {
     current.ascensionTreasureCard = ascensionCardOffers(fighters, 1)[0];
   }
@@ -123,7 +129,10 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
         : !raw.ascensionDeck ? ascensionCardOffers(fighters, 3) : []
       : [];
     if (reward.kind === "summit" && node?.kind === "boss" && node.level === 10) {
-      tree.ascensionReward = { kind: "summit", choices: choices.slice(0, 1) };
+      tree.ascensionReward = {
+        kind: "summit", choices: choices.slice(0, 1),
+        relicRank: !ASCENSION_PLAYTEST && reward.relicRank === ascensionLevel ? ascensionLevel : undefined,
+      };
     } else if (reward.kind === "gear" && (node?.kind === "fight" || node?.kind === "elite") && (choices.length || cards.length)) {
       tree.ascensionReward = { kind: "gear", choices: [...new Set(choices)].slice(0, 2), cards: cards.length ? cards : undefined };
     }
@@ -398,7 +407,7 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     (typeof raw.pointPool === "number" && raw.pointPool > 0 ? Math.floor(raw.pointPool) : 0);
   const inferredPointPurchases = Math.max(0, Math.round(pointsAccountedFor - naturallyEarned));
   const fightRecords = asFightRecords(raw.fightRecords);
-  return {
+  return preserveDealerOwnership({
     version: 1,
     id: raw.id,
     name: raw.name.trim().slice(0, 24),
@@ -441,7 +450,8 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     runTree: asRunTree(raw.runTree, fightRecords.at(-1)?.faction ?? savedFaction, fitted),
     bossReward: asBossReward(raw.bossReward),
     ascension: normalizeAscension(raw.ascension, fightRecords),
-  };
+    dealer: raw.dealer?.owned === true ? { owned: true, charged: raw.dealer.charged === true } : undefined,
+  });
 }
 
 export function loadSave(): SaveFile {

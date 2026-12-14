@@ -1,5 +1,5 @@
 import { ascensionCardOffers } from "./ascensionDeck";
-import { recordAscensionVictory, recordStandardVictory } from "./ascension";
+import { ASCENSION_PLAYTEST, recordAscensionVictory, recordStandardVictory } from "./ascension";
 import { characterLevel, experienceAward, FACTION_LEVEL, fighterGearStats, pointsOnLevel, ROOMS_PER_LEVEL, VICTORY_XP, xpRequired } from "./data";
 import type { BossReward, CardKind, ClassId, Combatant, FactionId, Fighter, GearItemId, PotionId, Profile } from "./types";
 import { eligibleGearForFaction, GEAR, pickTreasureGear, preferUnownedGear } from "./items";
@@ -125,6 +125,11 @@ export function applyVictory(
   const finished = profile.runTree
     ? currentRunNode?.level === 10 && currentRunNode.kind === "boss"
     : profile.room >= ROOMS_PER_LEVEL;
+  const ascension = finished
+    ? ascensionLevel ? recordAscensionVictory(profile.ascension, faction, ascensionLevel) : recordStandardVictory(profile.ascension, faction)
+    : profile.ascension;
+  const relicRank = !ASCENSION_PLAYTEST && ascensionLevel && finished && ascension !== profile.ascension
+    ? ascensionLevel : undefined;
   const gains: { name: string; amount: number; level: number; levels: number; points: number }[] = [];
   const fighters = profile.fighters.map((fighter) => {
     const levelBefore = characterLevel(fighter);
@@ -169,13 +174,11 @@ export function applyVictory(
       room: profile.runTree ? profile.room : finished ? 1 : profile.room + 1,
       fighters,
       deck,
-      ascension: finished
-        ? ascensionLevel ? recordAscensionVictory(profile.ascension, faction, ascensionLevel) : recordStandardVictory(profile.ascension, faction)
-        : profile.ascension,
+      ascension,
       runTree: ascensionLevel && currentRunNode && profile.runTree ? {
         ...profile.runTree,
         completedNodeIds: [...new Set([...profile.runTree.completedNodeIds, currentRunNode.id])],
-        ascensionReward: finished ? { kind: "summit", choices: summitGear ? [summitGear.id] : [] }
+        ascensionReward: finished ? { kind: "summit", choices: summitGear ? [summitGear.id] : [], relicRank }
           : equipmentChoices.length || eliteCards.length ? { kind: "gear", choices: equipmentChoices, cards: eliteCards.length ? eliteCards : undefined } : undefined,
       } : profile.runTree,
       bossReward: finished && bossReward ? bossReward : finished ? undefined : profile.bossReward,

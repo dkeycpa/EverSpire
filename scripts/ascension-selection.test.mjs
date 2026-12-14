@@ -101,8 +101,9 @@ test("selection preserves a Standard run and rejects locked levels", () => {
   assert.equal(highestUnlockedAscension(current().ascension.progress.goblin), 0);
 });
 
-test("the normal build cannot start an unfinished Ascension or import a playtest ledger", () => {
+test("the release build starts unlocked Ascension and rejects imported playtest ledgers", () => {
   const profile = profileWith({
+    fighters: ["warrior", "ranger", "wizard", "cleric"].map((classId, i) => ({ id: classId, classId, slot: i + 1, hp: 100 })),
     ascension: {
       selection: { mode: "ascension", faction: "computer", level: 1 },
       progress: { computer: { standardCleared: true } },
@@ -110,8 +111,9 @@ test("the normal build cannot start an unfinished Ascension or import a playtest
   });
   useGame.setState({ profiles: [profile], activeId: profile.id, faction: "computer", screen: "camp" });
   useGame.getState().startAscension();
-  assert.equal(useGame.getState().profiles[0], profile);
-  assert.equal(useGame.getState().screen, "camp");
+  const departed = useGame.getState().profiles[0];
+  assert.equal(departed.runTree?.ascensionLevel, 1);
+  assert.equal(useGame.getState().screen, "map");
   assert.match(useGame.getState().importSave(JSON.stringify({ ascensionPlaytest: true, profiles: [profile] })), /only.*playtest/);
-  assert.equal(useGame.getState().profiles[0], profile);
+  assert.equal(useGame.getState().profiles[0], departed);
 });

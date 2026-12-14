@@ -1,4 +1,9 @@
-import { addAscensionCard, ASCENSION_STORE_CARD_PRICE, ascensionCardOffers, ascensionRemovalCost, canRemoveAscensionCard, eligibleAscensionCards, makeAscensionDeck } from "./ascensionDeck";
+import { DEALER_COST, RELIC_REVIEW_ID, dealerOwned, preserveDealerOwnership, relicRanks } from "./relics";
+import { designateAgonyWielder } from "./ascensionAgony";
+import { resolveDrawnAgony } from "./combat";
+import { ascensionModifiers } from "./ascensionModifiers";
+import { cardUsableBy, isPlayableCard, POTION_RESTORE } from "./data";
+import { addAscensionCard, applyBurden, ASCENSION_STORE_CARD_PRICE, ascensionCardOffers, ascensionRemovalCost, canRemoveAscensionCard, eligibleAscensionCards, makeAscensionDeck } from "./ascensionDeck";
 import { ASCENSION_PLAYTEST, DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension, type AscensionSelection } from "./ascension";
 import { create } from "zustand";
 import { assignCard, dealHand, marchIn, setBatchAudio, setMuted, sfx, sfxAvatarAction, sfxForEvent, unlockAudio } from "./audio";
@@ -61,6 +66,8 @@ import type {
   Screen,
   TaskMode,
   RunRoomStats,
+  RunTree,
+  RunNode,
 } from "./types";
 import { ATTRIBUTES, CLASS_IDS } from "./types";
 
@@ -147,6 +154,10 @@ type GameState = {
   setMusicOn: (enabled: boolean) => void;
   setFaction: (faction: FactionId) => void;
   createProfile: (name: string) => void;
+  startCurseReview: () => void;
+  startRelicReview: () => void;
+  chargeDealer: () => void;
+  activateDealer: () => void;
   openProfile: (id: string) => void;
   deleteProfile: (id: string) => void;
   goHome: () => void;
@@ -168,6 +179,7 @@ type GameState = {
   tend: () => void;
   setTask: (task: TaskMode) => void;
   useTonic: (fighterId: string) => void;
+  useFieldHeal: (fighterId: string, slot: 0 | 1) => void;
   buy: (id: ShopId) => void;
   buyPotion: (id: PotionId) => void;
   buyPoint: () => void;
@@ -254,6 +266,22 @@ function persist(
   }
 }
 
+function tendFighters(fighters: Fighter[]): Fighter[] {
+  return fighters.map((fighter) => {
+    const stats = fighterGearStats(fighter);
+    const hp = Math.min(stats.hp, fighter.hp + stats.recovery * 3);
+    return hp > fighter.hp ? { ...fighter, hp } : fighter;
+  });
+}
+
+function canEnterRunNode(tree: RunTree, node: RunNode): boolean {
+  if (tree.ascensionReward || tree.standardGearReward?.length || tree.completedNodeIds.includes(node.id)) return false;
+  if (tree.currentLevel === 0) return node.level === 1;
+  const current = tree.nodes.find((entry) => entry.id === tree.currentNodeId);
+  return node.level === tree.currentLevel + 1
+    && Boolean(current && tree.completedNodeIds.includes(current.id) && current.links.includes(node.id));
+}
+
 function touch(profile: Profile, patch: Partial<Profile>): Profile {
   return { ...profile, ...patch, updatedAt: Date.now() };
 }
@@ -272,9 +300,9 @@ function settle(battle: BattleState): BattleState {
 function clearFightEffects(battle: BattleState) {
   return {
     allies: battle.allies.filter((unit) => !unit.raisedFromId).map((unit) => ({ ...unit, fearCardUid: undefined, rot: undefined })),
-    draw: battle.draw.filter((card) => card.kind !== "fear"),
-    discard: battle.discard.filter((card) => card.kind !== "fear"),
-    hand: battle.hand.filter((card) => card.kind !== "fear"),
+    draw: battle.draw.filter((card) => card.kind !== "fear" && card.kind !== "curse-of-agony"),
+    discard: battle.discard.filter((card) => card.kind !== "fear" && card.kind !== "curse-of-agony"),
+    hand: battle.hand.filter((card) => card.kind !== "fear" && card.kind !== "curse-of-agony"),
     exhausted: [],
   };
 }
@@ -289,6 +317,21 @@ function withHpForPoints(fighter: Fighter, previous: Fighter, ready: boolean): F
 }
 
 export const useGame = create<GameState>((set, get) => {
+  function saveDealer(profile: Profile, charged: boolean, credits = profile.credits) {
+    const state = get();
+    const profiles = state.profiles.map((entry) => entry.id === profile.id
+      ? touch(entry, { credits, dealer: { owned: true, charged } })
+      : entry);
+    try {
+      writeSave(profiles, state.activeId, state.muted, state.faction);
+    } catch {
+      set({ notice: "Dealer could not be saved in this browser." });
+      return false;
+    }
+    set({ profiles, notice: null });
+    return true;
+  }
+
   function finishIfReady() {
     const raw = get().battle;
     const profile = activeProfile(get());
@@ -296,14 +339,28 @@ export const useGame = create<GameState>((set, get) => {
     const battle = settle(raw);
     if (battle !== raw) set({ battle });
     const enemiesAlive = battle.enemies.some((unit) => unit.alive);
-    const alliesAlive = battle.allies.some((unit) => unit.alive);
+    const alliesAlive = battle.allies.some((unit) => unit.alive && (!battle.resolvingDrawCurses || !unit.raisedFromId));
     if (enemiesAlive && alliesAlive) {
-      const folded = drawCards(battle.draw, [...battle.discard, ...battle.hand], DRAW_COUNT);
-      const line = folded.reshuffled ? "The discard pile is shuffled back into the draw." : "Five cards come up.";
+      if (battle.resolvingDrawCurses) {
+        set({ battle: { ...battle, phase: "assign", resolvingDrawCurses: false, queue: [], cursor: 0, flashId: null } });
+        return;
+      }
+      const cursesSpent = battle.hand.filter((card) => card.kind === "curse-of-agony");
+      const folded = drawCards(battle.draw, [...battle.discard, ...battle.hand.filter((card) => card.kind !== "curse-of-agony")], (ascensionModifiers(battle.ascensionLevel).draw ?? DRAW_COUNT) + (battle.dealerActive ? 1 : 0));
+      const curses = folded.drawn.some((card) => card.kind === "curse-of-agony") ? resolveDrawnAgony(battle.allies, folded.drawn) : undefined;
+      const curseTally = curses?.events.length ? tallyRound(battle, curses.events) : undefined;
+      if (curseTally) curseTally.stats.rounds = 0;
+      const line = folded.reshuffled ? "The discard pile is shuffled back into the draw." : `${folded.drawn.length === 5 ? "Five cards" : `${folded.drawn.length} cards`} come up.`;
       set({
         battle: {
           ...battle,
-          phase: "assign",
+          phase: curses?.events.length ? "playback" : "assign",
+          resolvingDrawCurses: Boolean(curses?.events.length),
+          exhausted: [...battle.exhausted, ...cursesSpent],
+          resolvedAllies: curses?.events.length ? curses.allies : null,
+          resolvedEnemies: curses?.events.length ? battle.enemies : null,
+          fightStats: curseTally ? addFightStats(battle.fightStats, curseTally.stats) : battle.fightStats,
+          statsAlive: curseTally?.alive ?? battle.statsAlive,
           draw: folded.draw,
           discard: folded.discard,
           hand: folded.drawn,
@@ -313,8 +370,8 @@ export const useGame = create<GameState>((set, get) => {
           gifts: {},
           potions: {},
           confirmEnd: false,
-          selectedUid: folded.drawn[0]?.uid ?? null,
-          queue: [],
+          selectedUid: folded.drawn.find((card) => isPlayableCard(card.kind))?.uid ?? null,
+          queue: curses?.events ?? [],
           cursor: 0,
           round: battle.round + 1,
           flashId: null,
@@ -326,18 +383,30 @@ export const useGame = create<GameState>((set, get) => {
     }
     if (!enemiesAlive && alliesAlive) {
       const result = applyVictory(profile, battle.allies, battle.stolen, get().faction, battle.pilfered ?? 0);
-      const ascensionTree = result.profile.runTree;
-      const ascension = Boolean(ascensionTree?.ascensionLevel);
-      const wonProfile = ascension && ascensionTree ? touch(result.profile, {
+      const victorious = preserveDealerOwnership(result.profile);
+      const tree = victorious.runTree;
+      const ascension = Boolean(tree?.ascensionLevel);
+      const recordedNodes = tree?.nodes.map((node) => node.id === tree.currentNodeId
+        ? { ...node, fightStats: addFightStats(node.fightStats, battle.fightStats) } : node);
+      const completedRoomStats: RunRoomStats[] | undefined = !ascension && result.ascended && recordedNodes
+        ? recordedNodes.filter((node) => node.fightStats && (node.kind === "fight" || node.kind === "elite" || node.kind === "boss"))
+          .map((node) => ({ level: node.level, kind: node.kind, stats: node.fightStats! }))
+        : undefined;
+      const wonProfile = tree && recordedNodes ? touch(victorious, {
         runTree: {
-          ...ascensionTree,
-          nodes: ascensionTree.nodes.map((node) => node.id === ascensionTree.currentNodeId
-            ? { ...node, fightStats: addFightStats(node.fightStats, battle.fightStats) } : node),
+          ...tree,
+          completedNodeIds: tree.currentNodeId ? [...new Set([...tree.completedNodeIds, tree.currentNodeId])] : tree.completedNodeIds,
+          standardGearReward: !ascension && !result.ascended && result.equipmentChoices.length ? result.equipmentChoices : undefined,
+          nodes: recordedNodes,
         },
+        ...(completedRoomStats ? {
+          completedRoomStats,
+          completedRunStats: completedRoomStats.reduce((total, room) => addFightStats(total, room.stats), emptyFightStats()),
+        } : {}),
         fightRecords: [...(profile.fightRecords ?? []), fightRecord(profile, battle, get().faction, "victory")],
         fightLog: battle.log,
         lastFightStats: battle.fightStats,
-      }) : result.profile;
+      }) : victorious;
       const profiles = get().profiles.map((entry) => (entry.id === profile.id ? wonProfile : entry));
       persist(set, get, profiles);
       const current = get().battle ?? battle;
@@ -346,6 +415,7 @@ export const useGame = create<GameState>((set, get) => {
         battle: {
           ...current,
           ...clearFightEffects(current),
+          dealerActive: false,
           log: dust ? [...current.log, dust.trim()] : current.log,
           phase: "victory",
           outcome: {
@@ -374,6 +444,7 @@ export const useGame = create<GameState>((set, get) => {
       battle: {
         ...current,
         ...clearFightEffects(current),
+        dealerActive: false,
         log: dust ? [...current.log, dust.trim()] : current.log,
         phase: "defeat",
         outcome: { kind: "defeat", credits: 0, tonic: false, ascended: false, penalty: result.penalty, stolen: 0, pilfered: battle.pilfered ?? 0, prize: "", xp: "" },
@@ -496,13 +567,112 @@ export const useGame = create<GameState>((set, get) => {
       set({ screen: "draft", battle: null, notice: null, task: "none", selectedFighterId: null });
     },
 
+    chargeDealer: () => {
+      const state = get();
+      const profile = activeProfile(state);
+      if (state.screen !== "camp" || state.task !== "legends" || state.battle || profile?.runTree?.ascensionLevel
+        || !profile || !dealerOwned(profile) || profile.dealer?.charged || profile.credits < DEALER_COST) return;
+      saveDealer(profile, true, profile.credits - DEALER_COST);
+    },
+
+    activateDealer: () => {
+      const state = get();
+      const profile = activeProfile(state);
+      const battle = state.battle;
+      if (state.screen !== "battle" || !profile || !dealerOwned(profile) || !profile.dealer?.charged
+        || !battle || battle.ascensionLevel || battle.phase !== "assign" || battle.dealerActive || battle.outcome) return;
+      const extra = drawCards(battle.draw, battle.discard, 1);
+      if (!saveDealer(profile, false)) return;
+      set({
+        battle: {
+          ...battle, dealerActive: true, draw: extra.draw, discard: extra.discard,
+          hand: [...battle.hand, ...extra.drawn], confirmEnd: false,
+          log: [...battle.log, "Dealer is active. Draw one additional card this battle."],
+        },
+      });
+      if (extra.drawn.length) dealHand(extra.drawn.length);
+    },
+
+    startRelicReview: () => {
+      if (!ASCENSION_PLAYTEST || get().screen !== "home") return;
+      const existing = get().profiles.find((profile) => profile.id === RELIC_REVIEW_ID);
+      if (existing) {
+        get().openProfile(existing.id);
+        return;
+      }
+      const fighters = (["warrior", "ranger", "wizard", "cleric"] as const).map((classId, index) => ({
+        id: crypto.randomUUID(), classId, name: CLASSES[classId].name, slot: index + 1,
+        level: 4, hp: 1500, points: { ...suggestedAllocation(classId), stamina: 40 },
+      }));
+      const profile = normalizeProfile({
+        id: RELIC_REVIEW_ID, name: "Relic Review", setup: "ready", credits: 1000, fighters,
+      }, "computer");
+      if (!profile) return;
+      set({ faction: "computer" });
+      persist(set, get, [profile, ...get().profiles], profile.id);
+      get().openProfile(profile.id);
+    },
+
+    startCurseReview: () => {
+      if (!ASCENSION_PLAYTEST || get().screen !== "home") return;
+      const faction = "computer";
+      const level = 7;
+      const route = createRunTree(faction);
+      const firstRoom = route.nodes[0]!;
+      const fighters: Fighter[] = (["warrior", "ranger", "wizard", "cleric"] as const).map((classId, index) => {
+        const fighter: Fighter = {
+          id: crypto.randomUUID(),
+          name: CLASSES[classId].name,
+          classId,
+          slot: (index + 1) as Fighter["slot"],
+          level: 4,
+          xp: 0,
+          unspent: 0,
+          points: { ...suggestedAllocation(classId), stamina: 60 },
+          hp: 0,
+          backpack: emptyBackpack(),
+        };
+        return { ...fighter, hp: fighterGearStats(fighter).hp };
+      });
+      const profile = normalizeProfile({
+        id: "ascension-curse-review-v1",
+        name: "Curse of Agony Review",
+        setup: "ready",
+        fighters,
+        runTree: {
+          ...route,
+          currentLevel: firstRoom.level,
+          currentNodeId: firstRoom.id,
+          selectedNodeId: firstRoom.id,
+          ascensionLevel: level,
+          ascensionDeck: applyBurden(makeAscensionDeck(fighters, []), level),
+        },
+        ascension: {
+          selection: { mode: "ascension", faction, level },
+          progress: { [faction]: { standardCleared: true, highestCompleted: level - 1 } },
+        },
+      }, faction);
+      if (!profile) return;
+      set({ faction, screen: "map", battle: null, notice: null, task: "none", selectedFighterId: fighters[0]!.id });
+      persist(set, get, [profile, ...get().profiles.filter((entry) => entry.id !== profile.id)], profile.id);
+      get().startBattle();
+    },
+
     openProfile: (id) => {
       const profile = get().profiles.find((entry) => entry.id === id);
       if (!profile) return;
-      const activeNode = profile.runTree?.nodes.find((node) => node.id === profile.runTree?.currentNodeId);
-      const screen: Screen = profile.setup === "draft" ? "draft" : profile.setup === "points" ? "points" : profile.runTree?.ascensionReward ? "ascension-reward" : profile.bossReward && !profile.bossReward.claimed ? "ascend" : activeNode?.kind === "treasure" && !activeNode.rewardClaimed ? "treasure" : profile.runTree ? "map" : "camp";
+      const tree = profile.runTree;
+      const activeNode = tree?.nodes.find((node) => node.id === tree?.currentNodeId);
+      const recoveredSummit = activeNode?.kind === "boss" && !tree?.ascensionLevel && tree?.completedNodeIds.includes(activeNode.id);
+      const screen: Screen = profile.setup === "draft" ? "draft" : profile.setup === "points" ? "points"
+        : tree?.ascensionReward || tree?.standardGearReward?.length ? "ascension-reward"
+        : recoveredSummit || (profile.bossReward && !profile.bossReward.claimed) ? "ascend"
+        : activeNode?.kind === "treasure" && !activeNode.rewardClaimed ? "treasure" : tree ? "map" : "camp";
+      const profiles = recoveredSummit
+        ? get().profiles.map((entry) => entry.id === id ? touch(entry, { runTree: undefined }) : entry)
+        : get().profiles;
       const front = profile.fighters.find((fighter) => fighter.slot === 1) ?? profile.fighters[0];
-      set({ activeId: id, faction: profile.runTree?.faction ?? get().faction, screen, battle: null, notice: null, task: "none", selectedFighterId: front?.id ?? null });
+      set({ profiles, activeId: id, faction: tree?.faction ?? get().faction, screen, battle: null, notice: null, task: "none", selectedFighterId: front?.id ?? null });
       try {
         writeSave(get().profiles, id, get().muted, get().faction);
       } catch {
@@ -723,14 +893,8 @@ export const useGame = create<GameState>((set, get) => {
     tend: () => {
       const profile = activeProfile(get());
       if (!profile || profile.tended) return;
-      let healed = false;
-      const fighters = profile.fighters.map((fighter) => {
-        const stats = fighterGearStats(fighter);
-        const hp = Math.min(stats.hp, fighter.hp + stats.recovery * 3);
-        if (hp > fighter.hp) healed = true;
-        return { ...fighter, hp };
-      });
-      if (!healed) {
+      const fighters = tendFighters(profile.fighters);
+      if (fighters.every((fighter, index) => fighter === profile.fighters[index])) {
         set({ notice: "No one is bleeding." });
         return;
       }
@@ -743,9 +907,24 @@ export const useGame = create<GameState>((set, get) => {
 
     setTask: (task) => set({ task, notice: null }),
 
+    useFieldHeal: (fighterId, slot) => {
+      const state = get();
+      const profile = activeProfile(state);
+      if (state.screen !== "map" || state.battle || !profile?.runTree?.ascensionLevel || profile.runTree.ascensionReward) return;
+      const fighter = profile.fighters.find((entry) => entry.id === fighterId && entry.slot != null);
+      if (!fighter || fighter.backpack[slot] !== "heal" || fighter.hp <= 0) return;
+      const hp = Math.min(fighterGearStats(fighter).hp, fighter.hp + POTION_RESTORE);
+      if (hp <= fighter.hp) return;
+      const backpack: Fighter["backpack"] = [...fighter.backpack];
+      backpack[slot] = null;
+      const fighters = profile.fighters.map((entry) => entry.id === fighterId ? { ...entry, hp, backpack } : entry);
+      persist(set, get, state.profiles.map((entry) => entry.id === profile.id ? touch(entry, { fighters }) : entry));
+      set({ notice: `${fighter.name} recovers ${hp - fighter.hp} HP.` });
+    },
+
     useTonic: (fighterId) => {
       const profile = activeProfile(get());
-      if (!profile || profile.tonics <= 0) return;
+      if (!profile || profile.tonics <= 0 || (get().battle && !ascensionModifiers(get().battle?.ascensionLevel).combatConsumables)) return;
       let used = false;
       const fighters = profile.fighters.map((fighter) => {
         if (fighter.id !== fighterId) return fighter;
@@ -940,7 +1119,6 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     startAscension: (optional = []) => {
-      if (!ASCENSION_PLAYTEST) return;
       const state = get();
       const profile = activeProfile(state);
       const selection = profile?.ascension?.selection;
@@ -949,13 +1127,13 @@ export const useGame = create<GameState>((set, get) => {
       const unlocked = highestUnlockedAscension(profile.ascension?.progress[faction]);
       if (!Number.isInteger(selection.level) || selection.level < 1 || selection.level > unlocked) return;
       if (profile.runTree || (profile.bossReward && !profile.bossReward.claimed)) {
-        set({ notice: "Finish the open Standard expedition or its cache before beginning this playtest." });
+        set({ notice: "Finish the open Standard expedition or its cache before beginning Ascension." });
         return;
       }
       if (profile.fighters.filter((fighter) => fighter.slot != null).length !== PARTY_SIZE) return;
       const eligible = eligibleAscensionCards(profile.fighters, true);
       if (optional.length > 2 || new Set(optional).size !== optional.length || optional.some((kind) => !eligible.includes(kind))) return;
-      const runTree = { ...createRunTree(faction), ascensionLevel: selection.level, ascensionDeck: makeAscensionDeck(profile.fighters, optional) };
+      const runTree = { ...createRunTree(faction), ascensionLevel: selection.level, ascensionDeck: applyBurden(makeAscensionDeck(profile.fighters, optional), selection.level) };
       const profiles = state.profiles.map((entry) => entry.id === profile.id ? touch(entry, {
         runTree, room: 1, fightRecords: [], fightLog: [], lastFightStats: undefined,
         completedRunStats: undefined, completedRoomStats: undefined, bossReward: undefined,
@@ -1020,12 +1198,7 @@ export const useGame = create<GameState>((set, get) => {
       const profile = activeProfile(get());
       const tree = profile?.runTree;
       const node = tree?.nodes.find((entry) => entry.id === nodeId);
-      if (!profile || !tree || !node || tree.ascensionReward) return;
-      const current = tree.nodes.find((entry) => entry.id === tree.currentNodeId);
-      const allowed = tree.currentLevel === 0
-        ? node.level === 1
-        : node.level === tree.currentLevel + 1 && Boolean(current && tree.completedNodeIds.includes(current.id) && current.links.includes(nodeId));
-      if (!allowed) return;
+      if (get().screen !== "map" || !profile || !tree || !node || !canEnterRunNode(tree, node)) return;
       const alreadySelected = tree.selectedNodeId === nodeId;
       if (alreadySelected && !node.hidden) {
         get().enterRunNode();
@@ -1044,7 +1217,7 @@ export const useGame = create<GameState>((set, get) => {
       const profile = activeProfile(get());
       const tree = profile?.runTree;
       const node = tree?.nodes.find((entry) => entry.id === tree.selectedNodeId);
-      if (!profile || !tree || !node) return;
+      if (get().screen !== "map" || !profile || !tree || !node || node.hidden || !canEnterRunNode(tree, node)) return;
       const isCombat = node.kind === "fight" || node.kind === "elite" || node.kind === "boss";
       const party = profile.fighters.filter((fighter) => fighter.slot != null);
       const heldGearIds = profile.fighters.flatMap((fighter) => Object.values(fighter.equipment ?? {}));
@@ -1094,15 +1267,24 @@ export const useGame = create<GameState>((set, get) => {
           ascensionTreasureCard,
         } : entry),
       };
-      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree: currentTree }) : entry);
+      const ascensionRest = node.kind === "rest" && Boolean(tree.ascensionLevel);
+      const restFighters = ascensionRest ? tendFighters(profile.fighters) : undefined;
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { runTree: currentTree, ...(restFighters ? { fighters: restFighters } : {}) })
+        : entry);
       persist(set, get, profiles);
       if (node.kind === "fight" || node.kind === "elite" || node.kind === "boss") {
         set({ screen: "map", notice: null });
       } else if (node.kind === "treasure") {
         set({ screen: "treasure", notice: null });
       } else if (node.kind === "rest") {
-        get().tend();
-        set({ screen: "map" });
+        if (restFighters) {
+          const healed = restFighters.some((fighter, index) => fighter !== profile.fighters[index]);
+          set({ screen: "map", notice: healed ? "Three breaths of recovery settle over the line." : "No one is bleeding." });
+        } else {
+          get().tend();
+          set({ screen: "map" });
+        }
       } else {
         set({ screen: "map", notice: tree.ascensionLevel ? "A traveling store opens for the party." : "A traveling store opens for the party. One card and one piece of gear are in stock." });
       }
@@ -1170,30 +1352,44 @@ export const useGame = create<GameState>((set, get) => {
         credits += 250;
         notice = "250 credits added to the company purse.";
       }
+      // An earlier save may have landed between the victory and the Continue button.
+      // A pending Standard boss cache proves its summit was already won.
+      const tree = profile.runTree;
+      const summit = tree?.nodes.find((node) => node.id === tree.currentNodeId);
+      const runTree = tree && !tree.ascensionLevel && summit?.kind === "boss" && summit.level === 10 ? undefined : tree;
       const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { ...inventory, credits, deck, nextCard, bossReward: { ...reward, claimed: true }, prizeNote: `Boss prize chosen: ${notice}` })
+        ? touch(entry, { ...inventory, credits, deck, nextCard, runTree, bossReward: { ...reward, claimed: true }, prizeNote: `Boss prize chosen: ${notice}` })
         : entry);
       persist(set, get, profiles);
       set({ notice });
     },
 
     claimFightGear: (itemId, fighterId) => {
-      const battle = get().battle;
-      const profile = activeProfile(get());
+      const state = get();
+      const battle = state.battle;
+      const profile = activeProfile(state);
       const outcome = battle?.outcome;
-      if (!battle || battle.phase !== "victory" || get().screen !== "battle" || !profile || outcome?.kind !== "victory" || !outcome.equipmentChoices?.length || outcome.equipmentClaimed) return;
+      const pending = profile?.runTree?.standardGearReward;
+      const resuming = state.screen === "ascension-reward" && Boolean(pending?.length);
+      const inBattle = state.screen === "battle" && battle?.phase === "victory" && outcome?.kind === "victory" && !outcome.equipmentClaimed;
+      const choices = resuming ? pending : inBattle ? outcome?.equipmentChoices : undefined;
+      if (!profile || !choices?.length) return;
       const item = gearById(itemId ?? undefined);
-      if (itemId !== null && (!item || !outcome.equipmentChoices.includes(itemId))) return;
+      if (itemId !== null && (!item || !choices.includes(itemId))) return;
       const inventory = item ? receiveGear(profile, item, fighterId) : {};
       if (!inventory) return;
       const creditBonus = itemId === null ? 75 : 0;
       const pickedName = item?.name ?? "75 credits instead of equipment";
       const prizeNote = profile.prizeNote.replace(/Choose one piece of equipment:[^.]+/, `Equipment selected: ${pickedName}`);
-      const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { ...inventory, credits: profile.credits + creditBonus, prizeNote })
+      const runTree = profile.runTree && pending ? { ...profile.runTree, standardGearReward: undefined } : profile.runTree;
+      const profiles = state.profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { ...inventory, credits: profile.credits + creditBonus, prizeNote, runTree })
         : entry);
-      set({ battle: { ...battle, outcome: { ...outcome, equipmentClaimed: true, equipmentChoice: itemId ?? "rejected", equipmentEquippedBy: item && fighterId ? profile.fighters.find((entry) => entry.id === fighterId)?.name : undefined } } });
+      if (inBattle) {
+        set({ battle: { ...battle, outcome: { ...outcome, equipmentClaimed: true, equipmentChoice: itemId ?? "rejected", equipmentEquippedBy: item && fighterId ? profile.fighters.find((entry) => entry.id === fighterId)?.name : undefined } } });
+      }
       persist(set, get, profiles);
+      if (resuming) set({ screen: "map", notice: item ? `${pickedName} claimed.` : "75 credits added to the company purse." });
     },
 
     equipGear: (fighterId, slot, itemId) => {
@@ -1394,8 +1590,9 @@ export const useGame = create<GameState>((set, get) => {
       if (!profile || profile.setup !== "ready" || get().battle) return;
       const tree = profile.runTree;
       const activeRunNode = tree?.nodes.find((node) => node.id === tree.currentNodeId);
-      if (tree?.ascensionLevel && (!ASCENSION_PLAYTEST || !tree.ascensionDeck || get().screen !== "map" || tree.ascensionReward
-        || !activeRunNode || !["fight", "elite", "boss"].includes(activeRunNode.kind) || tree.completedNodeIds.includes(activeRunNode.id))) return;
+      if (tree?.standardGearReward?.length || (activeRunNode && tree?.completedNodeIds.includes(activeRunNode.id))) return;
+      if (tree?.ascensionLevel && (!tree.ascensionDeck || get().screen !== "map" || tree.ascensionReward
+        || !activeRunNode || !["fight", "elite", "boss"].includes(activeRunNode.kind))) return;
       const field = profile.fighters.filter((fighter) => fighter.slot != null);
       if (field.length !== PARTY_SIZE) {
         set({ notice: "Choose four to enter the room." });
@@ -1407,7 +1604,7 @@ export const useGame = create<GameState>((set, get) => {
       }
       unlockAudio();
       marchIn();
-      const piled = drawCards(shuffle((tree?.ascensionDeck?.cards ?? profile.deck).map((card) => ({ ...card }))), [], DRAW_COUNT);
+      const piled = drawCards(shuffle((tree?.ascensionDeck?.cards ?? profile.deck).map((card) => ({ ...card }))), [], ascensionModifiers(tree?.ascensionLevel).draw ?? DRAW_COUNT);
       // Spire/Bandit use five combat tiers; Goblin/Undead rosters change by actual route floor.
       const isGoblinFaction = get().faction === "goblin";
       const isTenFloorFaction = isGoblinFaction || get().faction === "undead";
@@ -1424,12 +1621,14 @@ export const useGame = create<GameState>((set, get) => {
       const enemyHpMultiplier = enemyMultiplier;
       const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fightLog: [] }) : entry));
       persist(set, get, profiles);
+      const activeRelics = tree?.ascensionLevel ? undefined : relicRanks(profile);
       const battle: BattleState = {
+        ascensionLevel: tree?.ascensionLevel,
         level: profile.campaignLevel,
         room: battleRoom,
         enemyAttackMultiplier,
         enemyHpMultiplier,
-        allies: field.map((fighter) => allyFromFighter(fighter, profile.campaignLevel)),
+        allies: field.map((fighter) => ({ ...allyFromFighter(fighter, profile.campaignLevel), relicRanks: activeRelics })),
         enemies: dealBanditDecks(makeEncounter(profile.campaignLevel, battleRoom, get().faction).map((enemy) => {
           if (!isSpireFaction && !isGoblinFaction && enemyAttackMultiplier === 1 && enemyHpMultiplier === 1) return enemy;
           const boost = (value: number) => Math.round(value * enemyMultiplier);
@@ -1449,7 +1648,7 @@ export const useGame = create<GameState>((set, get) => {
         discard: piled.discard,
         exhausted: [],
         hand: piled.drawn,
-        selectedUid: piled.drawn[0]?.uid ?? null,
+        selectedUid: piled.drawn.find((card) => isPlayableCard(card.kind))?.uid ?? null,
         assignments: {},
         wards: {},
         aims: {},
@@ -1459,7 +1658,7 @@ export const useGame = create<GameState>((set, get) => {
         phase: "assign",
         queue: [],
         cursor: 0,
-        log: ["Five cards come up. Spot 1 acts first."],
+        log: [`${piled.drawn.length === 5 ? "Five cards" : `${piled.drawn.length} cards`} come up. Spot 1 acts first.`],
         round: 1,
         fightStats: emptyFightStats(),
         statsAlive: Object.fromEntries(field.map((unit) => [unit.id, true])),
@@ -1470,6 +1669,7 @@ export const useGame = create<GameState>((set, get) => {
         resolvedAllies: null,
         resolvedEnemies: null,
       };
+      if (ascensionModifiers(battle.ascensionLevel).agony) battle.agony = designateAgonyWielder(battle.enemies);
       set({ screen: "battle", battle, task: "none", notice: null });
       dealHand(piled.drawn.length);
     },
@@ -1477,6 +1677,7 @@ export const useGame = create<GameState>((set, get) => {
     selectCard: (uid) => {
       const battle = get().battle;
       if (!battle || battle.phase !== "assign") return;
+      if (!battle.hand.some((card) => card.uid === uid && isPlayableCard(card.kind))) return;
       set({ battle: { ...battle, selectedUid: battle.selectedUid === uid ? null : uid } });
     },
 
@@ -1490,9 +1691,14 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       const card = battle.hand.find((entry) => entry.uid === battle.selectedUid);
-      if (!card) return;
+      if (!card || !isPlayableCard(card.kind)) return;
       if (card.kind === "fear" && ally.fearCardUid !== card.uid) {
         set({ notice: "Only the fighter who received this Fear card can play it." });
+        return;
+      }
+      const limit = ascensionModifiers(battle.ascensionLevel).plays;
+      if (limit !== undefined && card.kind !== "fear" && (!ally.classId || !cardUsableBy(card.kind, ally.classId))) {
+        set({ notice: `${ally.name} cannot use ${CARD_INFO[card.kind].name}.` });
         return;
       }
       const printed = cardRank(card);
@@ -1515,6 +1721,10 @@ export const useGame = create<GameState>((set, get) => {
         }
       }
       assignments[fighterId] = battle.selectedUid;
+      if (limit !== undefined && Object.keys(assignments).length > limit) {
+        set({ notice: `Desperation allows ${limit} card plays this hand.` });
+        return;
+      }
       if (card?.kind === "block" && isHealer(ally.classId)) {
         const lead = [...battle.allies].filter((unit) => unit.alive).sort((a, b) => a.slot - b.slot)[0];
         if (lead) wards[fighterId] = lead.id;
@@ -1549,7 +1759,7 @@ export const useGame = create<GameState>((set, get) => {
         else delete gifts[fighterId];
       } else delete gifts[fighterId];
       const assignedUids = new Set(Object.values(assignments));
-      const nextCard = battle.hand.find((entry) => !assignedUids.has(entry.uid));
+      const nextCard = battle.hand.find((entry) => isPlayableCard(entry.kind) && !assignedUids.has(entry.uid));
       set({ battle: { ...battle, assignments, wards, aims, gifts, selectedUid: nextCard?.uid ?? null, confirmEnd: false } });
       assignCard();
     },
@@ -1655,7 +1865,7 @@ export const useGame = create<GameState>((set, get) => {
 
     armPotion: (fighterId, slot) => {
       const battle = get().battle;
-      if (!battle || battle.phase !== "assign") return;
+      if (!battle || battle.phase !== "assign" || !ascensionModifiers(battle.ascensionLevel).combatConsumables) return;
       const actor = battle.allies.find((unit) => unit.id === fighterId);
       if (!actor?.alive || actor.stunned || !actor.backpack?.[slot]) return;
       const potions = { ...(battle.potions ?? {}) };
@@ -1666,7 +1876,7 @@ export const useGame = create<GameState>((set, get) => {
 
     aimSleep: (fighterId, enemyId) => {
       const battle = get().battle;
-      if (!battle || battle.phase !== "assign") return;
+      if (!battle || battle.phase !== "assign" || !ascensionModifiers(battle.ascensionLevel).combatConsumables) return;
       const use = battle.potions?.[fighterId];
       const actor = battle.allies.find((unit) => unit.id === fighterId);
       if (!use || actor?.backpack?.[use.slot] !== "sleep") return;
@@ -1698,7 +1908,11 @@ export const useGame = create<GameState>((set, get) => {
       const battle = get().battle;
       if (!battle || battle.phase !== "assign") return;
       const open = battle.allies.some((ally) => ally.alive && !ally.raisedFromId && !ally.stunned && !battle.assignments[ally.id]);
-      if (open && !battle.confirmEnd) {
+      const roomForAnother = !battle.ascensionLevel || (
+        Object.keys(battle.assignments).length < (ascensionModifiers(battle.ascensionLevel).plays ?? Infinity)
+        && battle.hand.some((card) => isPlayableCard(card.kind) && !Object.values(battle.assignments).includes(card.uid))
+      );
+      if (open && roomForAnother && !battle.confirmEnd) {
         set({ notice: null, battle: { ...battle, confirmEnd: true } });
         return;
       }
@@ -1723,6 +1937,8 @@ export const useGame = create<GameState>((set, get) => {
         battle.enemyAttackMultiplier ?? 1,
         battle.enemyHpMultiplier ?? 1,
         profile?.runTree?.ascensionDeck?.rank,
+        battle.ascensionLevel,
+        battle.agony,
       );
       const queue = sim.events.filter((event) => !event.silent);
       const tally = tallyRound(battle, sim.events);
@@ -1756,6 +1972,7 @@ export const useGame = create<GameState>((set, get) => {
           queue,
           cursor: 0,
           flashId: null,
+          agony: sim.agony,
           resolvedAllies: sim.allies,
           resolvedEnemies: sim.enemies,
           log: [...battle.log, `Round ${battle.round}.`],
@@ -1817,7 +2034,7 @@ export const useGame = create<GameState>((set, get) => {
           }
           return result;
         });
-      const added = batch.flatMap((queued) => queued.fearCard ?? []);
+      const added = batch.flatMap((queued) => queued.agony?.kind === "discard" ? queued.agony.cards : queued.fearCard ?? []);
       const spent = new Set(batch.flatMap((queued) => queued.exhaustedCardUid ?? []));
       const next: BattleState = {
         ...battle,
@@ -1837,7 +2054,7 @@ export const useGame = create<GameState>((set, get) => {
         sfxAvatarAction(event.avatarAction, speaker);
       } else if (event.kind !== "recover") sfxForEvent(event.kind, event.attackSound);
       // Give a final wave its impact beat before clearing the playback queue.
-      if (next.cursor >= next.queue.length && batch.length === 1 && event.avatarAction !== "scorch") finishIfReady();
+      if (next.cursor >= next.queue.length && batch.length === 1 && event.avatarAction !== "scorch" && event.agony?.kind !== "impact") finishIfReady();
     },
 
     skip: () => {
@@ -1860,7 +2077,7 @@ export const useGame = create<GameState>((set, get) => {
     retreat: () => {
       const battle = get().battle;
       const profile = activeProfile(get());
-      if (!battle || !profile || battle.phase === "playback") return;
+      if (!battle || !profile || battle.phase !== "assign") return;
       const fighters = profile.fighters.map((fighter) => {
         const unit = battle.allies.find((ally) => ally.id === fighter.id);
         if (!unit) return fighter;
@@ -1889,38 +2106,27 @@ export const useGame = create<GameState>((set, get) => {
         set({ battle: null, screen: profile.runTree.ascensionReward ? "ascension-reward" : "map", task: "none", notice: null });
         return;
       }
-      const finished = Boolean(profile?.runTree && battle?.outcome?.kind === "victory" && battle.outcome.ascended);
-      if (profile && battle) {
-        const currentNodeId = profile.runTree?.currentNodeId;
-        const recordedTree = profile.runTree && currentNodeId
-          ? { ...profile.runTree, nodes: profile.runTree.nodes.map((node) => node.id === currentNodeId && (node.kind === "fight" || node.kind === "elite" || node.kind === "boss")
-              ? { ...node, fightStats: addFightStats(node.fightStats, battle.fightStats) }
-              : node) }
-          : profile.runTree;
-        const completedNodeIds = recordedTree && battle.outcome?.kind === "victory" && currentNodeId
-          ? [...new Set([...recordedTree.completedNodeIds, currentNodeId])]
-          : recordedTree?.completedNodeIds;
-        const completedRoomStats: RunRoomStats[] | undefined = finished && recordedTree
-          ? recordedTree.nodes.filter((node) => node.fightStats && (node.kind === "fight" || node.kind === "elite" || node.kind === "boss"))
-              .map((node) => ({ level: node.level, kind: node.kind, stats: node.fightStats! }))
-          : undefined;
-        const completedRunStats = completedRoomStats?.reduce((total, room) => addFightStats(total, room.stats), emptyFightStats());
-        const runTree = finished ? undefined : recordedTree && completedNodeIds
-          ? { ...recordedTree, completedNodeIds }
-          : recordedTree;
-        const records = [...(profile.fightRecords ?? []), fightRecord(profile, battle, get().faction, battle.outcome?.kind ?? "defeat")];
-        const profiles = get().profiles.map((entry) => entry.id === profile.id
-          ? touch(entry, {
-              fightLog: battle.log,
-              fightRecords: records,
-              lastFightStats: battle.fightStats,
-              runTree,
-              ...(finished ? { completedRunStats, completedRoomStats } : {}),
-            })
-          : entry);
-        persist(set, get, profiles);
+      const tree = profile?.runTree;
+      if (tree?.currentNodeId && battle?.outcome?.kind === "victory" && tree.completedNodeIds.includes(tree.currentNodeId)) {
+        if (battle.outcome.ascended && profile) {
+          const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree: undefined }) : entry);
+          persist(set, get, profiles);
+        }
+        set({ battle: null, screen: battle.outcome.ascended ? "ascend" : "map", task: "none", notice: null });
+        return;
       }
-      set({ battle: null, screen: profile?.runTree ? finished ? "ascend" : "map" : "camp", task: "none", notice: null });
+      if (!profile || !battle?.outcome) return;
+      const recordedTree = tree?.currentNodeId
+        ? { ...tree, nodes: tree.nodes.map((node) => node.id === tree.currentNodeId
+            ? { ...node, fightStats: addFightStats(node.fightStats, battle.fightStats) }
+            : node) }
+        : tree;
+      const records = [...(profile.fightRecords ?? []), fightRecord(profile, battle, get().faction, battle.outcome.kind)];
+      const profiles = get().profiles.map((entry) => entry.id === profile.id
+        ? touch(entry, { fightLog: battle.log, fightRecords: records, lastFightStats: battle.fightStats, runTree: recordedTree })
+        : entry);
+      persist(set, get, profiles);
+      set({ battle: null, screen: tree ? "map" : "camp", task: "none", notice: null });
     },
 
     importSave: (text) => {

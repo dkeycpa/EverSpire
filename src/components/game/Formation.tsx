@@ -1,6 +1,9 @@
+import type { CSSProperties, ReactNode } from "react";
+import { ASCENSION_RULES } from "@/game/ascensionModifiers";
+import { WornCard } from "./WornCard";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
-import { type CardKind, type Combatant } from "@/game/types";
+import { type CardInst, type CardKind, type Combatant } from "@/game/types";
 import { MedievalFigure, type FigureAction } from "./Figure";
 
 export type CombatPop = { amount: number; kind: "damage" | "heal" | "block" };
@@ -13,6 +16,8 @@ const POP_COLORS: Record<CombatPop["kind"], string> = {
 
 export type FormationUnit = Combatant & {
   badge?: string;
+  agonyWielder?: boolean;
+  agonyTarget?: number;
   damagePops?: { id: number; values: CombatPop[] };
   motion?: { id: number; kind: FigureAction };
   estimate?: string;
@@ -125,6 +130,13 @@ function Standee({
       <div className={`absolute inset-0 ${unit.alive ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy ? "-scale-x-100" : ""}`}>
         <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />
       </div>
+      {unit.agonyWielder && unit.alive ? (
+        <span className="pointer-events-none absolute right-0 top-[20%] z-20 rounded-full bg-violet-950 px-1.5 text-sm leading-tight text-violet-200 ring-1 ring-violet-400"
+          aria-label="Curse of Agony wielder" title="Curse of Agony wielder" role="img">✦</span>
+      ) : null}
+      {unit.agonyTarget != null ? (
+        <span key={unit.agonyTarget} aria-hidden className="agony-impact pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-2xl font-bold text-violet-200">✦</span>
+      ) : null}
       {unit.damagePops?.values.length ? (
         <span key={unit.damagePops.id} className="ever-damage-pop absolute left-1/2 top-[22%] z-20 flex items-center gap-1.5 whitespace-nowrap text-xl font-black sm:text-2xl" aria-hidden>
           {unit.damagePops.values.map((pop, index) => (
@@ -260,10 +272,13 @@ export function Formation({
   selectedId,
   markedId,
   flashId,
+  agonyCards,
+  relicTray,
   scene = "dungeon",
   drawCount,
   discardCount,
   exhaustedCount,
+  exhaustedCurseId,
   onDraw,
   onDiscard,
   onExhausted,
@@ -276,11 +291,14 @@ export function Formation({
   selectedId?: string | null;
   markedId?: string | null;
   flashId?: string | null;
+  relicTray?: ReactNode;
+  agonyCards?: CardInst[];
   round?: number;
   scene?: "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
   drawCount?: number;
   discardCount?: number;
   exhaustedCount?: number;
+  exhaustedCurseId?: string;
   onDraw?: () => void;
   onDiscard?: () => void;
   onExhausted?: () => void;
@@ -310,6 +328,14 @@ export function Formation({
             <div className="battle-smoke-screen" aria-hidden="true"><i /><i /><i /></div>
             <div className="battle-smoke-warning" role="status">SMOKE SCREEN · {smokeNote} HAVE A 2 IN 3 CHANCE TO MISS</div>
           </>
+        ) : null}
+        {relicTray}
+        {agonyCards?.length ? (
+          <div className="agony-invocation pointer-events-none absolute z-[79] flex gap-1.5" role="status"
+            aria-label={`${agonyCards.length} Curse of Agony cards are heading to discard`}
+            style={{ "--agony-reveal": `${ASCENSION_RULES.agony.materializeMs}ms`, "--agony-flight": `${ASCENSION_RULES.agony.flightMs}ms` } as CSSProperties}>
+            {agonyCards.map((card) => <div key={card.uid} className="w-14 sm:w-20"><WornCard kind={card.kind} curseDamage={card.curseDamage} fan /></div>)}
+          </div>
         ) : null}
         {allyLine.map((unit) => (
           <Standee
@@ -356,6 +382,7 @@ export function Formation({
               onClick={onExhausted}
               aria-label={`Exhausted pile, ${exhaustedCount ?? 0} cards`}
             >
+              {exhaustedCurseId ? <span key={exhaustedCurseId} className="agony-exhaust-cue" aria-hidden="true">✦</span> : null}
               <span className="text-amber-200">Exhausted</span>
               <span>{exhaustedCount ?? 0}</span>
             </button>

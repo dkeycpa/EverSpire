@@ -57,9 +57,10 @@ export function ExpeditionSelect({ profile }: { profile: Profile }) {
       {ascension ? (
         <section className="mt-3 grid gap-2 rounded-lg border border-border bg-surface p-3" aria-label="Ascension challenges">
           <p id="village-ascension-status" className="text-sm text-muted">
-            {unlocked ? ASCENSION_PLAYTEST
-              ? profile.runTree ? "Finish the open Standard expedition before starting the playtest." : "This playtest uses a temporary Ascension deck. Difficulty modifiers are off and progress stays in this playtest ledger."
-              : "Ascension departures are coming soon." : "Defeat this faction’s final boss in a Standard Expedition to unlock Level 1."}
+            {!unlocked ? "Defeat this faction’s final boss in a Standard Expedition to unlock Level 1."
+              : profile.runTree ? "Finish the open Standard expedition before starting Ascension."
+              : ASCENSION_PLAYTEST ? "All selected challenges are active. Progress stays in this playtest ledger."
+              : "Complete an Ascension summit to rank up this faction’s relic."}
           </p>
           <h2 className="font-display text-lg">{unlocked ? `Level ${level} challenges` : "Level 1 challenge preview"}</h2>
           <ol className="grid gap-2 text-sm sm:grid-cols-2">
@@ -70,7 +71,7 @@ export function ExpeditionSelect({ profile }: { profile: Profile }) {
               </li>
             ))}
           </ol>
-          {ASCENSION_PLAYTEST && unlocked > 0 ? (
+          {unlocked > 0 ? (
             <AscensionPreparation fighters={profile.fighters} level={level} disabled={Boolean(profile.runTree)} />
           ) : null}
         </section>

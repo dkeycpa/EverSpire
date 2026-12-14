@@ -1,19 +1,21 @@
+import { ASCENSION_RULES as RULES } from "./ascensionModifiers";
 import type { FactionId, FightRecord } from "./types";
 
 export const ASCENSION_CHALLENGES = [
-  { name: "Mortal Wounds", description: "Passive HP recovery is halved, including recovery from Fortitude." },
-  { name: "Mana Drought", description: "Passive MP recovery is halved, including recovery from Focus." },
-  { name: "Diminished Hand", description: "Draw four cards per hand." },
-  { name: "Frailty", description: "Healing from cards is reduced by 25%, including secondary heals." },
-  { name: "Burdened Deck", description: "Start with three unplayable Debris cards that cycle through the deck until removed at a Store." },
-  { name: "Shattered Defenses", description: "New barriers are 25% weaker." },
-  { name: "Curse of Agony", description: "One enemy per fight adds curses to the discard pile. When drawn, each curse damages a random fighter before cards can be played." },
+  { name: "Mortal Wounds", description: `Passive HP recovery is reduced by ${Math.round((1 - RULES.mortalWounds.recovery) * 100)}%, including Fortitude.` },
+  { name: "Mana Drought", description: `Passive MP recovery is reduced by ${Math.round((1 - RULES.manaDrought.recovery) * 100)}%, including Focus.` },
+  { name: "Diminished Hand", description: `Draw ${RULES.diminishedHand.draw} cards per hand.` },
+  { name: "Frailty", description: `Healing from cards is reduced by ${Math.round((1 - RULES.frailty.healing) * 100)}%, including secondary and repeat heals.` },
+  { name: "Burdened Deck", description: `Start with ${RULES.burdenedDeck.debris} unplayable Debris cards that cycle through the deck until removed at a Store.` },
+  { name: "Shattered Defenses", description: `New player-side barriers are ${Math.round((1 - RULES.shatteredDefenses.barrier) * 100)}% weaker.` },
+  { name: "Curse of Agony", description: `One enemy adds ${RULES.agony.cards} curses to discard every ${RULES.agony.minAttempts}–${RULES.agony.maxAttempts} attacks. Each drawn curse deals ${Math.round(RULES.agony.damage * 100)}% of its maximum melee damage to a random fighter before cards can be played.` },
   { name: "Attrition", description: "Passive HP and MP recovery stop entirely. Active recovery still works." },
-  { name: "Desperation", description: "Draw four cards per hand and play at most three." },
+  { name: "Desperation", description: `Draw ${RULES.diminishedHand.draw} cards per hand and play at most ${RULES.desperation.plays}.` },
   { name: "Dwindling Supplies", description: "Consumables can only be used between battles. Rest rooms still work." },
 ] as const;
 
 export const ASCENSION_PLAYTEST = import.meta.env.VITE_EVER_SPIRE_ASCENSION_PLAYTEST === "true";
+export const ASCENSION_LABEL = ASCENSION_PLAYTEST ? "Ascension playtest" : "Ascension";
 
 export const ASCENSION_MAX_LEVEL = ASCENSION_CHALLENGES.length;
 const FACTIONS: readonly FactionId[] = ["computer", "bandit", "goblin", "undead"];

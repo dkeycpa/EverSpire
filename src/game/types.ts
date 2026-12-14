@@ -1,3 +1,5 @@
+import type { RelicRanks } from "./relics";
+import type { AgonyState } from "./ascensionAgony";
 import type { AscensionDeck, AscensionStoreOffer } from "./ascensionDeck";
 import type { AscensionState } from "./ascension";
 
@@ -55,8 +57,8 @@ export type GoblinMark = {
 export type UndeadId = "specter" | "banshee" | "rotting-zombie" | "skeleton-soldier" | "grave-abomination" | "skeletal-archer" | "wraith" | "undead-necromancer" | "plaguebearer" | "gravebound" | "soul-eater" | "ancient" | "soul-tyrant" | "deathless" | "unhallowed";
 export type UndeadTier = "rank" | "professional" | "officer" | "boss";
 export type UndeadMark = { id: UndeadId; tier: UndeadTier; soulCharges?: number; graveMarked?: boolean; ephemeral?: boolean; raised?: boolean };
-export type CardKind = "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear";
-export type CardInst = { uid: string; kind: CardKind; rank: number; /** Assigned once, in the order the card was acquired. */ no: number };
+export type CardKind = "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear" | "debris" | "curse-of-agony";
+export type CardInst = { uid: string; kind: CardKind; rank: number; curseDamage?: number; /** Assigned once, in the order the card was acquired. */ no: number };
 export type PotionId = "heal" | "fortitude" | "mana-juice" | "sleep";
 export type Backpack = [PotionId | null, PotionId | null];
 export const GEAR_SLOTS = ["weapon", "head", "chest", "legs", "feet", "finger"] as const;
@@ -135,6 +137,7 @@ export type Profile = {
   runTree?: RunTree;
   bossReward?: BossReward;
   ascension?: AscensionState;
+  dealer?: { owned: true; charged: boolean };
 };
 
 export type RoomKind = "fight" | "elite" | "rest" | "store" | "treasure" | "boss";
@@ -180,7 +183,7 @@ export type RunNode = {
 };
 export type AscensionReward =
   | { kind: "gear"; choices: GearItemId[]; cards?: CardKind[] }
-  | { kind: "summit"; choices: GearItemId[] };
+  | { kind: "summit"; choices: GearItemId[]; relicRank?: number };
 
 export type RunTree = {
   faction: FactionId;
@@ -188,6 +191,7 @@ export type RunTree = {
   ascensionLevel?: number;
   ascensionDeck?: AscensionDeck;
   ascensionReward?: AscensionReward;
+  standardGearReward?: GearItemId[];
   nodes: RunNode[];
   currentLevel: number;
   currentNodeId: string | null;
@@ -266,6 +270,8 @@ export type Combatant = {
   id: string;
   /** Set when an enemy corpse is temporarily raised as a friendly combatant. */
   raisedFromId?: string;
+  relicRanks?: RelicRanks;
+  relicRecovery?: Partial<Record<"blood" | "breeze", number>>;
   name: string;
   subtitle: string;
   side: "ally" | "enemy";
@@ -386,12 +392,14 @@ export type CombatEvent = {
   /** Automatic between-turn recovery; affects state and stats without a combat log action. */
   silent?: boolean;
   fearCard?: CardInst;
+  agony?: { kind: "invoke" | "discard"; cards: CardInst[] } | { kind: "target" | "impact"; card: CardInst };
+
   exhaustedCardUid?: string;
   updates: CombatUpdate[];
 };
 
 export type Screen = "home" | "draft" | "points" | "camp" | "map" | "treasure" | "battle" | "ascend" | "ascension-reward" | "codex";
-export type TaskMode = "none" | "shop" | "gifts" | "tonic";
+export type TaskMode = "none" | "shop" | "gifts" | "tonic" | "legends";
 
 export type BattleOutcome = {
   kind: "victory" | "defeat";
@@ -414,6 +422,10 @@ export type BattleOutcome = {
 };
 
 export type BattleState = {
+  dealerActive?: boolean;
+  ascensionLevel?: number;
+  agony?: AgonyState;
+  resolvingDrawCurses?: boolean;
   level: number;
   room: number;
   allies: Combatant[];

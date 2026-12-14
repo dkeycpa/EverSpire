@@ -1,3 +1,7 @@
+import { CombatRelics } from "./RelicSymbols";
+import { ASCENSION_CHALLENGES, ASCENSION_LABEL } from "@/game/ascension";
+import { ASCENSION_RULES, ascensionModifiers, scaleCombatValue } from "@/game/ascensionModifiers";
+import { isPlayableCard } from "@/game/data";
 import { useEffect, useRef, useState } from "react";
 import { aimedFoe, canAim, canWard, cardPreview, foeLine, huntsStrongest, isBarrier, isCaster, isHealer, isTankClass, potionName, ROOM_NAMES } from "@/game/data";
 import { useGame, useProfile } from "@/game/store";
@@ -21,6 +25,8 @@ function playedEvents(battle: BattleState) {
 }
 
 const SHORT_CARD: Record<CardKind, string> = {
+  debris: "Debris",
+  "curse-of-agony": "Curse of Agony",
   fear: "Face Fear",
   melee: "Melee",
   ranged: "Ranged",
@@ -183,6 +189,7 @@ function acceptsAlly(steer: Steer, actorId: string, alive: boolean, id: string):
 export function BattleScreen() {
   const battle = useGame((state) => state.battle);
   const profile = useProfile();
+  const activateDealer = useGame((state) => state.activateDealer);
   const advance = useGame((state) => state.advance);
   const skip = useGame((state) => state.skip);
   const selectCard = useGame((state) => state.selectCard);
@@ -242,15 +249,20 @@ export function BattleScreen() {
 
   useEffect(() => {
     if (!battle || battle.phase !== "playback" || battle.outcome) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const agonyEvent = playedEvents(battle)[0]?.agony;
+    if (reduced && !agonyEvent && !battle.queue.slice(battle.cursor).some((event) => event.agony)) {
       skip();
       return;
     }
-    const id = window.setTimeout(() => advance(), 506);
+    const delay = agonyEvent?.kind === "invoke" ? ASCENSION_RULES.agony.materializeMs + ASCENSION_RULES.agony.flightMs
+      : agonyEvent?.kind === "target" || agonyEvent?.kind === "impact" ? 650 : reduced ? 100 : 506;
+    const id = window.setTimeout(() => advance(), delay);
     return () => window.clearTimeout(id);
   }, [battle, advance, skip]);
 
   if (!battle || !profile) return null;
+  const modifiers = ascensionModifiers(battle.ascensionLevel);
   const assigning = battle.phase === "assign";
   const events = playedEvents(battle);
   const playbackEvent = events[0];
@@ -288,7 +300,7 @@ export function BattleScreen() {
     let estimate: string | undefined;
     if (card?.kind === "block") {
       const barrier = Number(cardPreview(unit, card.kind, card.rank).match(/Barrier\s+(\d+)/)?.[1] ?? 0);
-      estimate = `${barrier}`;
+      estimate = `${scaleCombatValue(barrier, modifiers.barrier)}`;
     } else if (card && ["melee", "backstab", "ranged", "take-blood", "scorching-wave"].includes(card.kind)) {
       const preview = cardPreview(unit, card.kind, card.rank);
       const pattern = card.kind === "melee" || card.kind === "backstab"
@@ -342,19 +354,25 @@ export function BattleScreen() {
           <h1 className="font-display text-xl sm:text-2xl">
             {runNode ? `Room Level ${runNode.level} · ${runNode.kind === "boss" ? "Boss" : runNode.kind === "elite" ? "Elite" : "Fight"}` : `Level ${battle.level}, Room ${battle.room}`}
           </h1>
-          {profile.runTree?.ascensionLevel ? <p className="text-xs text-primary">Ascension playtest · Level {profile.runTree.ascensionLevel}</p> : null}
+          {profile.runTree?.ascensionLevel ? <p className="text-xs text-primary">{ASCENSION_LABEL} · Level {profile.runTree.ascensionLevel}</p> : null}
           <p className="text-xs text-muted">
             {runNode ? `${runNode.kind === "boss" ? "The summit stands before you" : runNode.kind === "elite" ? "An elite band blocks the route" : "A fight on the trail"} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}` : `${ROOM_NAMES[battle.room]} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}`}
           </p>
         </div>
       </div>
       <div className="battle-notice"><Notice /></div>
+      {playbackEvent?.agony?.kind === "target" ? <p className="text-xs text-violet-200" role="status">{playbackEvent.text}</p> : null}
       <div className="battle-formation mt-1 flex min-h-0 flex-1 items-center">
         <Formation
-          allies={allies.map((unit) => ({ ...unit, damagePops: popsFor(unit.id) }))}
+          allies={allies.map((unit) => ({
+            ...unit, damagePops: popsFor(unit.id),
+            agonyTarget: playbackEvent?.agony?.kind === "target" && playbackEvent.targetId === unit.id ? battle.cursor : undefined,
+          }))}
           enemies={battle.enemies.filter((unit) => !battle.allies.some((ally) => ally.raisedFromId === unit.id)).map((unit) => {
-            return { ...unit, damagePops: popsFor(unit.id), motion: motionFor(unit.id) };
+            return { ...unit, damagePops: popsFor(unit.id), motion: motionFor(unit.id), agonyWielder: battle.agony?.wielderId === unit.id };
           })}
+          relicTray={<CombatRelics profile={profile} battle={battle} activateDealer={activateDealer} />}
+          agonyCards={playbackEvent?.agony?.kind === "invoke" ? playbackEvent.agony.cards : undefined}
           flashId={battle.flashId}
           round={battle.round}
           selectedId={assigning ? focusedActorId : null}
@@ -365,6 +383,7 @@ export function BattleScreen() {
           onDraw={() => setOpenPile("draw")}
           onDiscard={() => setOpenPile("discard")}
           exhaustedCount={battle.exhausted.length}
+          exhaustedCurseId={battle.exhausted.filter((card) => card.kind === "curse-of-agony").at(-1)?.uid}
           onExhausted={() => setOpenPile("exhausted")}
           onAlly={
             assigning
@@ -452,6 +471,12 @@ export function BattleScreen() {
 
       {assigning ? (
         <section className="battle-command-dock" aria-label="Battle commands">
+          {modifiers.plays !== undefined || !modifiers.combatConsumables ? (
+            <div className="battle-restrictions flex flex-wrap items-center gap-x-4 gap-y-0.5">
+              {modifiers.plays !== undefined ? <p className="text-xs text-primary" role="status">{Math.max(0, modifiers.plays - Object.keys(battle.assignments).length)} of {modifiers.plays} card plays remaining</p> : null}
+              {!modifiers.combatConsumables ? <p className="text-xs text-muted">Dwindling Supplies · No consumables in combat</p> : null}
+            </div>
+          ) : null}
           <p className="battle-guidance mt-1 text-xs text-muted">
             {battle.selectedUid
               ? selectedFearOwner
@@ -473,19 +498,20 @@ export function BattleScreen() {
                 <li key={card.uid} className="ever-deal shrink-0" style={{ animationDelay: `${index * 90}ms` }}>
                   <button
                     type="button"
+                    disabled={!isPlayableCard(card.kind)}
                     onClick={() => selectCard(card.uid)}
                     aria-pressed={selected}
                     aria-label={owner ? `Fear for ${owner.name}. Face your fear.` : undefined}
                     className={`block w-[3.6rem] transition-transform duration-200 sm:w-[4.25rem] ${selected ? "-translate-y-2" : ""}`}
                   >
-                    <WornCard kind={card.kind} rank={card.rank} selected={selected} fan />
+                    <WornCard kind={card.kind} rank={card.rank} selected={selected} curseDamage={card.curseDamage} fan />
                     {owner ? <span className="block truncate text-[10px] text-amber-200">{owner.name}</span> : null}
                   </button>
                 </li>
               );
             })}
           </ul>
-          {battle.allies.some((ally) => ally.backpack?.some(Boolean)) ? (
+          {modifiers.combatConsumables && battle.allies.some((ally) => ally.backpack?.some(Boolean)) ? (
             <div className="battle-supplies mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               {battle.allies.map((ally) => {
                 const pack = ally.backpack ?? [null, null];
@@ -548,6 +574,15 @@ export function BattleScreen() {
                 Close
               </GhostButton>
             </div>
+            {battle.ascensionLevel ? (
+              <div className="mt-2 rounded-lg border border-violet-400/35 p-2">
+                <h3 className="font-semibold text-violet-200">Ascension Level {battle.ascensionLevel}</h3>
+                <ul className="mt-1 grid gap-1 text-xs text-muted">
+                  {ASCENSION_CHALLENGES.slice(0, battle.ascensionLevel).map((challenge) =>
+                    <li key={challenge.name}><b>{challenge.name}.</b> {challenge.description}</li>)}
+                </ul>
+              </div>
+            ) : null}
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
               <li>Each fighter plays one card. Spot 1 acts first. Melee and Backstab always strike the front enemy. At the start of the round, ranged attacks choose their target using your manual aim or class rule (weakest for Tanks and Melee, strongest for Casters and Healers). That target stays fixed for the round; if it falls, the attack retargets automatically.</li>
               <li>A melee swing starts from Strength. Dexterity ÷ Strength rolls the damage. Equal values land from 80% to 100%. Higher Dexterity raises the top, and the low climbs toward the starting hit. The battle log shows the swing and its range.</li>

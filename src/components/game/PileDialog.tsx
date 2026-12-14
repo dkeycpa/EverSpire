@@ -6,7 +6,7 @@ import { GhostButton } from "./ui";
 import { WornCard } from "./WornCard";
 
 type PileId = "draw" | "discard" | "exhausted" | "deck";
-const PILE_CARD_KINDS = [...CARD_KINDS, "fear"] as const;
+const PILE_CARD_KINDS = [...CARD_KINDS, "fear", "debris", "curse-of-agony"] as const;
 
 function sorted(cards: CardInst[]): CardInst[] {
   return [...cards].sort((a, b) => PILE_CARD_KINDS.indexOf(a.kind) - PILE_CARD_KINDS.indexOf(b.kind));
@@ -151,7 +151,7 @@ export function DeckPiles({
                     const owner = fearOwners.find((entry) => entry.uid === card.uid);
                     return (
                       <li key={card.uid} className="flex flex-col gap-1">
-                        <WornCard kind={card.kind} rank={card.rank} />
+                        <WornCard kind={card.kind} rank={card.rank} curseDamage={card.curseDamage} />
                         {owner ? <p className="text-center text-xs text-muted">{owner.name}</p> : null}
                         {where ? <p className="text-center text-xs font-semibold">{where}</p> : null}
                       </li>
