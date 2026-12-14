@@ -50,12 +50,12 @@ export function AscensionRewardScreen() {
           </section>
         ) : null}
         <Notice />
-        {reward.choices.length ? <GearRewardOptions fighters={profile.fighters} choices={reward.choices} onClaim={claim} /> : null}
         {summit || reward.choices.length ? (
           <PrimaryButton type="button" className="w-full justify-center" onClick={() => claim(null)}>
-            Take {summit ? 250 : 75} credits
+            {!summit ? "Decline equipment · " : ""}Take {summit ? 250 : 75} credits
           </PrimaryButton>
         ) : null}
+        {reward.choices.length ? <GearRewardOptions fighters={profile.fighters} choices={reward.choices} onClaim={claim} /> : null}
         {reward.kind === "gear" && reward.cards?.length && tree.ascensionDeck ? (
           <section className="grid gap-3 border-t border-border pt-3" aria-label="Elite card reward">
             <h2 className="font-display text-xl">Choose one Elite card</h2>

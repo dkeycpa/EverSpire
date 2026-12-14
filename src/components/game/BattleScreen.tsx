@@ -687,7 +687,11 @@ export function BattleScreen() {
               disabled={Boolean(battle.outcome.equipmentChoices?.length && !battle.outcome.equipmentClaimed)}
               onClick={continueAfter}
             >
-              {profile.runTree?.ascensionReward ? "Choose reward" : profile?.runTree ? battle.outcome?.ascended ? "Finish the expedition" : "Return to scout map" : "Return to camp"}
+              {profile.runTree?.ascensionReward
+                ? profile.runTree.ascensionReward.kind === "gear" && profile.runTree.ascensionReward.choices.length
+                  ? "Choose equipment or take 75 credits"
+                  : "Choose reward"
+                : profile.runTree ? battle.outcome?.ascended ? "Finish the expedition" : "Return to scout map" : "Return to camp"}
             </PrimaryButton>
           </div>
         </div>
