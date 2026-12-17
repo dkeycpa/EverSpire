@@ -1,3 +1,4 @@
+import { EnemyCodex } from "./EnemyCodex";
 import { useState } from "react";
 import { ATTR_ABOUT, ATTR_LABEL, ATTR_SHORT, CARD_INFO, CARD_KINDS, CHARACTER_LEVELS, CLASSES, CLASS_LIST, POTIONS, POTION_COST, SHOP, STAT_LABEL, cardManaCost, cardOnly } from "@/game/data";
 import { emptyTally, groupTotal, statRows, tallyBlank } from "@/game/stats";
@@ -14,7 +15,7 @@ const PAGES: { id: Exclude<Page, "contents">; title: string; hint: string }[] = 
   { id: "cards", title: "Cards", hint: "Every card: mana, who may play it, and what it does." },
   { id: "fight", title: "The fight", hint: "Spots, the hand, mana, barriers, and the end of a round." },
   { id: "camp", title: "Village vendors", hint: "Credits, prices, upgrades, potions, and the line." },
-  { id: "foes", title: "Foes", hint: "How Computer and Bandit strength grows, and what the syndicate does." },
+  { id: "foes", title: "Enemies", hint: "Browse enemy abilities, inspect this run, and compare your company." },
 ];
 
 function shopCost(kind: CardKind): number | null {
@@ -327,41 +328,7 @@ export function CodexScreen() {
         </div>
       ) : null}
 
-      {page === "foes" ? (
-        <div className="mt-4 max-w-2xl space-y-3 text-muted">
-          <p>Camp, or the home screen, chooses the faction before you march.</p>
-          <h2 className="font-display text-2xl text-fg">Computer</h2>
-          <p>The spire's own. On the ten-level route, fight floors 1–2 use room 1 encounters, 3–4 use room 2, 5–6 use room 3, and 7–8 use room 4. The level 10 Boss uses room 5. Strength is 100% in room 1 and rises by 10% per room tier, reaching 140% in room 5. The Boss's stats are boosted by a further 10%. The last room brings five foes into the seven-position formation. When it falls, the fight is over and the next march begins at room 1 again. The faction does not become level 2.</p>
-          <h2 className="font-display text-2xl text-fg">Bandits</h2>
-          <p>The syndicate sheet is level 1. From combat room 2 onward, Bandits deal 15% more attack damage; Elite rooms also apply their usual 20% boost to all stats. Bandit victories count as faction level 2 for experience.</p>
-          <p>Each bandit is dealt a deck of a melee strike, a ranged shot, and — if they have one — their special. They must play the next card. A special such as Dirt Bomb is one of every three attacks. Rank-and-file with more hit points step toward the gap.</p>
-          <ul className="list-disc space-y-2 pl-5">
-            <li>A Ruffian's dirt bomb stuns for a turn if it is not blocked.</li>
-            <li>A Knave blow that deals HP damage adds Bleed equal to five times the attacker’s level, or 10 at level two. Bleed stacks. At turn end, the fighter loses HP equal to their Bleed, then Bleed drops by one. It ends at zero or when the fighter falls.</li>
-            <li>A Scoundrel's knife skips Warriors and Paladins.</li>
-            <li>A Pickpocket's special takes 2% of the credits you still have, rounded to the nearest credit, and only if the blow takes hit points. A blocked blow takes nothing. If the room is won, the purse is returned. If the party is thrown back, it stays gone.</li>
-            <li>A Brute still swings once before you on the first turn, then plays from the deck.</li>
-            <li>The spots that are not a Boss or a Professional are filled with random rank and file. Backup, called by a Professional every 4 turns and a Captain every 3, does the same. It fills the nearest open spot, or clears a fallen bandit and puts a new rank-and-file there. It does nothing only when all seven spots hold someone still standing.</li>
-          </ul>
-          <h2 className="font-display text-2xl text-fg">Goblin Warband</h2>
-          <p>The Goblin faction is level 3 for experience. Its level-one sheet scales by 50% of base stats per campaign level. Floors 1–2 use four random rank-and-file goblins; the first defeat calls three more for the next turn, and the third defeat calls two. Floors 3–5 use four ranks and a rotating Professional, who calls three ranks after two defeats. Floors 6–8 use five ranks and a rotating Captain, who calls two after two defeats. Floor 9 is the route's Rest; floor 10 brings five ranks, a Professional, and the Boss, with three ranks called after five defeats. Reinforcements enter only into open spots, up to the seven-enemy screen limit.
-          </p>
-          <p>Goblin attacks use the sheet on floors 1–2. Floors 3–10 add 15% to attacks. Elite rooms stack another 20% attack and 20% HP. Rank-and-file selections can repeat.</p>
-          <ul className="list-disc space-y-2 pl-5">
-            <li>Skirmishers target a non-tank two times in three. Trappers have a one-in-four chance to throw a net at turn start; the target loses their action regardless of Block. Cutthroats have a one-in-four chance to backstab for 175% melee.</li>
-            <li>Shamans mend one goblin for up to 120 HP with no future ticks. Shamans and Soothsayers each have a one-in-four chance to call one rank as backup per turn; Warbosses and Elders have a one-in-three chance.</li>
-            <li>Soothsayers infect on a successful attack, and have a one-in-four chance to add infection without an attack. Each infection stack deals 6 damage at turn end; a Hero's Mend removes up to five stacks.</li>
-            <li>Guntak has a one-in-four shotgun chance to hit every Hero for up to 50. Grukk has a one-in-four chance to focus the warband on one Hero for a turn. Varkish has a one-in-four chance to sacrifice an adjacent goblin and restore up to 300 HP.</li>
-            <li>Driggs independently chooses Smoke or Fire at a one-in-four chance each. Smoke gives attacks a two-in-three chance to miss for one turn. Fire deals ranged damage and burns for 50 at each of the next three turn ends; Mend extinguishes it.</li>
-          </ul>
-          <h2 className="font-display text-2xl text-fg">Undead Fortress</h2>
-          <p>The Undead are level 4 for experience and are built as a smaller, harder fight than the Goblin Warband. Floors 1–2 are the fortress steps and porch; floors 3–9 use the internal halls; floor 10 is the pinnacle boss hall. Regular fights use two or three foes, introducing randomized rank-and-file, professionals and officers as the climb advances. Floor 10 draws one of three bosses with a professional and an officer. Undead use the same +50% campaign scaling after their level-four baseline; Elite rooms add the existing 20% stat increase.</p>
-          <p>The roster includes Specter, Banshee, Rotting Zombie, Skeleton Soldier, Grave Abomination; Skeletal Archer, Wraith, Undead Necromancer; Plaguebearer, Gravebound, Soul Eater, Ancient; and Soul-Tyrant, Deathless, Unhallowed. Their actions include Wail, Rot Grab, Grave Dust, Unholy Ground, Bone Volley, Mark of the Grave, soul-draining strikes, Soul Harvest, and Unholy Restoration.</p>
-          <p>Bone Volley from a Skeletal Archer or Ancient adds Bleed when it deals HP damage. It adds five times the attacker’s level, or 20 at level four. Bleed deals its current value in damage at turn end, then drops by one.</p>
-          <p>Every Rotting Zombie or Plaguebearer hit that deals HP damage adds Rot equal to five times the attacker’s level, or 20 at level four. At turn end, Rot damages the fighter for its current value, then grows by one. Playing Mend removes 10 Rot per effective Mend level. A level-two Mend removes up to 20 Rot.</p>
-          <p>Undead-exclusive level-four gear has stronger armor, attributes and weapon damage than earlier tiers, with uncommon soul-forged weapons and jewelry weighted more heavily in Boss rewards.</p>
-        </div>
-      ) : null}
+      {page === "foes" && <EnemyCodex />}
     </main>
   );
 }

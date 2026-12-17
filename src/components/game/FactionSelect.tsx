@@ -2,12 +2,9 @@ import { FACTION_LEVEL } from "@/game/data";
 import type { FactionId } from "@/game/types";
 import { useGame } from "@/game/store";
 
-const FOE_OPTIONS = [
-  ["computer", "The Spire"],
-  ["bandit", "Bandits"],
-  ["goblin", "Goblin Warband"],
-  ["undead", "Undead Fortress"],
-] as const;
+import { FACTION_NAMES } from "@/game/encounter";
+
+const FOE_OPTIONS = Object.entries(FACTION_NAMES) as [FactionId, string][];
 
 export function FactionSelect({ id, selection }: { id: string; selection?: { faction: FactionId; onChange: (faction: FactionId) => void } }) {
   const faction = useGame((state) => state.faction);

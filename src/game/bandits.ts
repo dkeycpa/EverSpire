@@ -142,6 +142,10 @@ export function randomRankAndFile(level: number, slot: number): Combatant {
   return unitFromSpec(spec, level, slot, `${slot}-${Math.floor(Math.random() * 1_000_000)}`);
 }
 
+export function banditCatalog(level: number) {
+  return Array.from(BY_ID.values(), (spec) => unitFromSpec(spec, level, 1, "reference"));
+}
+
 export function makeBanditEncounter(level: number, room: number): Combatant[] {
   const ids = plan(level, room);
   const units = ids.map((id, index) => unitFromSpec(specOf(id), level, index + 1, `${index + 1}`));

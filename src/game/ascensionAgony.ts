@@ -14,6 +14,10 @@ export function designateAgonyWielder(enemies: Combatant[], random = Math.random
   return enemy ? { wielderId: enemy.id, remaining: invocationInterval(random) } : undefined;
 }
 
+export function agonyDamage(maxMelee: number): number {
+  return Math.max(0, Math.round(maxMelee * rule.damage));
+}
+
 export function countAgonyAttack(
   state: AgonyState | undefined,
   enemy: Combatant,
@@ -26,7 +30,7 @@ export function countAgonyAttack(
       && (event.kind === "melee" || event.kind === "magic" || event.missed))) return { state };
   if (state.remaining > 1) return { state: { ...state, remaining: state.remaining - 1 } };
   const cards = Array.from({ length: rule.cards }, (): CardInst => ({
-    uid: crypto.randomUUID(), kind: "curse-of-agony", rank: 1, no: 0, curseDamage: Math.max(0, Math.round(maxMelee * rule.damage)),
+    uid: crypto.randomUUID(), kind: "curse-of-agony", rank: 1, no: 0, curseDamage: agonyDamage(maxMelee),
   }));
   return { state: { ...state, remaining: invocationInterval(random) }, cards };
 }

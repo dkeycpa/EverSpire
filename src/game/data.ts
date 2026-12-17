@@ -1,9 +1,9 @@
 import { ordinaryBounds } from "./combatOutcomes";
 import { ascensionModifiers, scaleCombatValue } from "./ascensionModifiers";
 import { combatRelicBase } from "./relics";
-import { banditStrengthPercent, makeBanditEncounter } from "./bandits";
-import { goblinShotgunDamage, goblinStrengthPercent, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SPECIAL_CHANCE, makeGoblinEncounter } from "./goblins";
-import { undeadStrengthPercent, makeUndeadEncounter } from "./undead";
+import { banditCatalog, banditStrengthPercent, makeBanditEncounter } from "./bandits";
+import { goblinCatalog, goblinShotgunDamage, goblinStrengthPercent, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SPECIAL_CHANCE, makeGoblinEncounter } from "./goblins";
+import { undeadCatalog, undeadStrengthPercent, makeUndeadEncounter } from "./undead";
 import { gearAdjustedPoints, gearArmor, gearDamage } from "./items";
 import type {
   Attribute,
@@ -757,7 +757,7 @@ function makeEnemy(kind: EnemyKind, slot: number, level: number, room = 1): Comb
     alive: true,
     portrait: kind,
     classId: null,
-    melee: 0,
+    melee: scaled(spec.atk, level, room),
     dexterity: 0,
     cast: scaled(spec.cast, level, room),
     blockPower: scaled(spec.block, level, room),
@@ -769,17 +769,19 @@ function makeEnemy(kind: EnemyKind, slot: number, level: number, room = 1): Comb
   };
 }
 
+export const ENEMY_CATALOG: Record<FactionId, (level: number, room: number) => Combatant[]> = {
+  computer: (level, room) => (Object.keys(BESTIARY) as EnemyKind[]).map((kind) => makeEnemy(kind, 1, level, room)),
+  bandit: banditCatalog,
+  goblin: goblinCatalog,
+  undead: undeadCatalog,
+};
+
 export function makeEncounter(level: number, room: number, faction: FactionId = "computer"): Combatant[] {
   if (faction === "bandit") return makeBanditEncounter(level, room);
   if (faction === "goblin") return makeGoblinEncounter(level, room);
   if (faction === "undead") return makeUndeadEncounter(level, room);
   const plan = ROOM_PLANS[room] ?? ROOM_PLANS[1]!;
-  return plan.map((entry) => {
-    const enemy = makeEnemy(entry.kind, entry.slot, level, room);
-    const spec = BESTIARY[entry.kind];
-    enemy.melee = scaled(spec.atk, level, room);
-    return enemy;
-  });
+  return plan.map(({ kind, slot }) => makeEnemy(kind, slot, level, room));
 }
 
 export function foeLine(faction: FactionId, level: number, room: number, spireBoss = false): string {
@@ -886,6 +888,43 @@ function goblinIntent(id: GoblinId, melee: number, range: number, heal: number):
   return attack;
 }
 
+/** Powers used before hit variation, status effects, mitigation, and HP limits. */
+export function cardDamagePower(unit: Combatant, kind: CardKind, rank: number, waveSpill = false): number {
+  if (kind === "melee" || kind === "backstab" || kind === "grappling") {
+    const factor = kind === "backstab" ? 2 : kind === "grappling" ? 0.5 : 1;
+    return scaledEffect(combatRelicBase(unit, "sword", unit.melee) * factor, rank);
+  }
+  if (kind === "scorching-wave") {
+    return Math.round(combatRelicBase(unit, "claw", unit.cast) * (waveSpill ? 0.5 : 1.1) * effectFactor(rank));
+  }
+  if (kind !== "ranged" && kind !== "take-blood") return 0;
+  const base = scaledEffect(combatRelicBase(unit, "claw", kind === "take-blood" || castsWithRanged(unit.classId) ? unit.cast : unit.melee), rank);
+  const wind = kind === "ranged" && unit.classId === "ranger" ? unit.gustBonus ?? 0 : 0;
+  return wind > 0 && base > 0 ? Math.round(base * (1 + wind)) : base;
+}
+
+export function bloodTransferPotential(unit: Combatant, rank: number, healingFactor: number) {
+  const offered = Math.round(unit.hp * 0.2 * effectFactor(rank));
+  const payable = Math.min(offered, Math.max(0, unit.hp - 1));
+  return { payable, healing: bloodHealingPotential(payable, healingFactor) };
+}
+
+export function bloodHealingPotential(hp: number, healingFactor: number): number {
+  return scaleCombatValue(hp * 2, healingFactor);
+}
+
+export function tauntBarrierBonus(barrier: number): number {
+  return Math.round(barrier * 0.1);
+}
+
+export function cardBarrierPower(unit: Combatant, rank: number, factor: number): number {
+  return scaleCombatValue(fearAdjusted(unit, scaledEffect(combatRelicBase(unit, "shield", unit.blockPower), rank)), factor);
+}
+
+export function directMendPower(unit: Combatant, rank: number): number {
+  return scaledEffect(unit.healPower, rank);
+}
+
 export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascensionLevel?: number): string {
   if (kind === "fear") return CARD_INFO.fear.rule;
   const adjusted = (power: number) => fearAdjusted(unit, power);
@@ -918,7 +957,7 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   }
   if (kind === "take-blood") {
     if (unit.classId !== "necromancer") return "Only a Necromancer";
-    const damage = adjusted(scaledEffect(combatRelicBase(unit, "claw", unit.cast), level));
+    const damage = adjusted(cardDamagePower(unit, "take-blood", level));
     return damage > 0 ? `Take ${damage}, regain ${damage * 2} · Mana ${scaledMana(MANA_COST["take-blood"], level)}` : "No range";
   }
   if (kind === "resurrect") {
@@ -932,7 +971,7 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   }
   if (kind === "grappling") {
     if (!isTankClass(unit.classId)) return "Only a Warrior or Paladin";
-    const damage = scaledEffect(combatRelicBase(unit, "sword", unit.melee) * 0.5, level);
+    const damage = cardDamagePower(unit, "grappling", level);
     return damage > 0 ? `Grapple ${rangeText(ordinaryBounds(damage, unit.melee, unit.dexterity, true), (value) => Math.round(adjusted(value)))} · stun · pull to slot 1` : "No melee damage";
   }
   if (kind === "enfeeble") return unit.classId === "shamon" ? "Weaken chosen foe · 25% less attack damage · 4 turns" : "Only a Shaman";
@@ -940,10 +979,10 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   if (kind === "mend") {
     if (unit.healPower <= 0) return "No heal";
     const linger = isHealer(unit.classId) ? " · returns 3 turns" : "";
-    return `Heal ${scaleCombatValue(scaledEffect(unit.healPower, level), healingFactor)} · Mana ${scaledMana(MANA_COST.mend, level)}${linger}`;
+    return `Heal ${scaleCombatValue(directMendPower(unit, level), healingFactor)} · Mana ${scaledMana(MANA_COST.mend, level)}${linger}`;
   }
   if (kind === "melee") {
-    const damage = scaledEffect(combatRelicBase(unit, "sword", unit.melee), level);
+    const damage = cardDamagePower(unit, "melee", level);
     const span = ordinaryBounds(damage, unit.melee, unit.dexterity, true);
     return (damage > 0 ? `Melee ${rangeText(span, (value) => Math.round(adjusted(value)))}` : "No melee") + selfMend(true);
   }
@@ -960,7 +999,7 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   }
   if (kind === "backstab") {
     if (unit.classId !== "rogue") return "Only a Rogue";
-    const damage = scaledEffect(combatRelicBase(unit, "sword", unit.melee) * 2, level);
+    const damage = cardDamagePower(unit, "backstab", level);
     return damage > 0 ? `Backstab ${adjusted(damage)} · Mana ${scaledMana(MANA_COST.backstab, level)}` : "No melee";
   }
   if (kind === "piercing-wind") {
@@ -977,8 +1016,8 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   }
   if (kind === "scorching-wave") {
     if (unit.classId !== "wizard") return "Only a Wizard";
-    const near = adjusted(Math.round(combatRelicBase(unit, "claw", unit.cast) * 1.1 * effectFactor(level)));
-    const far = adjusted(Math.round(combatRelicBase(unit, "claw", unit.cast) * 0.5 * effectFactor(level)));
+    const near = adjusted(cardDamagePower(unit, "scorching-wave", level));
+    const far = adjusted(cardDamagePower(unit, "scorching-wave", level, true));
     return near > 0 ? `Wave ${near}, then ${far} · Mana ${scaledMana(MANA_COST["scorching-wave"], level)}` : "No range";
   }
   return "Unassigned";

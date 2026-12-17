@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
 import { CARD_INFO, CARD_KINDS, deckCounts, fighterGearStats, removalCost } from "@/game/data";
 import { gearById, gearDescription } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
@@ -47,6 +47,7 @@ export function RunMapScreen() {
   const useFieldHeal = useGame((state) => state.useFieldHeal);
   const useTonic = useGame((state) => state.useTonic);
   const goHome = useGame((state) => state.goHome);
+  const openCodex = useGame((state) => state.openCodex);
   const startBattle = useGame((state) => state.startBattle);
   const buyRunCard = useGame((state) => state.buyRunCard);
   const ensureRunStoreStock = useGame((state) => state.ensureRunStoreStock);
@@ -79,6 +80,10 @@ export function RunMapScreen() {
       <header className="run-map-topbar">
         <div className="run-map-brand"><span className="run-map-brand-mark">E</span><span>EverSpire <i className="hidden sm:inline">· Scout’s Chart</i></span></div>
         <div className="flex shrink-0 items-center gap-1.5">
+          <GhostButton type="button" className="min-h-11 min-w-11 justify-center px-0" onClick={openCodex}
+            aria-label="Open the encyclopedia" title="Encyclopedia">
+            <BookOpen size={17} aria-hidden="true" />
+          </GhostButton>
           <ExpeditionEquipment profile={profile} />
           {tree.ascensionLevel ? <AbandonAscension /> : (
             <GhostButton type="button" className="run-map-village-link" onClick={() => useGame.setState({ screen: "camp", notice: null })}>

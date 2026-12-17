@@ -60,6 +60,7 @@ export function TopBar({
   const toggleMusic = useGame((state) => state.toggleMusic);
   const openCodex = useGame((state) => state.openCodex);
   const screen = useGame((state) => state.screen);
+  const battlePhase = useGame((state) => state.battle?.phase);
   const [menuOpen, setMenuOpen] = useState(false);
   const pages = menu ?? [];
   return (
@@ -111,7 +112,8 @@ export function TopBar({
                   <button
                     type="button"
                     role="menuitem"
-                    className="flex min-h-11 w-full items-center px-3 text-left text-sm font-semibold"
+                    disabled={screen === "battle" && battlePhase !== "assign"}
+                    className="flex min-h-11 w-full items-center px-3 text-left text-sm font-semibold disabled:opacity-50"
                     onClick={() => {
                       setMenuOpen(false);
                       openCodex();

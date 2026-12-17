@@ -1,11 +1,10 @@
 import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from "./combatOutcomes";
-import { combatRelicBase, passiveRelicRecovery } from "./relics";
+import { passiveRelicRecovery } from "./relics";
 import { countAgonyAttack, type AgonyState } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue, type AscensionModifiers } from "./ascensionModifiers";
-import { isPlayableCard, CARD_INFO, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, scaledEffect, scaledMana, WIND_REGEN_MULT } from "./data";
+import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, scaledEffect, scaledMana, WIND_REGEN_MULT } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
-import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
-import { undeadSpec } from "./undead";
+import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_INVOKE_INFECTION_CHANCE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
 
 export function shuffle<T>(list: T[]): T[] {
@@ -106,20 +105,22 @@ function snap(unit: Combatant): CombatUpdate {
   };
 }
 
-function weakenedPower(actor: Combatant, power: number): number {
+export function weakenedPower(actor: Combatant, power: number): number {
   return actor.side === "enemy" && (actor.weakenedTurns ?? 0) > 0 ? Math.round(power * 0.75) : power;
+}
+
+export function damageAfterArmor(amount: number, armor = 0): number {
+  const incoming = Math.max(0, Math.round(amount));
+  return incoming - Math.min(Math.max(0, armor), Math.floor(incoming / 2));
 }
 
 function applyDamage(target: Combatant, amount: number, bypassArmor = false): { dealt: number; absorbed: number } {
   const incoming = Math.max(0, Math.round(amount));
-  // Armor trims up to half of each hit, so even heavily armored Heroes remain
-  // vulnerable to repeated attacks. Block absorbs what is left afterwards.
-  const armored = bypassArmor ? 0 : Math.min(Math.max(0, target.armor ?? 0), Math.floor(incoming / 2));
-  let remaining = incoming - armored;
-  const barrierAbsorbed = Math.min(target.barrier, remaining);
+  const armoredDamage = damageAfterArmor(incoming, bypassArmor ? 0 : target.armor);
+  const barrierAbsorbed = Math.min(target.barrier, armoredDamage);
   target.barrier -= barrierAbsorbed;
-  remaining -= barrierAbsorbed;
-  const absorbed = armored + barrierAbsorbed;
+  const remaining = armoredDamage - barrierAbsorbed;
+  const absorbed = incoming - remaining;
   const dealt = Math.min(target.hp, remaining);
   target.hp -= dealt;
   if (target.hp <= 0) {
@@ -334,7 +335,7 @@ function thickenTaunts(
   for (const id of taunters) {
     const actor = allies.find((unit) => unit.id === id && unit.alive);
     if (!actor) continue;
-    const bonus = gains.filter((gain) => gain.id === id).reduce((sum, gain) => sum + Math.round(gain.amount * 0.1), 0);
+    const bonus = gains.filter((gain) => gain.id === id).reduce((sum, gain) => sum + tauntBarrierBonus(gain.amount), 0);
     if (bonus <= 0) continue;
     actor.barrier += bonus;
     events.push({
@@ -377,7 +378,7 @@ function resolveAlly(
     const lead = living(allies)[0];
     const wanted = canWard(actor.classId) ? wards[actor.id] : actor.id;
     const recipient = allies.find((unit) => unit.id === wanted && unit.alive) ?? actor;
-    const barrier = scaleCombatValue(fearAdjusted(actor, scaledEffect(combatRelicBase(actor, "shield", actor.blockPower), rank)), modifiers.barrier);
+    const barrier = cardBarrierPower(actor, rank, modifiers.barrier);
     recipient.barrier += barrier;
     if (barrier > 0) gains.push({ id: recipient.id, amount: barrier });
     const healingOutcome = actor.classId === "paladin" && actor.alive && actor.healPower > 0
@@ -415,7 +416,7 @@ function resolveAlly(
     const target = chosenFoe(enemies, aims[actor.id]);
     if (!target) return 0;
     const start = events.length;
-    const stolen = pushStrike(events, actor, target, "melee", scaledEffect(combatRelicBase(actor, "sword", actor.melee) * 0.5, rank), "grappling", "melee");
+    const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, "grappling", rank), "grappling", "melee");
     if (events.slice(start).some((event) => event.missed) || !target.alive) return stolen;
     target.stunned = true;
     const boss = isBossCorpse(target);
@@ -598,7 +599,7 @@ function resolveAlly(
     const target = chosenFoe(enemies, aims[actor.id]);
     if (!target) return 0;
     if (!payMana(actor, scaledMana(MANA_COST.backstab, rank), events, "Backstab")) return 0;
-    const stolen = pushStrike(events, actor, target, "melee", scaledEffect(combatRelicBase(actor, "sword", actor.melee) * 2, rank), "backstab", "fixed");
+    const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, "backstab", rank), "backstab", "fixed");
     if (actor.melee > 0) noteMana(events, scaledMana(MANA_COST.backstab, rank));
     return stolen;
   }
@@ -699,8 +700,8 @@ function resolveAlly(
       return 0;
     }
     if (!payMana(actor, scaledMana(MANA_COST["scorching-wave"], rank), events, "Scorching Wave")) return 0;
-    const primary = Math.round(combatRelicBase(actor, "claw", actor.cast) * 1.1 * effectFactor(rank));
-    const spill = Math.round(combatRelicBase(actor, "claw", actor.cast) * 0.5 * effectFactor(rank));
+    const primary = cardDamagePower(actor, "scorching-wave", rank);
+    const spill = cardDamagePower(actor, "scorching-wave", rank, true);
     let stolen = 0;
     foes.forEach((foe, index) => {
       if (!foe.alive) return;
@@ -734,10 +735,9 @@ function resolveAlly(
       return 0;
     }
     if (!payMana(actor, scaledMana(MANA_COST["give-blood"], rank), events, "Give Blood")) return 0;
-    const offered = Math.round(actor.hp * 0.2 * effectFactor(rank));
-    const payable = Math.min(offered, Math.max(0, actor.hp - 1));
+    const { payable, healing } = bloodTransferPotential(actor, rank, modifiers.healing);
     const room = Math.max(0, target.maxHp - target.hp);
-    const gained = Math.min(scaleCombatValue(payable * 2, modifiers.healing), room);
+    const gained = Math.min(healing, room);
     const paid = gained > 0 ? Math.max(1, Math.min(payable, Math.round(gained / (2 * modifiers.healing)))) : 0;
     if (paid <= 0 || gained <= 0) {
       events.push({
@@ -787,12 +787,12 @@ function resolveAlly(
       return 0;
     }
     if (!payMana(actor, scaledMana(MANA_COST["take-blood"], rank), events, "Take Blood")) return 0;
-    const power = scaledEffect(combatRelicBase(actor, "claw", actor.cast), rank);
+    const power = cardDamagePower(actor, "take-blood", rank);
     const label = aimed.label.replace(/^ranged/, "take blood");
     pushStrike(events, actor, target, "magic", power, label, "fixed");
     noteMana(events, scaledMana(MANA_COST["take-blood"], rank));
     const dealt = events[events.length - 1]?.amount ?? 0;
-    const wanted = scaleCombatValue(dealt * 2, modifiers.healing);
+    const wanted = bloodHealingPotential(dealt, modifiers.healing);
     if (wanted > 0 && actor.alive) {
       const before = actor.hp;
       actor.hp = Math.min(actor.maxHp, actor.hp + wanted);
@@ -837,8 +837,8 @@ function resolveAlly(
       return 0;
     }
     if (!payMana(actor, scaledMana(MANA_COST.mend, rank), events, "Mend")) return 0;
-    const heal = scaleCombatValue(scaledEffect(actor.healPower, rank), modifiers.healing);
-    const healingOutcome = resolveDirectHeal(actor, target, scaledEffect(actor.healPower, rank), modifiers.healing, "fixed");
+    const heal = scaleCombatValue(directMendPower(actor, rank), modifiers.healing);
+    const healingOutcome = resolveDirectHeal(actor, target, directMendPower(actor, rank), modifiers.healing, "fixed");
     const gained = healingOutcome.ordinary + healingOutcome.additional;
     const infectionRemoved = Math.min(5, target.infection ?? 0);
     if (infectionRemoved > 0) target.infection = Math.max(0, (target.infection ?? 0) - infectionRemoved);
@@ -869,7 +869,7 @@ function resolveAlly(
   if (card.kind === "melee") {
     const target = chosenFoe(enemies, aims[actor.id]);
     if (!target) return 0;
-    const stolen = pushStrike(events, actor, target, "melee", scaledEffect(combatRelicBase(actor, "sword", actor.melee), rank), "melee", "melee");
+    const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, "melee", rank), "melee", "melee");
     if (actor.classId === "paladin" && actor.alive && actor.healPower > 0) {
       const healingOutcome = resolveDirectHeal(actor, actor, actor.healPower, modifiers.healing, "centered");
       const healed = healingOutcome.ordinary + healingOutcome.additional;
@@ -891,10 +891,8 @@ function resolveAlly(
   const aimed = rangedAim(actor, enemies, aims[actor.id]);
   const target = aimed.target;
   if (!target) return 0;
-  const raw = combatRelicBase(actor, "claw", casting ? actor.cast : actor.melee);
-  const base = scaledEffect(raw, rank);
   const bonus = actor.classId === "ranger" ? actor.gustBonus ?? 0 : 0;
-  const power = bonus > 0 && base > 0 ? Math.round(base * (1 + bonus)) : base;
+  const power = cardDamagePower(actor, "ranged", rank);
   const manaCost = scaledMana(MANA_COST.ranged, rank);
   if (!payMana(actor, manaCost, events, "A ranged attack")) return 0;
   const label = bonus > 0 ? `${aimed.label}, wind` : aimed.label;
@@ -914,7 +912,7 @@ function knifeTarget(allies: Combatant[]): Combatant | undefined {
   return pool.find((unit) => !isTankClass(unit.classId)) ?? pool[0];
 }
 
-function banditBlow(enemy: Combatant, play: BanditPlay): { power: number; ranged: boolean; label: string } {
+export function banditBlow(enemy: Combatant, play: BanditPlay): { power: number; ranged: boolean; label: string } {
   const mark = enemy.bandit!;
   if (play === "melee") return { power: enemy.melee, ranged: false, label: "strike" };
   if (play === "ranged") return { power: enemy.cast, ranged: true, label: "shot" };
@@ -1072,7 +1070,7 @@ function tickFortitude(allies: Combatant[], events: CombatEvent[]) {
   }
 }
 
-function levelScaledAilment(level: number, factionLevel: number): number {
+export function levelScaledAilment(level: number, factionLevel: number): number {
   return 5 * Math.max(level, factionLevel);
 }
 
@@ -1175,37 +1173,66 @@ const ROT_GRAB_POWER = 1.45;
 const GRAVE_DUST_POWER = 1.35;
 const CUTTHROAT_BACKSTAB_POWER = 1.75;
 
-function maximumEnemyMelee(enemy: Combatant): number {
+export function maximumEnemyMelee(enemy: Combatant): number {
   if (enemy.goblin?.id === "cutthroat") return Math.round(enemy.melee * CUTTHROAT_BACKSTAB_POWER);
   if (enemy.undead?.id === "rotting-zombie" || enemy.undead?.id === "plaguebearer") return Math.round(enemy.melee * ROT_GRAB_POWER);
   if (enemy.undead?.id === "skeleton-soldier") return Math.round(enemy.melee * GRAVE_DUST_POWER);
   return enemy.melee;
 }
 
+export const SPIRE_RULES = { knitThreshold: 0.35, braceThreshold: 0.5 };
+
+export const UNDEAD_RULES = {
+  ordinarySpecialChance: .28, bossSpecialChance: .38, wailPower: .68,
+  drain: .55, restorationWard: .35, restorationCap: .15, restorationHeal: 240,
+  groundHeal: 160, groundWard: 120, groundCap: .2, graveboundWard: 180, graveboundCap: .25,
+};
+
+export function undeadSpecialChance(enemy: Combatant): number {
+  return enemy.undead?.tier === "boss" ? UNDEAD_RULES.bossSpecialChance : UNDEAD_RULES.ordinarySpecialChance;
+}
+
+export function undeadBlow(enemy: Combatant, special: boolean) {
+  const mark = enemy.undead!;
+  let action: CombatEvent["avatarAction"] = mark.id === "specter" || mark.id === "undead-necromancer" || mark.id === "deathless" ? "shadow" : "melee";
+  let kind: "melee" | "magic" = "melee";
+  let power = enemy.melee;
+  let label = "melee attack";
+  if (special) {
+    if (mark.id === "rotting-zombie" || mark.id === "plaguebearer") { action = "rotGrab"; power = Math.round(enemy.melee * ROT_GRAB_POWER); label = "Rot Grab"; }
+    else if (mark.id === "skeleton-soldier") { action = "graveDust"; power = Math.round(enemy.melee * GRAVE_DUST_POWER); label = "Grave Dust"; }
+    else if (mark.id === "skeletal-archer" || mark.id === "ancient") { action = mark.graveMarked ? "boneVolley" : "markGrave"; kind = "magic"; power = Math.round(enemy.cast * (mark.graveMarked ? 1.5 : .8)); label = mark.graveMarked ? "Bone Volley" : "Mark of the Grave"; }
+    else if (mark.id === "wraith" || mark.id === "soul-eater") { action = mark.id === "wraith" ? "consumeSoul" : "lifeSiphon"; kind = "magic"; power = Math.round(enemy.cast * 1.15); label = mark.id === "wraith" ? "Consume Soul" : "Life Siphon"; }
+    else if (mark.id === "soul-tyrant") { action = "soulHarvest"; kind = "magic"; power = Math.round(enemy.cast * 1.4 * (1 + (mark.soulCharges ?? 0) * .12)); label = "Soul Harvest"; }
+    else if (mark.id === "banshee") { action = "wail"; kind = "magic"; power = enemy.cast; label = "Wail"; }
+    else if (mark.id === "gravebound") { action = "unholyGround"; power = Math.round(enemy.melee * 1.2); label = "Unholy Ground"; }
+  } else if (["specter", "undead-necromancer", "deathless", "soul-tyrant"].includes(mark.id)) { kind = "magic"; power = enemy.cast; label = "shadow bolt"; action = "shadow"; }
+  return { action, kind, power, label };
+}
+
 function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[], taunters: ReadonlySet<string>, level: number, barrierFactor = 1) {
   const mark = enemy.undead;
   if (!mark || missAsleep(enemy, events)) return;
-  const spec = undeadSpec(mark.id);
-  const special = Math.random() < (mark.tier === "boss" ? .38 : .28);
+  const special = Math.random() < undeadSpecialChance(enemy);
   if (special && mark.id === "unhallowed") {
     const guards = living(enemies).filter((unit) => unit.id !== enemy.id);
     for (const guard of guards) {
-      const healed = Math.min(enemy.healPower || 240, guard.maxHp - guard.hp);
+      const healed = Math.min(enemy.healPower || UNDEAD_RULES.restorationHeal, guard.maxHp - guard.hp);
       guard.hp += healed;
-      guard.barrier = Math.min(guard.maxHp * .15, guard.barrier + scaleCombatValue(Math.round((enemy.healPower || 240) * .35), barrierFactor));
+      guard.barrier = Math.min(guard.maxHp * UNDEAD_RULES.restorationCap, guard.barrier + scaleCombatValue(Math.round((enemy.healPower || UNDEAD_RULES.restorationHeal) * UNDEAD_RULES.restorationWard), barrierFactor));
     }
     events.push({ kind: "heal", avatarAction: "mendGuards", text: `${enemy.name} calls Unholy Restoration; nearby Undead recover and gain a bone ward.`, sourceId: enemy.id, targetId: guards[0]?.id, amount: enemy.healPower, updates: [...guards.map(snap), snap(enemy)] });
     return;
   }
   if (special && mark.id === "grave-abomination") {
-    const healed = Math.min(160, enemy.maxHp - enemy.hp);
+    const healed = Math.min(UNDEAD_RULES.groundHeal, enemy.maxHp - enemy.hp);
     enemy.hp += healed;
-    enemy.barrier = Math.min(enemy.maxHp * .2, enemy.barrier + scaleCombatValue(120, barrierFactor));
+    enemy.barrier = Math.min(enemy.maxHp * UNDEAD_RULES.groundCap, enemy.barrier + scaleCombatValue(UNDEAD_RULES.groundWard, barrierFactor));
     events.push({ kind: "heal", avatarAction: "unholyGround", text: `${enemy.name} raises Unholy Ground beneath itself, restoring ${healed} HP and gathering a ward of bone.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(enemy)] });
     return;
   }
   if (special && mark.id === "gravebound") {
-    enemy.barrier = Math.min(enemy.maxHp * .25, enemy.barrier + scaleCombatValue(180, barrierFactor));
+    enemy.barrier = Math.min(enemy.maxHp * UNDEAD_RULES.graveboundCap, enemy.barrier + scaleCombatValue(UNDEAD_RULES.graveboundWard, barrierFactor));
     events.push({ kind: "block", avatarAction: "unholyGround", text: `${enemy.name} anchors itself in Unholy Ground and gains ${enemy.barrier} barrier.`, sourceId: enemy.id, targetId: enemy.id, amount: enemy.barrier, updates: [snap(enemy)] });
     return;
   }
@@ -1217,7 +1244,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   }
   if (special && mark.id === "banshee") {
     for (const victim of exposed(allies)) {
-      const result = applyDamage(victim, weakenedPower(enemy, Math.round(enemy.cast * .68)));
+      const result = applyDamage(victim, weakenedPower(enemy, Math.round(enemy.cast * UNDEAD_RULES.wailPower)));
       const fearCard: CardInst | undefined = result.dealt > 0 && victim.classId && !victim.fearCardUid
         ? { uid: crypto.randomUUID(), kind: "fear", rank: 1, no: 0 }
         : undefined;
@@ -1226,19 +1253,9 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     }
     return;
   }
-  let action: CombatEvent["avatarAction"] = mark.id === "specter" || mark.id === "undead-necromancer" || mark.id === "deathless" ? "shadow" : "melee";
-  let kind: CombatEvent["kind"] = "melee";
-  let power = enemy.melee;
-  let label = "melee attack";
-  if (special) {
-    if (mark.id === "rotting-zombie" || mark.id === "plaguebearer") { action = "rotGrab"; power = Math.round(enemy.melee * ROT_GRAB_POWER); label = "Rot Grab"; }
-    else if (mark.id === "skeleton-soldier") { action = "graveDust"; power = Math.round(enemy.melee * GRAVE_DUST_POWER); label = "Grave Dust"; }
-    else if (mark.id === "skeletal-archer" || mark.id === "ancient") { action = mark.graveMarked ? "boneVolley" : "markGrave"; kind = "magic"; power = Math.round(enemy.cast * (mark.graveMarked ? 1.5 : .8)); label = mark.graveMarked ? "Bone Volley" : "Mark of the Grave"; mark.graveMarked = !mark.graveMarked; }
-    else if (mark.id === "wraith" || mark.id === "soul-eater") { action = mark.id === "wraith" ? "consumeSoul" : "lifeSiphon"; kind = "magic"; power = Math.round(enemy.cast * 1.15); label = mark.id === "wraith" ? "Consume Soul" : "Life Siphon"; }
-    else if (mark.id === "soul-tyrant") { action = "soulHarvest"; kind = "magic"; power = Math.round(enemy.cast * 1.4 * (1 + (mark.soulCharges ?? 0) * .12)); label = "Soul Harvest"; mark.soulCharges = Math.min(5, (mark.soulCharges ?? 0) + 1); }
-    else if (mark.id === "banshee") { action = "wail"; kind = "magic"; power = enemy.cast; label = "Wail"; }
-    else if (mark.id === "gravebound") { action = "unholyGround"; power = Math.round(enemy.melee * 1.2); label = "Unholy Ground"; }
-  } else if (["specter", "undead-necromancer", "deathless", "soul-tyrant"].includes(mark.id)) { kind = "magic"; power = enemy.cast; label = "shadow bolt"; action = "shadow"; }
+  const { action, kind, power, label } = undeadBlow(enemy, special);
+  if (action === "boneVolley" || action === "markGrave") mark.graveMarked = !mark.graveMarked;
+  if (action === "soulHarvest") mark.soulCharges = Math.min(5, (mark.soulCharges ?? 0) + 1);
   if (enemy.rooted && kind === "melee") return;
   const result = applyDamage(target, weakenedPower(enemy, power));
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
@@ -1254,7 +1271,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     parts.push(`— adds ${added} Bleed (${target.bleed} total)`);
   }
   if ((action === "consumeSoul" || action === "lifeSiphon" || action === "soulHarvest") && result.dealt > 0) {
-    const healed = Math.min(Math.round(result.dealt * .55), enemy.maxHp - enemy.hp);
+    const healed = Math.min(Math.round(result.dealt * UNDEAD_RULES.drain), enemy.maxHp - enemy.hp);
     enemy.hp += healed;
     if (action === "soulHarvest") parts.push(`— draws ${healed} life; Soul Harvest grows stronger`);
     else parts.push(`— drains ${healed} life`);
@@ -1389,14 +1406,14 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     }
     const target = goblinTarget(enemy, allies, taunters);
     if (!target) return;
-    pushStrike(events, enemy, target, "melee", Math.round(enemy.melee * CUTTHROAT_BACKSTAB_POWER), "backstab");
+    pushStrike(events, enemy, target, "melee", maximumEnemyMelee(enemy), "backstab");
     return;
   }
   if (id === "shaman" && special < GOBLIN_SPECIAL_CHANCE) {
     goblinMend(enemy, enemies, events);
     return;
   }
-  if (id === "soothsayer" && special < 0.25) {
+  if (id === "soothsayer" && special < GOBLIN_INVOKE_INFECTION_CHANCE) {
     const target = goblinTarget(enemy, allies, taunters);
     if (target) goblinInfect(enemy, target, events);
     return;
@@ -1530,7 +1547,7 @@ function resolveEnemy(
 
   if (enemy.ai === "hex") {
     const wounded = living(enemies)
-      .filter((unit) => unit.hp / unit.maxHp <= 0.35)
+      .filter((unit) => unit.hp / unit.maxHp <= SPIRE_RULES.knitThreshold)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (wounded && enemy.healPower > 0) {
       const before = wounded.hp;
@@ -1551,7 +1568,7 @@ function resolveEnemy(
   }
 
   const canGuard = (enemy.ai === "guard" || enemy.ai === "boss") && enemy.blockPower > 0;
-  if (canGuard && !enemy.justGuarded && enemy.hp / enemy.maxHp <= 0.5) {
+  if (canGuard && !enemy.justGuarded && enemy.hp / enemy.maxHp <= SPIRE_RULES.braceThreshold) {
     enemy.justGuarded = true;
     enemy.barrier = scaleCombatValue(enemy.blockPower, barrierFactor);
     events.push({
@@ -1585,10 +1602,15 @@ function applyMend(target: Combatant, amount: number): number {
   return target.hp - before;
 }
 
+export function passiveRecoveryBase(unit: Combatant, pool: "hp" | "mana", factor: number): number {
+  return scaleCombatValue(pool === "hp" ? unit.recovery + Math.floor(unit.maxHp / 50)
+    : (unit.manaRegen ?? 0) + Math.floor(unit.maxMana / 50), factor);
+}
+
 function restoreMana(allies: Combatant[], events: CombatEvent[], recovery: number) {
   for (const ally of allies) {
     if (!ally.alive || ally.mana >= ally.maxMana) continue;
-    const base = scaleCombatValue((ally.manaRegen ?? 0) + Math.floor(ally.maxMana / 50), recovery);
+    const base = passiveRecoveryBase(ally, "mana", recovery);
     const gained = grantFlatMana(ally, passiveRelicRecovery(ally, "breeze", base));
     if (gained <= 0) continue;
     events.push({
@@ -2176,7 +2198,7 @@ export function simulateRound(
 
   for (const ally of allies) {
     if (!ally.alive || ally.hp >= ally.maxHp) continue;
-    const base = scaleCombatValue(ally.recovery + Math.floor(ally.maxHp / 50), modifiers.hpRecovery);
+    const base = passiveRecoveryBase(ally, "hp", modifiers.hpRecovery);
     const gained = applyMend(ally, passiveRelicRecovery(ally, "blood", base));
     if (gained <= 0) continue;
     events.push({

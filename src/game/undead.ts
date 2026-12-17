@@ -52,6 +52,10 @@ function ranks(count: number, serial: { value: number }): UndeadId[] {
 }
 
 /** Ten-floor route: two ranks outdoors, crypt professionals/officers, then one of three bosses. */
+export function undeadCatalog(level: number) {
+  return ALL.map(({ id }, index) => unit(id, level, 1, index));
+}
+
 export function makeUndeadEncounter(level: number, floor: number): Combatant[] {
   const serial = { value: floor * 100 };
   const pro = PROFESSIONALS[(floor - 1) % PROFESSIONALS.length]!.id;

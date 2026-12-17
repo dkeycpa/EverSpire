@@ -2,6 +2,7 @@ import type { Combatant, GoblinId, GoblinMark, GoblinTier } from "./types";
 
 export const GOBLIN_ACTION_BOOST = 1.05;
 export const GOBLIN_SPECIAL_CHANCE = 0.25 * GOBLIN_ACTION_BOOST;
+export const GOBLIN_INVOKE_INFECTION_CHANCE = 0.25;
 export const GOBLIN_CAPTAIN_BACKUP_CHANCE = GOBLIN_ACTION_BOOST / 3;
 export const GOBLIN_NON_TANK_CHANCE = GOBLIN_ACTION_BOOST * 2 / 3;
 export const GOBLIN_SMOKE_MISS_CHANCE = GOBLIN_ACTION_BOOST * 2 / 3;
@@ -101,6 +102,10 @@ function ranks(count: number): GoblinId[] {
 }
 
 /** Floor-specific rosters and kill-triggered waves from the Goblin faction sheet. */
+export function goblinCatalog(level: number) {
+  return Array.from(BY_ID.keys(), (id) => makeUnit(id, level, 1, "reference"));
+}
+
 export function makeGoblinEncounter(level: number, floor: number): Combatant[] {
   const campaignTurn = Math.max(0, Math.floor(level) - 1);
   let ids: GoblinId[];

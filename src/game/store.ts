@@ -10,7 +10,7 @@ import { assignCard, dealHand, marchIn, setBatchAudio, setMuted, sfx, sfxAvatarA
 import { foldStats } from "./stats";
 import { drawCards, shuffle, simulateRound } from "./combat";
 import { banditAttackDeck } from "./bandits";
-import { boostGoblinAction } from "./goblins";
+import { encounterContext, tuneEncounterEnemy } from "./encounter";
 import { GEAR, canEquipGear, eligibleGearForFaction, gearById, gearPurchasePrice, pickTreasureGear, preferUnownedGear } from "./items";
 import { fighterWithEquipment, installGear, receiveGear, removeEquippedGear } from "./equipment";
 import {
@@ -689,6 +689,7 @@ export const useGame = create<GameState>((set, get) => {
 
     goHome: () => set({ screen: "home", battle: null, task: "none", notice: null }),
     openCodex: () => {
+      if (get().screen === "battle" && get().battle?.phase !== "assign") return;
       const screen = get().screen;
       set({ codexReturn: screen === "codex" ? get().codexReturn : screen, screen: "codex" });
     },
@@ -1605,20 +1606,8 @@ export const useGame = create<GameState>((set, get) => {
       unlockAudio();
       marchIn();
       const piled = drawCards(shuffle((tree?.ascensionDeck?.cards ?? profile.deck).map((card) => ({ ...card }))), [], ascensionModifiers(tree?.ascensionLevel).draw ?? DRAW_COUNT);
-      // Spire/Bandit use five combat tiers; Goblin/Undead rosters change by actual route floor.
-      const isGoblinFaction = get().faction === "goblin";
-      const isTenFloorFaction = isGoblinFaction || get().faction === "undead";
-      const battleRoom = activeRunNode?.kind === "boss"
-        ? isTenFloorFaction ? activeRunNode.level : 5
-        : activeRunNode
-          ? isTenFloorFaction ? activeRunNode.level : Math.min(4, Math.max(1, Math.ceil(activeRunNode.level / 2)))
-          : profile.room;
-      const isSpireFaction = get().faction === "computer";
-      const isSpireBoss = isSpireFaction && (activeRunNode?.kind === "boss" || (!profile.runTree && battleRoom === 5));
-      const enemyMultiplier = (activeRunNode?.kind === "elite" ? 1.2 : 1) * (isSpireBoss ? 1.1 : 1);
-      const factionAttackMultiplier = (get().faction === "bandit" && battleRoom >= 2) || (isGoblinFaction && battleRoom >= 3) ? 1.15 : 1;
-      const enemyAttackMultiplier = enemyMultiplier * factionAttackMultiplier;
-      const enemyHpMultiplier = enemyMultiplier;
+      const context = encounterContext(get().faction, profile.campaignLevel, activeRunNode, profile.room, Boolean(tree));
+      const { room: battleRoom, enemyAttackMultiplier, enemyHpMultiplier } = context;
       const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fightLog: [] }) : entry));
       persist(set, get, profiles);
       const activeRelics = tree?.ascensionLevel ? undefined : relicRanks(profile);
@@ -1629,21 +1618,8 @@ export const useGame = create<GameState>((set, get) => {
         enemyAttackMultiplier,
         enemyHpMultiplier,
         allies: field.map((fighter) => ({ ...allyFromFighter(fighter, profile.campaignLevel), relicRanks: activeRelics })),
-        enemies: dealBanditDecks(makeEncounter(profile.campaignLevel, battleRoom, get().faction).map((enemy) => {
-          if (!isSpireFaction && !isGoblinFaction && enemyAttackMultiplier === 1 && enemyHpMultiplier === 1) return enemy;
-          const boost = (value: number) => Math.round(value * enemyMultiplier);
-          const boostAttack = (value: number) => Math.round(value * enemyAttackMultiplier);
-          const boostFactionAction = isGoblinFaction ? boostGoblinAction : (value: number) => isSpireFaction ? Math.round(value * 1.1) : value;
-          return {
-            ...enemy,
-            hp: boost(enemy.hp),
-            maxHp: boost(enemy.maxHp),
-            melee: boostFactionAction(boostAttack(enemy.melee)),
-            cast: boostFactionAction(boostAttack(enemy.cast)),
-            blockPower: isGoblinFaction ? enemy.blockPower : boostFactionAction(boost(enemy.blockPower)),
-            healPower: boostFactionAction(isGoblinFaction ? enemy.healPower : boost(enemy.healPower)),
-          };
-        })),
+        enemies: dealBanditDecks(makeEncounter(context.level, context.room, context.faction)
+          .map((enemy) => tuneEncounterEnemy(enemy, context))),
         draw: piled.draw,
         discard: piled.discard,
         exhausted: [],
