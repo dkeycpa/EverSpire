@@ -1,3 +1,4 @@
+import type { AilmentOrigins, EnemyLedger, EnemyOrigin, EnemyResult } from "./enemyLedger";
 import type { ResolvedCombatOutcome } from "./combatOutcomes";
 import type { RelicRanks } from "./relics";
 import type { AgonyState } from "./ascensionAgony";
@@ -59,7 +60,7 @@ export type UndeadId = "specter" | "banshee" | "rotting-zombie" | "skeleton-sold
 export type UndeadTier = "rank" | "professional" | "officer" | "boss";
 export type UndeadMark = { id: UndeadId; tier: UndeadTier; soulCharges?: number; graveMarked?: boolean; ephemeral?: boolean; raised?: boolean };
 export type CardKind = "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear" | "debris" | "curse-of-agony";
-export type CardInst = { uid: string; kind: CardKind; rank: number; curseDamage?: number; /** Assigned once, in the order the card was acquired. */ no: number };
+export type CardInst = { uid: string; kind: CardKind; rank: number; curseDamage?: number; enemyOrigin?: EnemyOrigin; /** Assigned once, in the order the card was acquired. */ no: number };
 export type PotionId = "heal" | "fortitude" | "mana-juice" | "sleep";
 export type Backpack = [PotionId | null, PotionId | null];
 export const GEAR_SLOTS = ["weapon", "head", "chest", "legs", "feet", "finger"] as const;
@@ -123,6 +124,7 @@ export type Profile = {
   prizeNote: string;
   /** Cards played on this climb, by class. Kept with the save. */
   cardStats: RunStats;
+  enemyLedger?: EnemyLedger;
   /** The next number to stamp on a card that is acquired. */
   nextCard: number;
   /** The last finished fight, line by line. Cleared when the next fight starts. */
@@ -268,6 +270,7 @@ export type Fortitude = {
 };
 
 export type Combatant = {
+  enemyAilments?: AilmentOrigins;
   id: string;
   /** Set when an enemy corpse is temporarily raised as a friendly combatant. */
   raisedFromId?: string;
@@ -371,6 +374,7 @@ export type CombatUpdate = {
 };
 
 export type CombatEvent = {
+  enemyResults?: EnemyResult[];
   kind: "melee" | "magic" | "block" | "heal" | "recover" | "info";
   /** Presentation cues only; these never participate in combat calculations. */
   avatarAction?: "melee" | "bow" | "crossbow" | "magic" | "scorch" | "goblinFire" | "backstab" | "bleed" | "pilfer" | "rush" | "stone" | "dirtBomb" | "knife" | "net" | "root" | "snared" | "enfeeble" | "infect" | "knit" | "giveBlood" | "takeBlood" | "resurrect" | "bless" | "mend" | "grapple" | "shout" | "backup" | "wind" | "oldToby" | "block" | "shotgun" | "focus" | "sacrifice" | "smokeScreen" | "shadow" | "wail" | "rotGrab" | "graveDust" | "unholyGround" | "boneVolley" | "markGrave" | "consumeSoul" | "lifeSiphon" | "soulHarvest" | "mendGuards";

@@ -20,7 +20,7 @@ export function parseStatKey(key: string): { kind: CardKind; rank: number } | nu
   return { kind: kind as CardKind, rank };
 }
 
-function addTally(cell: CardTally, play: CardPlay): CardTally {
+export function addTallies(cell: CardTally, play: CardTally): CardTally {
   return {
     uses: cell.uses + Math.max(0, play.uses),
     damage: cell.damage + Math.max(0, play.damage),
@@ -51,7 +51,7 @@ export function foldStats(stats: RunStats | undefined, plays: CardPlay[]): RunSt
     const serial = String(Math.max(0, Math.floor(play.serial) || 0));
     const group = next[key] ?? { cards: {} };
     const row = group.cards[serial] ?? {};
-    row[play.classId] = addTally(row[play.classId] ?? emptyTally(), play);
+    row[play.classId] = addTallies(row[play.classId] ?? emptyTally(), play);
     group.cards[serial] = row;
     next[key] = group;
   }

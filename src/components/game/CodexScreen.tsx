@@ -1,7 +1,8 @@
+import { addEnemyTallies, emptyEnemyTally, type EnemyLedger, type EnemyTally } from "@/game/enemyLedger";
 import { EnemyCodex } from "./EnemyCodex";
 import { useState } from "react";
 import { ATTR_ABOUT, ATTR_LABEL, ATTR_SHORT, CARD_INFO, CARD_KINDS, CHARACTER_LEVELS, CLASSES, CLASS_LIST, POTIONS, POTION_COST, SHOP, STAT_LABEL, cardManaCost, cardOnly } from "@/game/data";
-import { emptyTally, groupTotal, statRows, tallyBlank } from "@/game/stats";
+import { addTallies, emptyTally, groupTotal, statRows, tallyBlank } from "@/game/stats";
 import { useGame, useProfile } from "@/game/store";
 import { ATTRIBUTES, CLASS_IDS, type CardKind, type CardTally, type ClassId, type RunGroup, type RunStats } from "@/game/types";
 import { TopBar } from "./ui";
@@ -9,7 +10,7 @@ import { TopBar } from "./ui";
 type Page = "contents" | "numbers" | "classes" | "cards" | "fight" | "camp" | "foes" | "run";
 
 const PAGES: { id: Exclude<Page, "contents">; title: string; hint: string }[] = [
-  { id: "run", title: "This run", hint: "How many times each card was played, and what it did for each class." },
+  { id: "run", title: "This run", hint: "Actual combat results for your company and the enemies it faced." },
   { id: "numbers", title: "Gifts and numbers", hint: "How character level and class points become hit points, damage, and mana." },
   { id: "classes", title: "Classes", hint: "The eight fighters and the proficiency on each gift." },
   { id: "cards", title: "Cards", hint: "Every card: mana, who may play it, and what it does." },
@@ -98,26 +99,67 @@ function RunTable({ stats }: { stats: RunStats | undefined }) {
   );
 }
 
-function addTallies(left: CardTally, right: CardTally): CardTally {
-  return {
-    uses: left.uses + right.uses,
-    damage: left.damage + right.damage,
-    healing: left.healing + right.healing,
-    barrier: left.barrier + right.barrier,
-    mana: left.mana + right.mana,
-  };
-}
+const ledgerNumber = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 
-function TallyCell({ tally }: { tally: CardTally }) {
-  if (tallyBlank(tally)) return <td className="px-3 py-2 text-muted">—</td>;
+function TallyCell({ tally, enemy = false }: { tally: CardTally & Partial<EnemyTally>; enemy?: boolean }) {
+  if (tallyBlank(tally) && !tally.summoned) return <td className="px-3 py-2 text-muted">—</td>;
   return (
     <td className="px-3 py-2 align-top text-xs tabular-nums">
-      <p>{tally.uses} used</p>
-      {tally.damage > 0 ? <p>{tally.damage} damage</p> : null}
-      {tally.healing > 0 ? <p>{tally.healing} healing</p> : null}
-      {tally.barrier > 0 ? <p>{tally.barrier} barrier</p> : null}
-      {tally.mana > 0 ? <p>{tally.mana} mana</p> : null}
+      {(!enemy || tally.uses > 0) && <p>{tally.uses} used</p>}
+      {tally.damage > 0 ? <p>{enemy ? ledgerNumber.format(tally.damage) : tally.damage} damage</p> : null}
+      {tally.healing > 0 ? <p>{enemy ? ledgerNumber.format(tally.healing) : tally.healing} healing</p> : null}
+      {tally.barrier > 0 ? <p>{enemy ? ledgerNumber.format(tally.barrier) : tally.barrier} barrier</p> : null}
+      {Boolean(tally.summoned) && <p>{tally.summoned} summoned</p>}
+      {tally.mana > 0 ? <p>{enemy ? ledgerNumber.format(tally.mana) : tally.mana} mana</p> : null}
     </td>
+  );
+}
+
+function EnemyRunTable({ ledger, partial }: { ledger?: EnemyLedger; partial: boolean }) {
+  const abilities = [...new Set(ledger?.entries.map(({ ability }) => ability) ?? [])].sort((left, right) => left.localeCompare(right));
+  const columns = [...(ledger?.enemies ?? [])].sort((left, right) => left.localeCompare(right));
+  const rows = abilities.map((ability) => {
+    const results = new Map(ledger?.entries.filter((entry) => entry.ability === ability).map((entry) => [entry.enemy, entry]));
+    const cells = columns.map((enemy) => results.get(enemy) ?? emptyEnemyTally());
+    return { ability, cells, total: cells.reduce(addEnemyTallies, emptyEnemyTally()) };
+  });
+  const sticky = "sticky left-0 min-w-36 px-3 py-2 text-left shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]";
+
+  return (
+    <section aria-labelledby="run-enemies" className="mt-8 min-w-0">
+      <h2 id="run-enemies" className="font-display text-2xl">Enemies</h2>
+      {partial && <p className="mt-2 text-sm text-muted">Partial ledger. Enemy results from before this update are unavailable. Recording starts with newly resolved combat.</p>}
+      {rows.length === 0 ? <p className="mt-3 text-muted">No enemy actions have been recorded in this expedition.</p> : <>
+        <p className="mt-2 max-w-2xl text-sm text-muted">Damage and healing count actual HP changes. A multi-target ability counts as one use. Delayed damage goes to the original ability, with shared stacks split proportionally. Reinforcements count as summons.</p>
+        <div className="mt-4 max-w-full overflow-x-auto rounded-xl border border-border" tabIndex={0} role="region" aria-label="Enemy performance table">
+          <table aria-labelledby="run-enemies" className="w-full border-collapse text-left text-sm">
+            <thead className="bg-surface-2 text-muted">
+              <tr>
+                <th scope="col" className={`${sticky} z-20 bg-surface-2 font-medium`}>Ability</th>
+                {columns.map((enemy) => <th key={enemy} scope="col" className="min-w-28 px-3 py-2 font-medium">{enemy}</th>)}
+                <th scope="col" className="min-w-24 px-3 py-2 font-medium">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ ability, cells, total }) => (
+                <tr key={ability} className="border-t border-border">
+                  <th scope="row" className={`${sticky} z-10 bg-surface font-medium capitalize`}>{ability}</th>
+                  {cells.map((tally, index) => <TallyCell key={columns[index]} tally={tally} enemy />)}
+                  <TallyCell tally={total} enemy />
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-border bg-surface-2 font-semibold">
+                <th scope="row" className={`${sticky} z-20 bg-surface-2`}>Total</th>
+                {columns.map((enemy, index) => <TallyCell key={enemy} tally={rows.reduce((sum, row) => addEnemyTallies(sum, row.cells[index]!), emptyEnemyTally())} enemy />)}
+                <TallyCell tally={rows.reduce((sum, row) => addEnemyTallies(sum, row.total), emptyEnemyTally())} enemy />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </>}
+    </section>
   );
 }
 
@@ -152,7 +194,13 @@ export function CodexScreen() {
 
       {page === "run" ? (
         profile ? (
-          <RunTable stats={profile.cardStats} />
+          <>
+            <section aria-labelledby="run-heroes" className="mt-4 min-w-0">
+              <h2 id="run-heroes" className="font-display text-2xl">Heroes</h2>
+              <RunTable stats={profile.cardStats} />
+            </section>
+            <EnemyRunTable ledger={profile.enemyLedger} partial={profile.enemyLedger?.partial ?? Boolean(profile.runTree || profile.wins || profile.losses)} />
+          </>
         ) : (
           <p className="mt-4 max-w-2xl text-muted">Start a climb to keep a table for that run. It stays with the save.</p>
         )

@@ -1,3 +1,4 @@
+import { readEnemyLedger } from "./enemyLedger";
 import { preserveDealerOwnership } from "./relics";
 import { ascensionCardOffers, eligibleAscensionCards, normalizeAscensionDeck } from "./ascensionDeck";
 import { CARD_KINDS, CHARACTER_LEVELS, characterLevel, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck, sumPoints } from "./data";
@@ -434,6 +435,7 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     banditPrize: raw.banditPrize === true,
     prizeNote: typeof raw.prizeNote === "string" ? raw.prizeNote.slice(0, 240) : "",
     cardStats: asStats(raw.cardStats),
+    enemyLedger: readEnemyLedger(raw.enemyLedger),
     nextCard,
     fightLog: Array.isArray(raw.fightLog) ? raw.fightLog.filter((line): line is string => typeof line === "string") : [],
     fightRecords,

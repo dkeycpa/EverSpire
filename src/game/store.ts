@@ -1,3 +1,4 @@
+import { emptyEnemyLedger, foldEnemyLedger } from "./enemyLedger";
 import { DEALER_COST, RELIC_REVIEW_ID, dealerOwned, preserveDealerOwnership, relicRanks } from "./relics";
 import { designateAgonyWielder } from "./ascensionAgony";
 import { resolveDrawnAgony } from "./combat";
@@ -350,6 +351,10 @@ export const useGame = create<GameState>((set, get) => {
       const curses = folded.drawn.some((card) => card.kind === "curse-of-agony") ? resolveDrawnAgony(battle.allies, folded.drawn) : undefined;
       const curseTally = curses?.events.length ? tallyRound(battle, curses.events) : undefined;
       if (curseTally) curseTally.stats.rounds = 0;
+      if (curses?.events.some((event) => event.enemyResults?.length)) {
+        const enemyLedger = foldEnemyLedger(profile.enemyLedger ?? emptyEnemyLedger(true), battle.enemies, curses.events);
+        persist(set, get, get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { enemyLedger }) : entry));
+      }
       const line = folded.reshuffled ? "The discard pile is shuffled back into the draw." : `${folded.drawn.length === 5 ? "Five cards" : `${folded.drawn.length} cards`} come up.`;
       set({
         battle: {
@@ -504,6 +509,7 @@ export const useGame = create<GameState>((set, get) => {
         ? touch(profile, {
             room: 1,
             runTree: undefined,
+            enemyLedger: emptyEnemyLedger(),
             fightLog: [],
             fightRecords: [],
             lastFightStats: undefined,
@@ -561,6 +567,7 @@ export const useGame = create<GameState>((set, get) => {
         banditPrize: false,
         prizeNote: "",
       cardStats: {},
+      enemyLedger: emptyEnemyLedger(),
       itemStash: [],
       };
       persist(set, get, [profile, ...get().profiles], profile.id);
@@ -1114,7 +1121,7 @@ export const useGame = create<GameState>((set, get) => {
       const profile = activeProfile(get());
       if (!profile || profile.setup !== "ready") return;
       const runTree = profile.runTree ?? createRunTree(get().faction);
-      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, profile.runTree ? { runTree } : { runTree, fightRecords: [], lastFightStats: undefined, completedRunStats: undefined, completedRoomStats: undefined }) : entry);
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, profile.runTree ? { runTree } : { runTree, enemyLedger: emptyEnemyLedger(), fightRecords: [], lastFightStats: undefined, completedRunStats: undefined, completedRoomStats: undefined }) : entry);
       persist(set, get, profiles);
       set({ screen: "map", battle: null, task: "none", notice: null });
     },
@@ -1136,7 +1143,7 @@ export const useGame = create<GameState>((set, get) => {
       if (optional.length > 2 || new Set(optional).size !== optional.length || optional.some((kind) => !eligible.includes(kind))) return;
       const runTree = { ...createRunTree(faction), ascensionLevel: selection.level, ascensionDeck: applyBurden(makeAscensionDeck(profile.fighters, optional), selection.level) };
       const profiles = state.profiles.map((entry) => entry.id === profile.id ? touch(entry, {
-        runTree, room: 1, fightRecords: [], fightLog: [], lastFightStats: undefined,
+        runTree, room: 1, enemyLedger: emptyEnemyLedger(), fightRecords: [], fightLog: [], lastFightStats: undefined,
         completedRunStats: undefined, completedRoomStats: undefined, bossReward: undefined,
       }) : entry);
       set({ faction });
@@ -1608,8 +1615,6 @@ export const useGame = create<GameState>((set, get) => {
       const piled = drawCards(shuffle((tree?.ascensionDeck?.cards ?? profile.deck).map((card) => ({ ...card }))), [], ascensionModifiers(tree?.ascensionLevel).draw ?? DRAW_COUNT);
       const context = encounterContext(get().faction, profile.campaignLevel, activeRunNode, profile.room, Boolean(tree));
       const { room: battleRoom, enemyAttackMultiplier, enemyHpMultiplier } = context;
-      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fightLog: [] }) : entry));
-      persist(set, get, profiles);
       const activeRelics = tree?.ascensionLevel ? undefined : relicRanks(profile);
       const battle: BattleState = {
         ascensionLevel: tree?.ascensionLevel,
@@ -1646,6 +1651,8 @@ export const useGame = create<GameState>((set, get) => {
         resolvedEnemies: null,
       };
       if (ascensionModifiers(battle.ascensionLevel).agony) battle.agony = designateAgonyWielder(battle.enemies);
+      const enemyLedger = foldEnemyLedger(profile.enemyLedger ?? emptyEnemyLedger(Boolean(tree || profile.wins || profile.losses)), battle.enemies, []);
+      persist(set, get, get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fightLog: [], enemyLedger }) : entry));
       set({ screen: "battle", battle, task: "none", notice: null });
       dealHand(piled.drawn.length);
     },
@@ -1918,7 +1925,7 @@ export const useGame = create<GameState>((set, get) => {
       );
       const queue = sim.events.filter((event) => !event.silent);
       const tally = tallyRound(battle, sim.events);
-      if (profile && (sim.pilfered > 0 || sim.consumed.length > 0 || (!profile.runTree?.ascensionLevel && sim.plays.length > 0))) {
+      if (profile) {
         const profiles = get().profiles.map((entry) => {
           if (entry.id !== profile.id) return entry;
           const fighters = entry.fighters.map((fighter) => {
@@ -1931,7 +1938,8 @@ export const useGame = create<GameState>((set, get) => {
           return touch(entry, {
             fighters,
             credits: Math.max(0, entry.credits - sim.pilfered),
-            cardStats: profile.runTree?.ascensionLevel ? entry.cardStats : foldStats(entry.cardStats, sim.plays),
+            cardStats: profile.runTree?.ascensionLevel || !sim.plays.length ? entry.cardStats : foldStats(entry.cardStats, sim.plays),
+            enemyLedger: foldEnemyLedger(entry.enemyLedger ?? emptyEnemyLedger(true), sim.enemies, sim.events),
           });
         });
         persist(set, get, profiles);

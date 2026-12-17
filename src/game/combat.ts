@@ -1,3 +1,4 @@
+import { ailmentDamage, enemyResult, trackAilment } from "./enemyLedger";
 import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from "./combatOutcomes";
 import { passiveRelicRecovery } from "./relics";
 import { countAgonyAttack, type AgonyState } from "./ascensionAgony";
@@ -68,7 +69,7 @@ function isBossCorpse(unit: Combatant): boolean {
 function attackMissesInSmoke(actor: Combatant, target: Combatant, label: string, events: CombatEvent[]): boolean {
   const smokeApplies = actor.side === "ally" || Boolean(target.raisedFromId);
   if (!smokeApplies || !target.goblin?.smokeTurns || Math.random() >= GOBLIN_SMOKE_MISS_CHANCE) return false;
-  events.push({ kind: "info", text: `${actor.name}'s ${label} misses in ${target.name}'s smoke screen.`, sourceId: actor.id, targetId: target.id, missed: true, updates: [snap(target), snap(actor)] });
+  events.push({ kind: "info", text: `${actor.name}'s ${label} misses in ${target.name}'s smoke screen.`, sourceId: actor.id, targetId: target.id, missed: true, enemyResults: enemyResult(actor, label), updates: [snap(target), snap(actor)] });
   return true;
 }
 
@@ -148,6 +149,7 @@ export function resolveDrawnAgony(alliesIn: Combatant[], cards: CardInst[], rand
       kind: "magic", targetId: target.id, amount: result.dealt, absorbed: result.absorbed,
       targetAction: target.alive ? result.dealt ? "hit" : "block" : "fall",
       text: `Curse of Agony strikes ${target.name} for ${result.dealt} HP${result.absorbed ? ` (${result.absorbed} blocked)` : ""}.`,
+      enemyResults: card.enemyOrigin ? [{ ...card.enemyOrigin, damage: result.dealt }] : undefined,
       agony: { kind: "impact", card }, updates: [snap(target)],
     });
   }
@@ -279,6 +281,7 @@ function pushStrike(
     amount: result.dealt,
     absorbed: result.absorbed,
     damageOutcome,
+    enemyResults: enemyResult(actor, label, { damage: result.dealt }),
     stolen,
     updates: actor.id === target.id ? [snap(actor)] : [snap(target), snap(actor)],
   });
@@ -1132,6 +1135,7 @@ function banditStrike(
   }
   if (mark.ability === "bleed" && result.dealt > 0) {
     const added = levelScaledAilment(level, FACTION_LEVEL.bandit);
+    trackAilment(target, "bleed", enemy, blow.label, target.bleed ?? 0, added);
     addBleed(target, added);
     parts.push(`— adds ${added} Bleed (${target.bleed} total)`);
   }
@@ -1147,6 +1151,7 @@ function banditStrike(
   events.push({
     kind: blow.ranged ? "magic" : "melee",
     avatarAction,
+    enemyResults: enemyResult(enemy, blow.label, { damage: result.dealt }),
     targetAction: result.absorbed > 0 && result.dealt === 0 ? "block" : target.alive ? "hit" : "fall",
     attackSound: blow.ranged ? "arrow" : "metal",
     text: `${parts.join(" ")}.`,
@@ -1216,24 +1221,31 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   const special = Math.random() < undeadSpecialChance(enemy);
   if (special && mark.id === "unhallowed") {
     const guards = living(enemies).filter((unit) => unit.id !== enemy.id);
+    let healing = 0;
+    let barrier = 0;
     for (const guard of guards) {
+      const oldBarrier = guard.barrier;
       const healed = Math.min(enemy.healPower || UNDEAD_RULES.restorationHeal, guard.maxHp - guard.hp);
       guard.hp += healed;
       guard.barrier = Math.min(guard.maxHp * UNDEAD_RULES.restorationCap, guard.barrier + scaleCombatValue(Math.round((enemy.healPower || UNDEAD_RULES.restorationHeal) * UNDEAD_RULES.restorationWard), barrierFactor));
+      healing += healed;
+      barrier += Math.max(0, guard.barrier - oldBarrier);
     }
-    events.push({ kind: "heal", avatarAction: "mendGuards", text: `${enemy.name} calls Unholy Restoration; nearby Undead recover and gain a bone ward.`, sourceId: enemy.id, targetId: guards[0]?.id, amount: enemy.healPower, updates: [...guards.map(snap), snap(enemy)] });
+    events.push({ kind: "heal", avatarAction: "mendGuards", enemyResults: enemyResult(enemy, "Unholy Restoration", { healing, barrier }), text: `${enemy.name} calls Unholy Restoration; nearby Undead recover and gain a bone ward.`, sourceId: enemy.id, targetId: guards[0]?.id, amount: enemy.healPower, updates: [...guards.map(snap), snap(enemy)] });
     return;
   }
   if (special && mark.id === "grave-abomination") {
+    const oldBarrier = enemy.barrier;
     const healed = Math.min(UNDEAD_RULES.groundHeal, enemy.maxHp - enemy.hp);
     enemy.hp += healed;
     enemy.barrier = Math.min(enemy.maxHp * UNDEAD_RULES.groundCap, enemy.barrier + scaleCombatValue(UNDEAD_RULES.groundWard, barrierFactor));
-    events.push({ kind: "heal", avatarAction: "unholyGround", text: `${enemy.name} raises Unholy Ground beneath itself, restoring ${healed} HP and gathering a ward of bone.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(enemy)] });
+    events.push({ kind: "heal", avatarAction: "unholyGround", enemyResults: enemyResult(enemy, "Unholy Ground", { healing: healed, barrier: Math.max(0, enemy.barrier - oldBarrier) }), text: `${enemy.name} raises Unholy Ground beneath itself, restoring ${healed} HP and gathering a ward of bone.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(enemy)] });
     return;
   }
   if (special && mark.id === "gravebound") {
+    const oldBarrier = enemy.barrier;
     enemy.barrier = Math.min(enemy.maxHp * UNDEAD_RULES.graveboundCap, enemy.barrier + scaleCombatValue(UNDEAD_RULES.graveboundWard, barrierFactor));
-    events.push({ kind: "block", avatarAction: "unholyGround", text: `${enemy.name} anchors itself in Unholy Ground and gains ${enemy.barrier} barrier.`, sourceId: enemy.id, targetId: enemy.id, amount: enemy.barrier, updates: [snap(enemy)] });
+    events.push({ kind: "block", avatarAction: "unholyGround", enemyResults: enemyResult(enemy, "Unholy Ground", { barrier: Math.max(0, enemy.barrier - oldBarrier) }), text: `${enemy.name} anchors itself in Unholy Ground and gains ${enemy.barrier} barrier.`, sourceId: enemy.id, targetId: enemy.id, amount: enemy.barrier, updates: [snap(enemy)] });
     return;
   }
   const target = closestFighter(allies, taunters);
@@ -1243,13 +1255,14 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     return;
   }
   if (special && mark.id === "banshee") {
-    for (const victim of exposed(allies)) {
+    const victims = exposed(allies);
+    for (const [index, victim] of victims.entries()) {
       const result = applyDamage(victim, weakenedPower(enemy, Math.round(enemy.cast * UNDEAD_RULES.wailPower)));
       const fearCard: CardInst | undefined = result.dealt > 0 && victim.classId && !victim.fearCardUid
         ? { uid: crypto.randomUUID(), kind: "fear", rank: 1, no: 0 }
         : undefined;
       if (fearCard) victim.fearCardUid = fearCard.uid;
-      events.push({ kind: "magic", avatarAction: "wail", targetAction: !victim.alive ? "fall" : result.absorbed ? "block" : "hit", attackSound: "spell", text: `${enemy.name}'s Wail strikes ${victim.name} for ${result.dealt}${result.absorbed ? `; ${result.absorbed} is absorbed` : ""}.${fearCard ? ` ${victim.name} gains Fear. A Fear card enters the discard pile.` : ""}`, sourceId: enemy.id, targetId: victim.id, amount: result.dealt, absorbed: result.absorbed, fearCard, updates: [snap(victim), snap(enemy)] });
+      events.push({ kind: "magic", avatarAction: "wail", enemyResults: enemyResult(enemy, "Wail", { uses: Number(index === 0), damage: result.dealt }), targetAction: !victim.alive ? "fall" : result.absorbed ? "block" : "hit", attackSound: "spell", text: `${enemy.name}'s Wail strikes ${victim.name} for ${result.dealt}${result.absorbed ? `; ${result.absorbed} is absorbed` : ""}.${fearCard ? ` ${victim.name} gains Fear. A Fear card enters the discard pile.` : ""}`, sourceId: enemy.id, targetId: victim.id, amount: result.dealt, absorbed: result.absorbed, fearCard, updates: [snap(victim), snap(enemy)] });
     }
     return;
   }
@@ -1262,22 +1275,26 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
   if (result.dealt > 0 && target.side === "ally" && (mark.id === "rotting-zombie" || mark.id === "plaguebearer")) {
     const added = levelScaledAilment(level, FACTION_LEVEL.undead);
+    trackAilment(target, "rot", enemy, label, target.rot ?? 0, added);
     target.rot = (target.rot ?? 0) + added;
     parts.push(`— adds ${added} Rot (${target.rot} total)`);
   }
   if (action === "boneVolley" && result.dealt > 0 && target.side === "ally") {
     const added = levelScaledAilment(level, FACTION_LEVEL.undead);
+    trackAilment(target, "bleed", enemy, label, target.bleed ?? 0, added);
     addBleed(target, added);
     parts.push(`— adds ${added} Bleed (${target.bleed} total)`);
   }
+  let healing = 0;
   if ((action === "consumeSoul" || action === "lifeSiphon" || action === "soulHarvest") && result.dealt > 0) {
     const healed = Math.min(Math.round(result.dealt * UNDEAD_RULES.drain), enemy.maxHp - enemy.hp);
     enemy.hp += healed;
+    healing = healed;
     if (action === "soulHarvest") parts.push(`— draws ${healed} life; Soul Harvest grows stronger`);
     else parts.push(`— drains ${healed} life`);
   }
   if (!target.alive) parts.push(`— ${target.name} falls`);
-  events.push({ kind, avatarAction: action, targetAction: !target.alive ? "fall" : result.absorbed && !result.dealt ? "block" : "hit", attackSound: kind === "magic" ? "spell" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+  events.push({ kind, avatarAction: action, enemyResults: enemyResult(enemy, label, { damage: result.dealt, healing }), targetAction: !target.alive ? "fall" : result.absorbed && !result.dealt ? "block" : "hit", attackSound: kind === "magic" ? "spell" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
 }
 
 function throwGoblinNets(enemies: Combatant[], allies: Combatant[], events: CombatEvent[]) {
@@ -1288,7 +1305,7 @@ function throwGoblinNets(enemies: Combatant[], allies: Combatant[], events: Comb
     if (!target) continue;
     target.stunned = true;
     target.tangled = true;
-    events.push({ kind: "info", avatarAction: "net", targetAction: "snared", text: `${enemy.name} throws a net. ${target.name} is tangled and will miss the turn.`, sourceId: enemy.id, targetId: target.id, updates: [snap(target), snap(enemy)] });
+    events.push({ kind: "info", avatarAction: "net", enemyResults: enemyResult(enemy, "Net"), targetAction: "snared", text: `${enemy.name} throws a net. ${target.name} is tangled and will miss the turn.`, sourceId: enemy.id, targetId: target.id, updates: [snap(target), snap(enemy)] });
   }
 }
 
@@ -1298,7 +1315,7 @@ function openGoblinSlot(enemies: Combatant[]): number | null {
   return null;
 }
 
-function addGoblinWave(enemies: Combatant[], events: CombatEvent[], amount: number, level: number, attackMultiplier: number, hpMultiplier: number, caller: Combatant) {
+function addGoblinWave(enemies: Combatant[], events: CombatEvent[], amount: number, level: number, attackMultiplier: number, hpMultiplier: number, caller: Combatant, ability: string) {
   let spawned = 0;
   for (let index = 0; index < amount; index += 1) {
     const slot = openGoblinSlot(enemies);
@@ -1309,9 +1326,9 @@ function addGoblinWave(enemies: Combatant[], events: CombatEvent[], amount: numb
     fresh.cast = boostGoblinAction(Math.round(fresh.cast * attackMultiplier));
     enemies.push(fresh);
     spawned += 1;
-    events.push({ kind: "heal", avatarAction: "backup", text: `${caller.name} calls a rank-and-file goblin into spot ${slot}.`, sourceId: caller.id, targetId: fresh.id, amount: fresh.maxHp, updates: [snap(fresh), snap(caller)] });
+    events.push({ kind: "heal", avatarAction: "backup", enemyResults: enemyResult(caller, ability, { uses: Number(spawned === 1), summoned: 1 }), text: `${caller.name} calls a rank-and-file goblin into spot ${slot}.`, sourceId: caller.id, targetId: fresh.id, amount: fresh.maxHp, updates: [snap(fresh), snap(caller)] });
   }
-  if (spawned < amount) events.push({ kind: "info", text: `${caller.name}'s call brings ${spawned} of ${amount} goblins; all seven spots are occupied.`, sourceId: caller.id, updates: [snap(caller)] });
+  if (spawned < amount) events.push({ kind: "info", enemyResults: enemyResult(caller, ability, { uses: Number(spawned === 0) }), text: `${caller.name}'s call brings ${spawned} of ${amount} goblins; all seven spots are occupied.`, sourceId: caller.id, updates: [snap(caller)] });
 }
 
 function callGoblinThresholdWaves(enemies: Combatant[], events: CombatEvent[], level: number, attackMultiplier: number, hpMultiplier: number) {
@@ -1321,7 +1338,7 @@ function callGoblinThresholdWaves(enemies: Combatant[], events: CombatEvent[], l
   for (const wave of keeper.goblin.waves) {
     if (wave.fired || dead < wave.at) continue;
     wave.fired = true;
-    addGoblinWave(enemies, events, wave.amount, level, attackMultiplier, hpMultiplier, keeper);
+    addGoblinWave(enemies, events, wave.amount, level, attackMultiplier, hpMultiplier, keeper, "Encounter Reinforcements");
   }
 }
 
@@ -1329,7 +1346,7 @@ function callGoblinChanceBackups(enemies: Combatant[], events: CombatEvent[], ro
   for (const caller of living(enemies)) {
     const chance = caller.goblin?.id === "warboss" || caller.goblin?.id === "elder" ? GOBLIN_CAPTAIN_BACKUP_CHANCE
       : caller.goblin?.id === "shaman" || caller.goblin?.id === "soothsayer" ? GOBLIN_SPECIAL_CHANCE : 0;
-    if (chance > 0 && Math.random() < chance) addGoblinWave(enemies, events, 1, level, attackMultiplier, hpMultiplier, caller);
+    if (chance > 0 && Math.random() < chance) addGoblinWave(enemies, events, 1, level, attackMultiplier, hpMultiplier, caller, "Call Backup");
   }
   void round;
 }
@@ -1337,56 +1354,61 @@ function callGoblinChanceBackups(enemies: Combatant[], events: CombatEvent[], ro
 function goblinMend(enemy: Combatant, enemies: Combatant[], events: CombatEvent[]) {
   const target = mostWounded(enemies);
   if (!target || target.hp >= target.maxHp) {
-    events.push({ kind: "info", text: `${enemy.name} searches for a wound to mend, but the warband is whole.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    events.push({ kind: "info", enemyResults: enemyResult(enemy, "Mend"), text: `${enemy.name} searches for a wound to mend, but the warband is whole.`, sourceId: enemy.id, updates: [snap(enemy)] });
     return;
   }
   const gained = Math.min(enemy.healPower, target.maxHp - target.hp);
   target.hp += gained;
-  events.push({ kind: "heal", avatarAction: "knit", text: `${enemy.name} mends ${target.name} for ${gained}.`, sourceId: enemy.id, targetId: target.id, amount: gained, updates: [snap(target), snap(enemy)] });
+  events.push({ kind: "heal", avatarAction: "knit", enemyResults: enemyResult(enemy, "Mend", { healing: gained }), text: `${enemy.name} mends ${target.name} for ${gained}.`, sourceId: enemy.id, targetId: target.id, amount: gained, updates: [snap(target), snap(enemy)] });
 }
 
 function goblinInfect(enemy: Combatant, target: Combatant, events: CombatEvent[]) {
+  trackAilment(target, "infection", enemy, "Infect", target.infection ?? 0, 1);
   target.infection = (target.infection ?? 0) + 1;
-  events.push({ kind: "info", avatarAction: "infect", text: `${enemy.name} infects ${target.name}. Infection rises to ${target.infection} stack${target.infection === 1 ? "" : "s"}.`, sourceId: enemy.id, targetId: target.id, updates: [snap(target), snap(enemy)] });
+  events.push({ kind: "info", avatarAction: "infect", enemyResults: enemyResult(enemy, "Infect"), text: `${enemy.name} infects ${target.name}. Infection rises to ${target.infection} stack${target.infection === 1 ? "" : "s"}.`, sourceId: enemy.id, targetId: target.id, updates: [snap(target), snap(enemy)] });
 }
 
 function goblinFocus(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[]) {
   const target = living(allies)[Math.floor(Math.random() * living(allies).length)];
   if (!target) return;
   for (const unit of living(enemies)) if (unit.goblin) unit.goblin.focusTargetId = target.id;
-  events.push({ kind: "info", avatarAction: "focus", text: `${enemy.name} points at ${target.name}. The warband focuses on that fighter this turn.`, sourceId: enemy.id, targetId: target.id, updates: living(enemies).map(snap) });
+  events.push({ kind: "info", avatarAction: "focus", enemyResults: enemyResult(enemy, "Focus"), text: `${enemy.name} points at ${target.name}. The warband focuses on that fighter this turn.`, sourceId: enemy.id, targetId: target.id, updates: living(enemies).map(snap) });
 }
 
 function goblinSacrifice(enemy: Combatant, enemies: Combatant[], events: CombatEvent[]) {
   const adjacent = living(enemies).filter((unit) => unit.id !== enemy.id && unit.goblin && Math.abs(unit.slot - enemy.slot) === 1);
   const victim = adjacent[0];
   if (!victim) {
-    events.push({ kind: "info", text: `${enemy.name} reaches for a nearby goblin, but none can be sacrificed.`, sourceId: enemy.id, updates: [snap(enemy)] });
+    events.push({ kind: "info", enemyResults: enemyResult(enemy, "Sacrifice"), text: `${enemy.name} reaches for a nearby goblin, but none can be sacrificed.`, sourceId: enemy.id, updates: [snap(enemy)] });
     return;
   }
   victim.hp = 0;
   victim.alive = false;
   const healed = Math.min(GOBLIN_SACRIFICE_HEAL, enemy.maxHp - enemy.hp);
   enemy.hp += healed;
-  events.push({ kind: "heal", avatarAction: "sacrifice", text: `${enemy.name} sacrifices ${victim.name} and regains ${healed} HP.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(victim), snap(enemy)] });
+  events.push({ kind: "heal", avatarAction: "sacrifice", enemyResults: enemyResult(enemy, "Sacrifice", { healing: healed }), text: `${enemy.name} sacrifices ${victim.name} and regains ${healed} HP.`, sourceId: enemy.id, targetId: enemy.id, amount: healed, updates: [snap(victim), snap(enemy)] });
 }
 
 function goblinShotgun(enemy: Combatant, allies: Combatant[], events: CombatEvent[]) {
-  for (const target of living(allies)) {
-    if (attackMissesInSmoke(enemy, target, "shotgun blast", events)) continue;
+  for (const [index, target] of living(allies).entries()) {
+    if (attackMissesInSmoke(enemy, target, "shotgun blast", events)) {
+      events.at(-1)!.enemyResults = enemyResult(enemy, "Shotgun", { uses: Number(index === 0) });
+      continue;
+    }
     const result = applyDamage(target, weakenedPower(enemy, goblinShotgunDamage(enemy.cast)));
-    events.push({ kind: "magic", avatarAction: "shotgun", attackSound: "arrow", text: `${enemy.name}'s shotgun blasts ${target.name} for ${result.dealt}${result.absorbed > 0 ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+    events.push({ kind: "magic", avatarAction: "shotgun", enemyResults: enemyResult(enemy, "Shotgun", { uses: Number(index === 0), damage: result.dealt }), attackSound: "arrow", text: `${enemy.name}'s shotgun blasts ${target.name} for ${result.dealt}${result.absorbed > 0 ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
   }
 }
 
 function goblinSmoke(enemy: Combatant, enemies: Combatant[], events: CombatEvent[]) {
   for (const unit of living(enemies)) if (unit.goblin) unit.goblin.smokeTurns = 1;
   const subject = enemy.side === "ally" ? "Enemy attacks" : "Hero attacks";
-  events.push({ kind: "info", avatarAction: "smokeScreen", attackSound: "smoke", text: `${enemy.name} casts Smoke Screen! The battlefield fills with choking green-gray smoke; ${subject} have a ${Math.round(GOBLIN_SMOKE_MISS_CHANCE * 100)}% chance to miss until the next turn.`, sourceId: enemy.id, updates: living(enemies).map(snap) });
+  events.push({ kind: "info", avatarAction: "smokeScreen", enemyResults: enemyResult(enemy, "Smoke Screen"), attackSound: "smoke", text: `${enemy.name} casts Smoke Screen! The battlefield fills with choking green-gray smoke; ${subject} have a ${Math.round(GOBLIN_SMOKE_MISS_CHANCE * 100)}% chance to miss until the next turn.`, sourceId: enemy.id, updates: living(enemies).map(snap) });
 }
 
 function goblinFire(enemy: Combatant, target: Combatant, events: CombatEvent[]) {
   pushStrike(events, enemy, target, "magic", enemy.cast, "fireball");
+  trackAilment(target, "burnTurns", enemy, "fireball", 0, 1);
   target.burnTurns = 3;
   const last = events[events.length - 1];
   if (last) {
@@ -1448,11 +1470,12 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed > 0) parts.push(`— ${result.absorbed} absorbed`);
   if (id === "soothsayer" && result.dealt > 0) {
+    trackAilment(target, "infection", enemy, label, target.infection ?? 0, 1);
     target.infection = (target.infection ?? 0) + 1;
     parts.push(`— infection ${target.infection}`);
   }
   if (!target.alive) parts.push(`— ${target.name} falls`);
-  events.push({ kind: ranged ? "magic" : "melee", avatarAction: ranged ? id === "scrapper" || id === "skirmisher" ? "bow" : "magic" : "melee", attackSound: ranged ? "arrow" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+  events.push({ kind: ranged ? "magic" : "melee", enemyResults: enemyResult(enemy, label, { damage: result.dealt }), avatarAction: ranged ? id === "scrapper" || id === "skirmisher" ? "bow" : "magic" : "melee", attackSound: ranged ? "arrow" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
 }
 
 function reformRanks(enemies: Combatant[], events: CombatEvent[]) {
@@ -1514,6 +1537,7 @@ function callBackup(enemies: Combatant[], events: CombatEvent[], round: number, 
     events.push({
       kind: "heal",
       avatarAction: "backup",
+      enemyResults: enemyResult(enemy, "Call Backup", { summoned: 1 }),
       text: `${enemy.name} calls for backup. ${cleared}A ${fresh.name} takes spot ${opening.slot}.`,
       sourceId: enemy.id,
       targetId: fresh.id,
@@ -1555,6 +1579,7 @@ function resolveEnemy(
       events.push({
         kind: "heal",
         avatarAction: "knit",
+        enemyResults: enemyResult(enemy, "Knit", { healing: wounded.hp - before }),
         text: `${enemy.name} knits ${wounded.name} for ${wounded.hp - before}.`,
         sourceId: enemy.id,
         targetId: wounded.id,
@@ -1574,6 +1599,7 @@ function resolveEnemy(
     events.push({
       kind: "block",
       avatarAction: "block",
+      enemyResults: enemyResult(enemy, "Brace", { barrier: enemy.barrier }),
       text: `${enemy.name} braces. Barrier ${enemy.barrier}.`,
       sourceId: enemy.id,
       amount: enemy.barrier,
@@ -1891,7 +1917,7 @@ export function simulateRound(
     const result = countAgonyAttack(agony, enemy, events.slice(start), maximumEnemyMelee(enemy));
     agony = result.state;
     if (!result.cards) return;
-    events.push({ kind: "info", sourceId: enemy.id, text: `${enemy.name} invokes Curse of Agony.`, agony: { kind: "invoke", cards: result.cards }, updates: [] });
+    events.push({ kind: "info", sourceId: enemy.id, enemyResults: enemyResult(enemy, "Curse of Agony"), text: `${enemy.name} invokes Curse of Agony.`, agony: { kind: "invoke", cards: result.cards }, updates: [] });
     events.push({ kind: "info", text: `${result.cards.length} Curse of Agony cards fall into the discard pile.`, agony: { kind: "discard", cards: result.cards }, updates: [] });
   };
   const raisedCorpses: Combatant[] = [];
@@ -2137,6 +2163,7 @@ export function simulateRound(
   for (const ally of allies) {
     if (!ally.alive || (ally.bleed ?? 0) <= 0) continue;
     const tick = ally.bleed ?? 0;
+    const before = ally.hp;
     ally.hp = Math.max(0, ally.hp - tick);
     if (ally.hp <= 0) {
       ally.hp = 0;
@@ -2159,6 +2186,7 @@ export function simulateRound(
         : `${ally.name} bleeds for ${tick} and falls.`,
       targetId: ally.id,
       amount: tick,
+      enemyResults: ailmentDamage(ally, "bleed", before - ally.hp),
       updates: [snap(ally)],
     });
   }
@@ -2177,6 +2205,7 @@ export function simulateRound(
       targetId: ally.id,
       amount: result.dealt,
       absorbed: result.absorbed,
+      enemyResults: ailmentDamage(ally, "rot", result.dealt),
       updates: [snap(ally)],
     });
   }
@@ -2185,13 +2214,13 @@ export function simulateRound(
     if (!ally.alive || (ally.infection ?? 0) <= 0) continue;
     const tick = (ally.infection ?? 0) * GOBLIN_INFECTION_DAMAGE;
     const result = applyDamage(ally, tick);
-    events.push({ kind: "magic", text: ally.alive ? `${ally.name} suffers ${tick} infection damage (${ally.infection} stacks).` : `${ally.name} succumbs to ${tick} infection damage.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
+    events.push({ kind: "magic", enemyResults: ailmentDamage(ally, "infection", result.dealt), text: ally.alive ? `${ally.name} suffers ${tick} infection damage (${ally.infection} stacks).` : `${ally.name} succumbs to ${tick} infection damage.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
   }
   for (const ally of allies) {
     if (!ally.alive || !burnAtStart.has(ally.id) || (ally.burnTurns ?? 0) <= 0) continue;
     const result = applyDamage(ally, GOBLIN_BURN_DAMAGE);
     ally.burnTurns = Math.max(0, (ally.burnTurns ?? 0) - 1);
-    events.push({ kind: "magic", text: ally.alive ? `${ally.name} burns for ${result.dealt} damage.${ally.burnTurns ? ` ${ally.burnTurns} turns of fire remain.` : " The flames die out."}` : `${ally.name} burns for ${result.dealt} damage and falls.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
+    events.push({ kind: "magic", enemyResults: ailmentDamage(ally, "burnTurns", result.dealt), text: ally.alive ? `${ally.name} burns for ${result.dealt} damage.${ally.burnTurns ? ` ${ally.burnTurns} turns of fire remain.` : " The flames die out."}` : `${ally.name} burns for ${result.dealt} damage and falls.`, targetId: ally.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(ally)] });
   }
 
   if (living(allies).length === 0) return done();

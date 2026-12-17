@@ -30,7 +30,7 @@ export function countAgonyAttack(
       && (event.kind === "melee" || event.kind === "magic" || event.missed))) return { state };
   if (state.remaining > 1) return { state: { ...state, remaining: state.remaining - 1 } };
   const cards = Array.from({ length: rule.cards }, (): CardInst => ({
-    uid: crypto.randomUUID(), kind: "curse-of-agony", rank: 1, no: 0, curseDamage: agonyDamage(maxMelee),
+    uid: crypto.randomUUID(), kind: "curse-of-agony", rank: 1, no: 0, curseDamage: agonyDamage(maxMelee), enemyOrigin: { enemy: enemy.name, ability: "Curse of Agony" },
   }));
   return { state: { ...state, remaining: invocationInterval(random) }, cards };
 }
