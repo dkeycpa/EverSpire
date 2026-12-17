@@ -2053,8 +2053,9 @@ export const useGame = create<GameState>((set, get) => {
         const speaker = actor.goblin ? actor.portrait : actor.bandit ? actor.name.toLowerCase().replaceAll(" ", "-") : actor.classId === "shamon" ? "shaman" : actor.classId ?? actor.portrait ?? "";
         sfxAvatarAction(event.avatarAction, speaker);
       } else if (event.kind !== "recover") sfxForEvent(event.kind, event.attackSound);
-      // Give a final wave its impact beat before clearing the playback queue.
-      if (next.cursor >= next.queue.length && batch.length === 1 && event.avatarAction !== "scorch" && event.agony?.kind !== "impact") finishIfReady();
+      // Let a final exceptional effect show its result before switching screens.
+      const exceptional = [event.damageOutcome, event.healingOutcome].some((outcome) => outcome && outcome.tier !== "normal");
+      if (next.cursor >= next.queue.length && batch.length === 1 && !exceptional && event.avatarAction !== "scorch" && event.agony?.kind !== "impact") finishIfReady();
     },
 
     skip: () => {

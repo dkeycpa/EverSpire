@@ -1,3 +1,4 @@
+import type { OutcomeTier } from "@/game/combatOutcomes";
 import type { CSSProperties, ReactNode } from "react";
 import { ASCENSION_RULES } from "@/game/ascensionModifiers";
 import { WornCard } from "./WornCard";
@@ -6,7 +7,14 @@ import { useEffect, useState } from "react";
 import { type CardInst, type CardKind, type Combatant } from "@/game/types";
 import { MedievalFigure, type FigureAction } from "./Figure";
 
-export type CombatPop = { amount: number; kind: "damage" | "heal" | "block" };
+export type CombatPop = {
+  amount: number;
+  kind: "damage" | "heal" | "block";
+  tier?: Exclude<OutcomeTier, "normal">;
+  extra?: boolean;
+};
+
+const OUTCOME_LABELS = { bonus: "Bonus", critical: "Critical", legendary: "Legendary" };
 
 const POP_COLORS: Record<CombatPop["kind"], string> = {
   heal: "text-sky-300 [text-shadow:0_2px_4px_#000,0_0_8px_#168bff]",
@@ -138,9 +146,17 @@ function Standee({
         <span key={unit.agonyTarget} aria-hidden className="agony-impact pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-2xl font-bold text-violet-200">✦</span>
       ) : null}
       {unit.damagePops?.values.length ? (
-        <span key={unit.damagePops.id} className="ever-damage-pop absolute left-1/2 top-[22%] z-20 flex items-center gap-1.5 whitespace-nowrap text-xl font-black sm:text-2xl" aria-hidden>
+        <span key={unit.damagePops.id} className="ever-damage-pop pointer-events-none absolute left-1/2 top-[22%] z-20 flex items-center gap-1 whitespace-nowrap text-xl font-black sm:text-2xl">
           {unit.damagePops.values.map((pop, index) => (
-            <span key={index} className={POP_COLORS[pop.kind]}>{pop.amount}</span>
+            <span key={index} className={`relative ${pop.extra ? `combat-extra combat-outcome-${pop.tier}` : POP_COLORS[pop.kind]}`}
+              data-outcome={pop.tier} data-pop-kind={pop.kind}>
+              {pop.tier ? (
+                <span className={`combat-outcome-label combat-outcome-${pop.tier}`}>
+                  {OUTCOME_LABELS[pop.tier]} {pop.kind === "heal" ? "Heal" : "Hit"}
+                </span>
+              ) : null}
+              {pop.extra ? "+" : ""}{pop.amount}
+            </span>
           ))}
         </span>
       ) : null}

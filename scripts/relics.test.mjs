@@ -102,16 +102,22 @@ test("relics scale the correct base once and fractional recovery is earned witho
   const ranged = { ...ranger, cast: 200, relicRanks: { claw: 10 } };
   const enemy = { ...warrior, id: "enemy", side: "enemy", maxHp: 10000, hp: 10000, melee: 0, blockPower: 0 };
   const action = (unit, kind) => ({ fighterId: unit.id, card: { kind, rank: 1, uid: kind } });
-  const normal = simulateRound([ally, ranged], [enemy], [action(ally, "block"), action(ranged, "ranged")]);
-  const damage = (round, source) => round.events.find((event) => ["magic", "melee"].includes(event.kind) && event.sourceId === source)?.amount;
-  assert.equal(normal.events.find((event) => event.kind === "block" && event.sourceId === ally.id)?.amount, 206);
-  assert.equal(damage(normal, ranger.id), 210);
-  const melee = damage(simulateRound([ally], [enemy], [action(ally, "melee")]), ally.id);
-  assert.ok(melee >= 168 && melee <= 210);
-  const ascension = simulateRound([ally, ranged], [enemy], [action(ally, "block"), action(ranged, "ranged")],
-    {}, {}, 1, 1, 0, {}, {}, 1, 1, 1, 1);
-  assert.equal(ascension.events.find((event) => event.kind === "block" && event.sourceId === ally.id)?.amount, 200);
-  assert.equal(damage(ascension, ranger.id), 200);
+  const random = Math.random;
+  Math.random = () => 0.5;
+  try {
+    const normal = simulateRound([ally, ranged], [enemy], [action(ally, "block"), action(ranged, "ranged")]);
+    const damage = (round, source) => round.events.find((event) => ["magic", "melee"].includes(event.kind) && event.sourceId === source)?.amount;
+    assert.equal(normal.events.find((event) => event.kind === "block" && event.sourceId === ally.id)?.amount, 206);
+    assert.equal(damage(normal, ranger.id), 210);
+    const melee = damage(simulateRound([ally], [enemy], [action(ally, "melee")]), ally.id);
+    assert.equal(melee, 181);
+    const ascension = simulateRound([ally, ranged], [enemy], [action(ally, "block"), action(ranged, "ranged")],
+      {}, {}, 1, 1, 0, {}, {}, 1, 1, 1, 1);
+    assert.equal(ascension.events.find((event) => event.kind === "block" && event.sourceId === ally.id)?.amount, 200);
+    assert.equal(damage(ascension, ranger.id), 200);
+  } finally {
+    Math.random = random;
+  }
 });
 
 test("Dealer charges once in the Hall, survives reload, draws from discard and resets after retreat", () => {

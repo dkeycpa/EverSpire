@@ -1,9 +1,11 @@
+import { DexterityOdds } from "./DexterityOdds";
+import type { ResolvedCombatOutcome } from "@/game/combatOutcomes";
 import { CombatRelics } from "./RelicSymbols";
 import { ASCENSION_CHALLENGES, ASCENSION_LABEL } from "@/game/ascension";
 import { ASCENSION_RULES, ascensionModifiers, scaleCombatValue } from "@/game/ascensionModifiers";
 import { isPlayableCard } from "@/game/data";
 import { useEffect, useRef, useState } from "react";
-import { aimedFoe, canAim, canWard, cardPreview, foeLine, huntsStrongest, isBarrier, isCaster, isHealer, isTankClass, potionName, ROOM_NAMES } from "@/game/data";
+import { aimedFoe, canAim, canWard, cardPreview, effectiveRank, foeLine, huntsStrongest, isBarrier, isCaster, isHealer, isTankClass, potionName, ROOM_NAMES } from "@/game/data";
 import { useGame, useProfile } from "@/game/store";
 import { gearById } from "@/game/items";
 import type { BattleState, CardKind } from "@/game/types";
@@ -214,8 +216,9 @@ export function BattleScreen() {
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [steerId, setSteerId] = useState<string | null>(null);
   const [openPile, setOpenPile] = useState<"draw" | "discard" | "exhausted" | "deck" | null>(null);
-  const [damagePops, setDamagePops] = useState<{ id: number; values: DamagePop[] }>({ id: 0, values: [] });
-  const damagePopTimer = useRef<number | null>(null);
+  const [damagePops, setDamagePops] = useState<Record<string, { id: number; values: CombatPop[] }>>({});
+  const damagePopTimers = useRef(new Map<string, number>());
+  const nextPopId = useRef(0);
 
   useEffect(() => setSteerId(null), [battle?.round]);
 
@@ -223,40 +226,74 @@ export function BattleScreen() {
     if (!battle || battle.phase !== "playback" || battle.cursor <= 0) return;
     const pops: DamagePop[] = [];
     const targets = new Set([...battle.allies, ...battle.enemies].map((unit) => unit.id));
-    const addPop = (targetId: string | undefined, amount: number | undefined, kind: CombatPop["kind"]) => {
-      if (targetId && targets.has(targetId) && amount !== undefined && amount > 0) {
+    const addPop = (targetId: string | undefined, amount: number | undefined, kind: CombatPop["kind"], outcome?: ResolvedCombatOutcome) => {
+      if (!targetId || !targets.has(targetId) || !amount || amount < 0) return;
+      if (!outcome || outcome.tier === "normal") {
         pops.push({ targetId, amount, kind });
+        return;
+      }
+      if (outcome.ordinary > 0) pops.push({ targetId, kind, amount: outcome.ordinary, tier: outcome.additional ? undefined : outcome.tier });
+      if (outcome.additional > 0) {
+        pops.push({ targetId, kind, amount: outcome.additional, tier: outcome.tier, extra: true });
       }
     };
     for (const event of playedEvents(battle)) {
-      addPop(event.targetId, event.absorbed, "block");
-      if (event.kind === "melee" || event.kind === "magic") addPop(event.targetId, event.amount, "damage");
-      if (event.kind === "heal") addPop(event.targetId, event.amount, "heal");
-      addPop(event.healTargetId, event.healing, "heal");
+      const blockedTier = !event.amount && event.damageOutcome?.tier !== "normal" ? event.damageOutcome?.tier : undefined;
+      if (blockedTier && event.targetId && event.absorbed) {
+        pops.push({ targetId: event.targetId, amount: event.absorbed, kind: "block", tier: blockedTier });
+      } else {
+        addPop(event.targetId, event.absorbed, "block");
+      }
+      if (event.kind === "melee" || event.kind === "magic") addPop(event.targetId, event.amount, "damage", event.damageOutcome);
+      if (event.kind === "heal") addPop(event.targetId, event.amount, "heal", event.healingOutcome);
+      addPop(event.healTargetId, event.healing, "heal", event.healingOutcome);
     }
     if (pops.length === 0) return;
-    setDamagePops({ id: battle.cursor, values: pops });
-    if (damagePopTimer.current != null) window.clearTimeout(damagePopTimer.current);
-    damagePopTimer.current = window.setTimeout(() => {
-      setDamagePops({ id: 0, values: [] });
-      damagePopTimer.current = null;
-    }, 2100);
+    const groups: Record<string, { id: number; values: CombatPop[] }> = {};
+    const id = ++nextPopId.current;
+    for (const { targetId, ...pop } of pops) {
+      (groups[targetId] ??= { id, values: [] }).values.push(pop);
+    }
+    setDamagePops((previous) => ({ ...previous, ...groups }));
+    for (const [targetId, group] of Object.entries(groups)) {
+      const timers = damagePopTimers.current;
+      window.clearTimeout(timers.get(targetId));
+      const duration = group.values.some((pop) => pop.tier) ? 1100 : 1800;
+      timers.set(targetId, window.setTimeout(() => {
+        timers.delete(targetId);
+        setDamagePops((previous) => {
+          const next = { ...previous };
+          delete next[targetId];
+          return next;
+        });
+      }, duration));
+    }
   }, [battle?.cursor, battle?.phase]);
 
-  useEffect(() => () => {
-    if (damagePopTimer.current != null) window.clearTimeout(damagePopTimer.current);
+  useEffect(() => {
+    const timers = damagePopTimers.current;
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
   }, []);
 
   useEffect(() => {
     if (!battle || battle.phase !== "playback" || battle.outcome) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const agonyEvent = playedEvents(battle)[0]?.agony;
-    if (reduced && !agonyEvent && !battle.queue.slice(battle.cursor).some((event) => event.agony)) {
+    const displayed = playedEvents(battle);
+    const agonyEvent = displayed[0]?.agony;
+    const isExceptional = (event: typeof battle.queue[number]) =>
+      [event.damageOutcome, event.healingOutcome].some((outcome) => outcome && outcome.tier !== "normal");
+    const showingExceptional = displayed.some(isExceptional);
+    if (reduced && !agonyEvent && !showingExceptional
+      && !battle.queue.slice(battle.cursor).some((event) => event.agony || isExceptional(event))) {
       skip();
       return;
     }
     const delay = agonyEvent?.kind === "invoke" ? ASCENSION_RULES.agony.materializeMs + ASCENSION_RULES.agony.flightMs
-      : agonyEvent?.kind === "target" || agonyEvent?.kind === "impact" ? 650 : reduced ? 100 : 506;
+      : agonyEvent?.kind === "target" || agonyEvent?.kind === "impact" ? 650
+      : showingExceptional ? 620 : reduced ? 100 : 506;
     const id = window.setTimeout(() => advance(), delay);
     return () => window.clearTimeout(id);
   }, [battle, advance, skip]);
@@ -279,7 +316,7 @@ export function BattleScreen() {
         : undefined);
     return targetAction ? { id: battle.cursor, kind: targetAction as FigureAction } : undefined;
   };
-  const popsFor = (id: string) => ({ id: damagePops.id, values: damagePops.values.filter((pop) => pop.targetId === id) });
+  const popsFor = (id: string) => damagePops[id];
   const allies: FormationUnit[] = battle.allies.map((unit) => {
     const uid = battle.assignments[unit.id];
     const card = battle.hand.find((entry) => entry.uid === uid);
@@ -298,18 +335,19 @@ export function BattleScreen() {
     const motion = motionFor(unit.id);
     if (!tucked && !badge) return motion ? { ...unit, motion } : unit;
     let estimate: string | undefined;
+    const rank = card ? profile.runTree?.ascensionDeck?.rank ?? effectiveRank(card.rank, unit.characterLevel ?? 1) : 1;
     if (card?.kind === "block") {
-      const barrier = Number(cardPreview(unit, card.kind, card.rank).match(/Barrier\s+(\d+)/)?.[1] ?? 0);
+      const barrier = Number(cardPreview(unit, card.kind, rank, battle.ascensionLevel).match(/Barrier\s+(\d+)/)?.[1] ?? 0);
       estimate = `${scaleCombatValue(barrier, modifiers.barrier)}`;
-    } else if (card && ["melee", "backstab", "ranged", "take-blood", "scorching-wave"].includes(card.kind)) {
-      const preview = cardPreview(unit, card.kind, card.rank);
-      const pattern = card.kind === "melee" || card.kind === "backstab"
-        ? /(?:Melee|Backstab)\s+\d+(?:–\d+)?/
-        : card.kind === "ranged" ? /(?:Range|Ranged)\s+\d+/ : card.kind === "take-blood" ? /Take\s+\d+/ : /Wave\s+\d+/;
+    } else if (card && ["melee", "grappling", "backstab", "ranged", "take-blood", "scorching-wave", "mend"].includes(card.kind)) {
+      const preview = cardPreview(unit, card.kind, rank, battle.ascensionLevel);
+      const pattern = card.kind === "melee" || card.kind === "backstab" || card.kind === "grappling"
+        ? /(?:Melee|Backstab|Grapple)\s+\d+(?:–\d+)?/
+        : card.kind === "ranged" ? /(?:Range|Ranged)\s+\d+/ : card.kind === "take-blood" ? /Take\s+\d+/ : card.kind === "mend" ? /Heal\s+\d+/ : /Wave\s+\d+/;
       const match = preview.match(pattern)?.[0];
       const numbers = match?.match(/\d+/g)?.map(Number);
       const upper = numbers?.at(-1);
-      if (upper != null) estimate = `${card.kind === "scorching-wave" ? numbers?.[0] ?? upper : upper}`;
+      if (upper != null) estimate = numbers?.length === 2 ? numbers.join("–") : String(upper);
     }
     return { ...unit, badge, tucked, estimate, motion };
   });
@@ -321,6 +359,10 @@ export function BattleScreen() {
   const focusedActorId = active?.actorId ?? (steerId ? steerId.split(":", 1)[0] : undefined);
   const focusedActor = battle.allies.find((unit) => unit.id === focusedActorId);
   const focusedCard = battle.hand.find((entry) => entry.uid === battle.assignments[focusedActorId ?? ""]);
+  const focusedPreview = focusedActor && focusedCard
+    ? cardPreview(focusedActor, focusedCard.kind,
+      profile.runTree?.ascensionDeck?.rank ?? effectiveRank(focusedCard.rank, focusedActor.characterLevel ?? 1), battle.ascensionLevel)
+    : undefined;
   const blockTarget = assigning && !battle.selectedUid && focusedActor && focusedCard?.kind === "block"
     ? canWard(focusedActor.classId)
       ? battle.allies.find((unit) => unit.id === battle.wards?.[focusedActor.id] && unit.alive)
@@ -488,6 +530,9 @@ export function BattleScreen() {
                 ? `${active.hint}${steers.length > 1 ? " Tap another fighter who is acting to switch." : ""}`
                 : "Choose a card, then a fighter. Tap that fighter again to take the card back. Unassigned cards are discarded."}
           </p>
+          {focusedPreview && focusedPreview !== "Unassigned" ? (
+            <p className="battle-ability-preview text-xs text-primary">{focusedPreview}</p>
+          ) : null}
           <ul key={battle.round} className="battle-hand mx-auto mt-1 flex items-end justify-center gap-1.5 overflow-x-auto px-1 pb-1">
             {battle.hand
               .filter((card) => !battle.allies.some((unit) => battle.assignments[unit.id] === card.uid))
@@ -583,9 +628,14 @@ export function BattleScreen() {
                 </ul>
               </div>
             ) : null}
+            <ul aria-label="Fighter exceptional odds" className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              {battle.allies.filter((unit) => Boolean(unit.classId)).map((unit) => (
+                <li key={unit.id}><b className="text-sm">{unit.name}</b><DexterityOdds dexterity={unit.dexterity} /></li>
+              ))}
+            </ul>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
               <li>Each fighter plays one card. Spot 1 acts first. Melee and Backstab always strike the front enemy. At the start of the round, ranged attacks choose their target using your manual aim or class rule (weakest for Tanks and Melee, strongest for Casters and Healers). That target stays fixed for the round; if it falls, the attack retargets automatically.</li>
-              <li>A melee swing starts from Strength. Dexterity ÷ Strength rolls the damage. Equal values land from 80% to 100%. Higher Dexterity raises the top, and the low climbs toward the starting hit. The battle log shows the swing and its range.</li>
+              <li>Melee and Grappling cost no mana. Dexterity improves the ordinary damage floor and the chance of a Bonus, Critical, or Legendary result. Mana abilities start at a dependable ordinary result, subject to avoidance, defenses, HP limits and Ascension modifiers.</li>
               <li>Tanks and melee classes shoot the foe with the fewest hit points. Casters and healers shoot the foe with the most. That foe pulses. Tap another foe to aim the shot, a thrown Sleep, or Take Blood. Tap a fighter to aim a healer's Mend or direct their Block. A healer's Block starts on the foremost living fighter; tap any living Hero, including the healer, to move it. Tap the fighter who holds the card again to take it back.</li>
               <li>Ranged attacks spend 50 mana. Mend spends 50. Standing fighters recover MP at the start of each round and HP at the end. Each full 50 points in the corresponding maximum pool grants 1 point of recovery. Focus adds to MP recovery, and Fortitude adds to HP recovery.</li>
               <li>A Cleric or Shaman aims Mend at a living fighter. It heals that fighter now, and again at the start of the next three turns. The fighter shows Mend-3 while three ticks remain. If that fighter falls, the remaining ticks are lost and do not pass to anyone else. Enfeeble lets a Shaman weaken a chosen foe so its attacks deal 25% less damage for four turns. Root lets any Caster or Healer entangle a foe before enemy attacks; it cannot move or make melee attacks that turn, but it may attack at range. A healer's Block starts on the living fighter nearest the gap, but can be moved to any living Hero, including the healer. Healer Resurrect returns a chosen fallen ally at half health, stunned and sheltered from single-target attacks for that turn. A Necromancer's Resurrect instead sacrifices blood to raise a fallen, non-boss enemy corpse with double that HP; the Necromancer cannot fall below 10% HP. The corpse joins in slot 5, 6, or 7, attacks its former side, cannot call backup, and turns to dust when the fight ends. Grappling, for Warriors and Paladins, is resolved just after recovery and enemy Bum Rushes, before all other Hero attacks.</li>

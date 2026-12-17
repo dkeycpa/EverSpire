@@ -1,3 +1,4 @@
+import { DexterityOdds } from "./DexterityOdds";
 import { ExpeditionSelect } from "./ExpeditionSelect";
 import { HallOfLegends } from "./HallOfLegends";
 import { publicAsset } from "@/lib/public-asset";
@@ -325,7 +326,7 @@ export function CampScreen() {
         <Panel className="mt-3">
           <section>
             <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-display text-2xl">Training Facility</h2><GhostButton type="button" onClick={() => setTask("none")}>Leave facility</GhostButton></div>
-            <p className="mt-1 text-sm text-muted">Purchase additional class points for the company pool, then assign them to your heroes through Shape Gifts. Once placed, a point stays on that attribute.</p>
+            <p className="mt-1 text-sm text-muted">Purchase additional class points for the company pool, then assign them to your heroes through Shape Gifts. Once placed, a point stays on that attribute. Dexterity improves free melee and raises the chance of exceptional hits and heals.</p>
             <div className="mt-4 rounded-xl border border-border bg-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-display text-xl">Additional Class Point</p><p className="mt-1 text-sm text-muted">Purchase #{nextPointNumber} · {profile.pointPool ?? 0} unspent in pool</p><p className="mt-1 text-sm text-muted">The cost grows by 4% per purchase, rounded to the nearest credit.</p></div><GhostButton type="button" onClick={buyPoint} disabled={profile.credits < nextPointCost}>{`Purchase · ${nextPointCost} credits`}</GhostButton></div>
             </div>
@@ -572,6 +573,7 @@ function StatsLine({ fighterId }: { fighterId: string }) {
         </div>
       ))}
       </dl>
+      <div className="mt-2"><DexterityOdds dexterity={stats.dexterity} /></div>
     </div>
   );
 }

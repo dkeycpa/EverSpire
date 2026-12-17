@@ -1,3 +1,5 @@
+import { ordinaryBounds } from "./combatOutcomes";
+import { ascensionModifiers, scaleCombatValue } from "./ascensionModifiers";
 import { combatRelicBase } from "./relics";
 import { banditStrengthPercent, makeBanditEncounter } from "./bandits";
 import { goblinShotgunDamage, goblinStrengthPercent, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SPECIAL_CHANCE, makeGoblinEncounter } from "./goblins";
@@ -185,7 +187,7 @@ export const ATTR_ABOUT: Record<Attribute, string> = {
   stamina: "Physical life. Contributes to the hit point pool.",
   fortitude: "Physical endurance. Rate of HP recovery.",
   strength: "Physical power. Primarily increases melee weapon damage.",
-  dexterity: "Hand-eye coordination. Sets how much of a Strength hit actually lands.",
+  dexterity: "Improves free melee consistency and exceptional odds for eligible hits and heals.",
   agility: "Quickness and nimbleness. Improves defense in combat.",
   wisdom: "Willpower and faith. Helps with the effectiveness of ranged attacks.",
   focus: "Mental endurance. Rate of mana recovery.",
@@ -197,7 +199,7 @@ export const STAT_LABEL: Record<Attribute, string> = {
   stamina: "Hit points",
   fortitude: "HP recovery",
   strength: "Melee damage",
-  dexterity: "Melee average",
+  dexterity: "Consistency and exceptional odds",
   agility: "Melee defense",
   wisdom: "Range / Special",
   focus: "Mana recovery",
@@ -376,24 +378,6 @@ export function formulaText(level: number, classPoints: number, factor: number):
   return `(${level} + ${classPoints}) × ${factor} = ${value}`;
 }
 
-/** Low and high of a melee swing. Strength is the attribute, not the starting hit. */
-export function swingBounds(startingHit: number, strength: number, dexterity: number): { low: number; high: number } {
-  const hit = Math.max(0, Math.round(startingHit));
-  if (hit <= 0) return { low: 0, high: 0 };
-  if (strength <= 0) return { low: hit, high: hit };
-  const ratio = Math.max(0, dexterity) / strength;
-  const bonus = 1 + 0.1 * Math.max(0, ratio - 1);
-  const lowFactor = ratio < 1 ? ratio : 1 - 0.2 * 0.5 ** (ratio - 1);
-  const high = Math.max(0, Math.round(hit * bonus));
-  const low = Math.min(high, Math.max(0, Math.round(hit * lowFactor)));
-  return { low, high };
-}
-
-export function rollBetween(low: number, high: number): number {
-  if (high <= low) return Math.max(0, low);
-  return low + Math.floor(Math.random() * (high - low + 1));
-}
-
 export function manaFormula(level: number, points: Points, intFactor: number): string {
   const safeLevel = Math.max(1, Math.floor(level));
   const intPoints = Math.max(0, Math.floor(points.intelligence ?? 0));
@@ -470,7 +454,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   fear: { name: "Fear", rule: "Face your fear. Fear reduces damage and block by 15%. Only the afflicted fighter can play this card to clear Fear and move it to Exhausted." },
   melee: {
     name: "Melee Attack",
-    rule: "Nearest foe. Strength sets the starting hit. Dexterity divided by Strength then rolls the damage between a low and a high. Equal values land from 80% to 100%. Above that, the top rises 10% for each extra point of the ratio, and the low climbs toward the top. A Paladin also mends himself by his Charisma.",
+    rule: "No mana. Strength sets melee power, and Dexterity improves the damage floor and exceptional odds. A Paladin also mends himself using Charisma.",
   },
   ranged: {
     name: "Ranged Attack",
@@ -502,7 +486,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   backstab: {
     name: "Backstab",
-    rule: "Rogue only. A melee swing for twice the starting hit, then the same Dexterity roll. Spends 100 mana.",
+    rule: "Rogue only. Spends 100 mana for a melee strike with twice the starting hit. Dexterity can add an exceptional result.",
   },
   "piercing-wind": {
     name: "Piercing Wind",
@@ -902,18 +886,30 @@ function goblinIntent(id: GoblinId, melee: number, range: number, heal: number):
   return attack;
 }
 
-export function cardPreview(unit: Combatant, kind: CardKind, rank = 1): string {
+export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascensionLevel?: number): string {
   if (kind === "fear") return CARD_INFO.fear.rule;
   const adjusted = (power: number) => fearAdjusted(unit, power);
   const level = cardRank({ rank });
+  const healingFactor = ascensionModifiers(ascensionLevel).healing;
+  const rangeText = (range: { low: number; high: number }, apply: (value: number) => number) => {
+    const low = apply(range.low);
+    const high = apply(range.high);
+    return low === high ? String(high) : `${low}–${high}`;
+  };
+  const selfMend = (variable: boolean) => {
+    if (unit.classId !== "paladin" || unit.healPower <= 0) return "";
+    const power = unit.healPower;
+    const range = variable ? ordinaryBounds(power, power, unit.dexterity, false) : { low: power, high: power };
+    return ` · mend ${rangeText(range, (value) => Math.round(value * healingFactor))}`;
+  };
   if (kind === "block") {
     const barrier = adjusted(scaledEffect(combatRelicBase(unit, "shield", unit.blockPower), level));
-    return barrier > 0 ? `Barrier ${barrier}` : "No block";
+    return (barrier > 0 ? `Barrier ${barrier}` : "No block") + selfMend(true);
   }
   if (kind === "taunt") {
     const barrier = adjusted(scaledEffect(combatRelicBase(unit, "shield", unit.blockPower), level));
     const mana = scaledMana(MANA_COST.taunt, level);
-    return barrier > 0 ? `Taunt · Barrier ${barrier} +10% · Mana ${mana}` : `Taunt · No block · Mana ${mana}`;
+    return (barrier > 0 ? `Taunt · Barrier ${barrier} +10% · Mana ${mana}` : `Taunt · No block · Mana ${mana}`) + selfMend(false);
   }
   if (kind === "give-blood") {
     if (unit.classId !== "necromancer") return "Only a Necromancer";
@@ -936,21 +932,20 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1): string {
   }
   if (kind === "grappling") {
     if (!isTankClass(unit.classId)) return "Only a Warrior or Paladin";
-    return unit.melee > 0 ? `Grapple ${adjusted(scaledEffect(combatRelicBase(unit, "sword", unit.melee) * 0.5, level))} · stun · pull to slot 1` : "No melee damage";
+    const damage = scaledEffect(combatRelicBase(unit, "sword", unit.melee) * 0.5, level);
+    return damage > 0 ? `Grapple ${rangeText(ordinaryBounds(damage, unit.melee, unit.dexterity, true), (value) => Math.round(adjusted(value)))} · stun · pull to slot 1` : "No melee damage";
   }
   if (kind === "enfeeble") return unit.classId === "shamon" ? "Weaken chosen foe · 25% less attack damage · 4 turns" : "Only a Shaman";
   if (kind === "root") return isCaster(unit.classId) || isHealer(unit.classId) ? "Entangle chosen foe · no movement or melee this turn" : "Only a Caster or Healer";
   if (kind === "mend") {
     if (unit.healPower <= 0) return "No heal";
     const linger = isHealer(unit.classId) ? " · returns 3 turns" : "";
-    return `Heal ${scaledEffect(unit.healPower, level)} · Mana ${scaledMana(MANA_COST.mend, level)}${linger}`;
+    return `Heal ${scaleCombatValue(scaledEffect(unit.healPower, level), healingFactor)} · Mana ${scaledMana(MANA_COST.mend, level)}${linger}`;
   }
   if (kind === "melee") {
     const damage = scaledEffect(combatRelicBase(unit, "sword", unit.melee), level);
-    const span = swingBounds(damage, unit.melee, unit.dexterity ?? 0);
-    const shown = span.low === span.high ? `${adjusted(span.high)}` : `${adjusted(span.low)}–${adjusted(span.high)}`;
-    const mend = unit.classId === "paladin" && unit.healPower > 0 ? ` · mend ${unit.healPower}` : "";
-    return damage > 0 ? `Melee ${shown}${mend}` : unit.classId === "paladin" && unit.healPower > 0 ? `No melee · mend ${unit.healPower}` : "No melee";
+    const span = ordinaryBounds(damage, unit.melee, unit.dexterity, true);
+    return (damage > 0 ? `Melee ${rangeText(span, (value) => Math.round(adjusted(value)))}` : "No melee") + selfMend(true);
   }
   if (kind === "ranged") {
     const base = combatRelicBase(unit, "claw", castsWithRanged(unit.classId) ? unit.cast : unit.melee);
@@ -966,9 +961,7 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1): string {
   if (kind === "backstab") {
     if (unit.classId !== "rogue") return "Only a Rogue";
     const damage = scaledEffect(combatRelicBase(unit, "sword", unit.melee) * 2, level);
-    const span = swingBounds(damage, unit.melee, unit.dexterity ?? 0);
-    const shown = span.low === span.high ? `${adjusted(span.high)}` : `${adjusted(span.low)}–${adjusted(span.high)}`;
-    return damage > 0 ? `Backstab ${shown} · Mana ${scaledMana(MANA_COST.backstab, level)}` : "No melee";
+    return damage > 0 ? `Backstab ${adjusted(damage)} · Mana ${scaledMana(MANA_COST.backstab, level)}` : "No melee";
   }
   if (kind === "piercing-wind") {
     if (unit.classId !== "ranger") return "Only a Ranger";

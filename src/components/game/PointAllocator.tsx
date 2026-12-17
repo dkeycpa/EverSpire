@@ -1,6 +1,8 @@
+import { DexterityOdds } from "./DexterityOdds";
+import { ordinaryBounds } from "@/game/combatOutcomes";
 import { Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ATTR_LABEL, ATTR_SHORT, characterLevel, CLASSES, formulaText, gameValue, manaFormula, STAT_LABEL, swingBounds } from "@/game/data";
+import { ATTR_LABEL, ATTR_SHORT, characterLevel, CLASSES, fighterGearStats, formulaText, gameValue, manaFormula, STAT_LABEL } from "@/game/data";
 import type { Attribute, Fighter } from "@/game/types";
 import { ATTRIBUTES } from "@/game/types";
 import { GhostButton, XpBar } from "./ui";
@@ -32,6 +34,8 @@ export function PointAllocator({
   }, [fighter.id, fighter.name]);
   const spec = CLASSES[fighter.classId];
   const level = characterLevel(fighter);
+  const stats = fighterGearStats(fighter);
+  const melee = ordinaryBounds(stats.melee, stats.melee, stats.dexterity, true);
 
   return (
     <div>
@@ -89,15 +93,13 @@ export function PointAllocator({
                   <p className="text-sm text-muted">Half of these points are also added into mana, before Intelligence's proficiency.</p>
                 ) : null}
                 {attr === "dexterity" ? (
-                  <p className="text-sm text-muted">
-                    {(() => {
-                      const strength = gameValue(level, fighter.points.strength, spec.mult.strength);
-                      const dex = gameValue(level, placed, factor);
-                      if (strength <= 0) return "No Strength, so there is no melee hit to shape.";
-                      const span = swingBounds(strength, strength, dex);
-                      return `Before rank, a hit of ${strength} swings from ${span.low} to ${span.high}.`;
-                    })()}
-                  </p>
+                  <div className="mt-1">
+                    <DexterityOdds dexterity={stats.dexterity} />
+                    <p className="text-xs text-muted">
+                      Rank 1 melee {Math.round(melee.low)}–{Math.round(melee.high)} before defenses.
+                      Mana abilities use a dependable ordinary value before defenses, HP limits and Ascension modifiers.
+                    </p>
+                  </div>
                 ) : null}
                 {attr === "focus" ? (
                   <p className="text-sm tabular-nums text-muted">

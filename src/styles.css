@@ -1116,3 +1116,46 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 @media (prefers-reduced-motion: reduce) {
   .agony-exhaust-cue { display: none; }
 }
+
+.combat-outcome-bonus { --outcome-color: #ffe19a; --outcome-glow: #9a5b09; }
+.combat-outcome-critical { --outcome-color: #ffae79; --outcome-glow: #b6491f; }
+.combat-outcome-legendary { --outcome-color: #e7baff; --outcome-glow: #922cce; }
+.combat-extra {
+  color: var(--outcome-color);
+  text-shadow: 0 2px 3px #000, 0 0 8px var(--outcome-glow);
+}
+.combat-extra.combat-outcome-legendary { font-size: 1.15em; }
+.combat-outcome-label {
+  position: absolute;
+  bottom: 95%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .12rem .26rem;
+  border: 1px solid var(--outcome-glow);
+  border-radius: .35rem;
+  background: #141017f2;
+  color: var(--outcome-color);
+  font-size: clamp(.52rem, 1.35vw, .73rem);
+  line-height: 1.15;
+  text-shadow: none;
+}
+[data-pop-kind="heal"] .combat-outcome-label { border-bottom-color: #7dd3fc; }
+@media (max-width: 450px) {
+  .ever-damage-pop:has(.combat-outcome-label) { font-size: .9rem; gap: .2rem; }
+}
+
+@media (min-width: 760px) {
+  .battle-ability-preview { grid-column: 1 / -1; grid-row: 4; }
+  .battle-command-dock:has(.battle-ability-preview) .battle-hand,
+  .battle-command-dock:has(.battle-ability-preview) .battle-commit { grid-row-end: span 1; }
+}
+@keyframes ever-exceptional-pop {
+  0% { opacity: 0; transform: translate(-50%, 4px) scale(.85); }
+  10% { opacity: 1; transform: translate(-50%, -2px) scale(1.04); }
+  62% { opacity: 1; transform: translate(-50%, -12px); }
+  100% { opacity: 0; transform: translate(-50%, -25px); }
+}
+.ever-damage-pop:has(.combat-outcome-label) { animation: ever-exceptional-pop 1.05s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .ever-damage-pop:has(.combat-outcome-label) { animation: none; transform: translate(-50%, -20px); }
+}

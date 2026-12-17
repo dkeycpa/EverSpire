@@ -8,7 +8,7 @@ import type { CardKind, Fighter, RunNode } from "@/game/types";
 import { GhostButton, PrimaryButton } from "./ui";
 import { WornCard } from "./WornCard";
 
-export function AscensionCardDetails({ kind, rank, children, example }: { kind: CardKind; rank: number; children?: ReactNode; example?: Fighter }) {
+export function AscensionCardDetails({ kind, rank, children, example, ascensionLevel }: { kind: CardKind; rank: number; children?: ReactNode; example?: Fighter; ascensionLevel?: number }) {
   return (
     <div className="grid min-w-0 grid-cols-[76px_minmax(0,1fr)] items-start gap-2">
       <WornCard kind={kind} rank={rank} />
@@ -16,7 +16,7 @@ export function AscensionCardDetails({ kind, rank, children, example }: { kind: 
         <p className="text-sm font-semibold">{CARD_INFO[kind].name}</p>
         <p className="text-xs text-primary">Lv {rank} · {cardManaCost(kind, rank) ?? 0} MP · {cardOnly(kind) ?? "Any class"}</p>
         <p className="text-xs text-muted">{rank > 1 ? <span className="font-semibold">Level 1 rules. </span> : null}{CARD_INFO[kind].rule}</p>
-        {example && <p className="text-xs text-primary">{example.name} · {cardPreview(allyFromFighter(example), kind, rank)}</p>}
+        {example && <p className="text-xs text-primary">{example.name} · {cardPreview(allyFromFighter(example), kind, rank, ascensionLevel)}</p>}
         {children}
       </div>
     </div>
@@ -43,12 +43,12 @@ export function AscensionPreparation({ fighters, level, disabled }: { fighters: 
             <Dialog.Close asChild><GhostButton type="button">Back to village</GhostButton></Dialog.Close>
           </header>
           <div className="card-vendor-stock grid gap-3 overscroll-contain">
-            <Dialog.Description className="text-sm text-muted">Level {rank} cards. Start with two Melee Attacks, two Ranged Attacks, two Blocks, one Mend, and one Root. Choose up to two more, free.</Dialog.Description>
+            <Dialog.Description className="text-sm text-muted">Level {rank} cards. Start with two Melee Attacks, two Ranged Attacks, two Blocks, one Mend, and one Root. Choose up to two more, free. Ordinary previews precede target defenses and HP limits.</Dialog.Description>
             <p className="text-sm text-primary" role="status">{chosen.length} of 2 selected · {8 + chosen.length} starting cards</p>
             <ul className="grid gap-3">
               {options.map((kind) => (
                 <li key={kind} className="rounded-lg border border-border p-2">
-                  <AscensionCardDetails kind={kind} rank={rank} example={fighters.find((fighter) => fighter.slot != null && cardUsableBy(kind, fighter.classId))}>
+                  <AscensionCardDetails kind={kind} rank={rank} ascensionLevel={level} example={fighters.find((fighter) => fighter.slot != null && cardUsableBy(kind, fighter.classId))}>
                     <label className="inline-flex min-h-11 items-center gap-2 text-sm">
                       <input type="checkbox" checked={chosen.includes(kind)} disabled={!chosen.includes(kind) && chosen.length >= 2}
                         onChange={(event) => setSelected(event.target.checked ? [...chosen, kind] : chosen.filter((entry) => entry !== kind))} />

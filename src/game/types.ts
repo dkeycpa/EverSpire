@@ -1,3 +1,4 @@
+import type { ResolvedCombatOutcome } from "./combatOutcomes";
 import type { RelicRanks } from "./relics";
 import type { AgonyState } from "./ascensionAgony";
 import type { AscensionDeck, AscensionStoreOffer } from "./ascensionDeck";
@@ -381,8 +382,10 @@ export type CombatEvent = {
   sourceId?: string;
   targetId?: string;
   amount?: number;
-  /** Incoming damage absorbed by a target's barrier. */
+  /** Incoming damage absorbed by armor and barriers. */
   absorbed?: number;
+  damageOutcome?: ResolvedCombatOutcome;
+  healingOutcome?: ResolvedCombatOutcome;
   /** A swing or cast failed to connect. */
   missed?: boolean;
   /** HP restored as a side effect of this event. */
