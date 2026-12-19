@@ -60,7 +60,7 @@ export type UndeadId = "specter" | "banshee" | "rotting-zombie" | "skeleton-sold
 export type UndeadTier = "rank" | "professional" | "officer" | "boss";
 export type UndeadMark = { id: UndeadId; tier: UndeadTier; soulCharges?: number; graveMarked?: boolean; ephemeral?: boolean; raised?: boolean };
 export type CardKind = "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear" | "debris" | "curse-of-agony";
-export type CardInst = { uid: string; kind: CardKind; rank: number; curseDamage?: number; enemyOrigin?: EnemyOrigin; /** Assigned once, in the order the card was acquired. */ no: number };
+export type CardInst = { uid: string; kind: CardKind; rank: number; curseDamage?: number; retiredRank?: number; enemyOrigin?: EnemyOrigin; /** Assigned once, in the order the card was acquired. */ no: number };
 export type PotionId = "heal" | "fortitude" | "mana-juice" | "sleep";
 export type Backpack = [PotionId | null, PotionId | null];
 export const GEAR_SLOTS = ["weapon", "head", "chest", "legs", "feet", "finger"] as const;
@@ -81,6 +81,8 @@ export type Fighter = {
   /** Null means the fighter is with the company but not in this fight. */
   slot: FighterSlot | null;
   hp: number;
+  /** Persistent current MP. Missing in ledgers created before expedition endurance. */
+  mana?: number;
   /** Two items carried into a fight. Loaded in camp. */
   backpack: Backpack;
   equipment?: Partial<Record<GearSlot, GearItemId>>;
@@ -429,6 +431,8 @@ export type BattleOutcome = {
 };
 
 export type BattleState = {
+  /** Defeat already persisted while its final events are still playing. */
+  defeatPenalty?: number;
   dealerActive?: boolean;
   ascensionLevel?: number;
   agony?: AgonyState;

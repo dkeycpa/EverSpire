@@ -148,6 +148,8 @@ test("store commits once, persists its ledger across reload and resets on new ex
   assert.deepEqual(loadSave().profiles[0].enemyLedger, recorded);
   const copy = JSON.parse(serializeSave(state().profiles, profile.id, true, "computer"));
   assert.deepEqual(normalizeProfile(copy.profiles[0],"computer").enemyLedger, recorded);
+  state().retreat();
+  state().abandonExpedition();
   state().setFaction("bandit");
   state().openRunMap();
   assert.deepEqual(state().profiles[0].enemyLedger, emptyEnemyLedger());

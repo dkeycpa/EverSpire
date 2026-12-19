@@ -1,7 +1,7 @@
 import { readEnemyLedger } from "./enemyLedger";
 import { preserveDealerOwnership } from "./relics";
 import { ascensionCardOffers, eligibleAscensionCards, normalizeAscensionDeck } from "./ascensionDeck";
-import { CARD_KINDS, CHARACTER_LEVELS, characterLevel, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck, sumPoints } from "./data";
+import { CARD_KINDS, cardRankForKind, CHARACTER_LEVELS, characterLevel, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck, sumPoints } from "./data";
 import { ASCENSION_MAX_LEVEL, ASCENSION_PLAYTEST, normalizeAscension } from "./ascension";
 import { parseStatKey } from "./stats";
 import type { Backpack, BossReward, CardInst, CardKind, CardTally, ClassId, FactionId, FightRecord, FightStats, Fighter, FighterSlot, GearItemId, GearSlot, Points, PotionId, Profile, RoomKind, RunRoomStats, RunStats, RunTree } from "./types";
@@ -290,6 +290,7 @@ function asFighter(value: unknown, expedition: boolean, index: number): Fighter 
     level: typeof raw.level === "number" && raw.level >= 1 ? Math.floor(raw.level) : 1,
     xp: typeof raw.xp === "number" && raw.xp > 0 ? Math.floor(raw.xp) : 0,
     slot,
+    mana: typeof raw.mana === "number" && Number.isFinite(raw.mana) ? Math.max(0, Math.floor(raw.mana)) : undefined,
     hp: typeof raw.hp === "number" && raw.hp > 0 ? Math.floor(raw.hp) : 0,
     backpack: asBackpack(raw.backpack),
     equipment,
@@ -346,7 +347,10 @@ function asCard(value: unknown): CardInst | null {
   const rank = typeof (raw as { rank?: unknown }).rank === "number" ? Math.floor((raw as { rank: number }).rank) : 1;
   if (typeof raw.uid !== "string" || !isCardKind(kind)) return null;
   const no = typeof raw.no === "number" && raw.no >= 1 ? Math.floor(raw.no) : 0;
-  return { uid: raw.uid, kind, rank: rank >= 1 ? rank : 1, no };
+  const safeRank = Number.isSafeInteger(rank) && rank >= 1 ? rank : 1;
+  const retiredRank = kind === "resurrect" || kind === "piercing-wind"
+    ? Math.max(safeRank, typeof raw.retiredRank === "number" && Number.isSafeInteger(raw.retiredRank) ? raw.retiredRank : 1) : 1;
+  return { uid: raw.uid, kind, rank: cardRankForKind(kind, safeRank), no, ...(retiredRank > 1 ? { retiredRank } : {}) };
 }
 
 export function normalizeProfile(value: unknown, savedFaction: FactionId): Profile | null {
@@ -394,10 +398,10 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
   }
   const campaignLevel = typeof raw.campaignLevel === "number" && raw.campaignLevel >= 1 ? Math.floor(raw.campaignLevel) : 1;
   const fitted = occupiedGear.fighters.map((fighter) => {
-    const max = fighterGearStats(fighter).hp;
+    const stats = fighterGearStats(fighter);
     let unspent = fighter.unspent;
     if (setup === "points" && sumPoints(fighter.points) + unspent === 20) unspent += 20;
-    return { ...fighter, unspent, hp: Math.min(fighter.hp, max) };
+    return { ...fighter, unspent, hp: Math.min(fighter.hp, stats.hp), mana: Math.min(fighter.mana ?? stats.mana, stats.mana) };
   });
   // Older saves did not track training purchases. Reconstruct their count from
   // the points earned naturally by each fighter versus points allocated/held.

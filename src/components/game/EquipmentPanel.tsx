@@ -1,3 +1,5 @@
+import { PotionBackpack } from "./PotionBackpack";
+import { currentMana } from "@/game/expeditionResources";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Shield } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -29,6 +31,7 @@ function GearDetails({ item }: { item: GearItem }) {
 }
 
 function FighterPicker({ fighters, fighter, onSelect }: { fighters: Fighter[]; fighter: Fighter; onSelect: (id: string) => void }) {
+  const stats = fighterGearStats(fighter);
   return (
     <div className="flex items-center gap-3">
       <div className="size-12 shrink-0 overflow-hidden rounded-lg border border-border">
@@ -41,6 +44,7 @@ function FighterPicker({ fighters, fighter, onSelect }: { fighters: Fighter[]; f
             <option key={entry.id} value={entry.id}>{entry.name} · {CLASSES[entry.classId].name}{entry.slot == null ? " (held back)" : ""}</option>
           ))}
         </select>
+        <span className="mt-1 block text-xs tabular-nums text-muted">{fighter.hp}/{stats.hp} HP · {currentMana(fighter, stats.mana)}/{stats.mana} MP</span>
       </label>
     </div>
   );
@@ -172,6 +176,10 @@ function CompanyEquipment({ profile }: { profile: Profile }) {
   return (
     <div className="grid gap-4">
       <FighterPicker fighters={fighters} fighter={fighter} onSelect={setFighterId} />
+      {fighter.slot != null && <details className="rounded-lg border border-border p-2">
+        <summary className="cursor-pointer py-2 text-sm">Combat potions</summary>
+        <PotionBackpack fighter={fighter} stock={profile.potions} />
+      </details>}
       <ul aria-label="Equipment slots" className="grid min-w-0 gap-2 sm:grid-cols-2">
         {GEAR_SLOTS.map((slot) => {
           const equipped = gearById(fighter.equipment?.[slot]);

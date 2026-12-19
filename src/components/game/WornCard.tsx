@@ -1,4 +1,4 @@
-import { CARD_INFO, cardManaCost, cardOnly, cardRank } from "@/game/data";
+import { CARD_INFO, cardManaCost, cardOnly, cardRankForKind } from "@/game/data";
 import type { CardKind } from "@/game/types";
 
 const MARK: Record<CardKind, string> = {
@@ -37,7 +37,7 @@ export function WornCard({
   fan?: boolean;
   curseDamage?: number;
 }) {
-  const level = cardRank({ rank });
+  const level = cardRankForKind(kind, rank);
   const mana = cardManaCost(kind, level);
   const only = cardOnly(kind);
   const name = CARD_INFO[kind].name;

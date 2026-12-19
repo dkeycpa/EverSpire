@@ -81,6 +81,11 @@ test("selection preserves a Standard run and rejects locked levels", () => {
   const current = () => useGame.getState().profiles[0];
   const select = useGame.getState().setAscensionSelection;
   select({ mode: "ascension" });
+  assert.equal(current().ascension.selection.mode, "standard");
+  assert.equal(current().runTree, runTree);
+  const scout = { currentLevel: 0, currentNodeId: null };
+  useGame.setState({ profiles: [{ ...current(), runTree: scout }] });
+  select({ mode: "ascension" });
   select({ level: 3 });
   select({ level: 4 });
   assert.equal(current().ascension.selection.level, 3);
@@ -92,7 +97,7 @@ test("selection preserves a Standard run and rejects locked levels", () => {
   assert.equal(ASCENSION_CHALLENGES.length, 10);
   assert.equal(highestUnlockedAscension(current().ascension.progress.undead), 10);
   assert.equal(useGame.getState().faction, "computer");
-  assert.equal(current().runTree, runTree);
+  assert.equal(current().runTree, scout);
   const imported = profileWith(JSON.parse(JSON.stringify(current())));
   assert.deepEqual(imported.ascension, current().ascension);
   select({ faction: "goblin" });

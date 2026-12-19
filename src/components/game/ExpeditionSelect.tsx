@@ -1,3 +1,4 @@
+import { expeditionCommitted } from "@/game/expeditionResources";
 import { ASCENSION_CHALLENGES, ASCENSION_PLAYTEST, DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension } from "@/game/ascension";
 import { useGame } from "@/game/store";
 import type { Profile } from "@/game/types";
@@ -58,7 +59,7 @@ export function ExpeditionSelect({ profile }: { profile: Profile }) {
         <section className="mt-3 grid gap-2 rounded-lg border border-border bg-surface p-3" aria-label="Ascension challenges">
           <p id="village-ascension-status" className="text-sm text-muted">
             {!unlocked ? "Defeat this faction’s final boss in a Standard Expedition to unlock Level 1."
-              : profile.runTree ? "Finish the open Standard expedition before starting Ascension."
+              : expeditionCommitted(profile.runTree) ? "Finish the open Standard expedition before starting Ascension."
               : ASCENSION_PLAYTEST ? "All selected challenges are active. Progress stays in this playtest ledger."
               : "Each Ascension level starts a new expedition. Prepare its deck once, before departure."}
           </p>
@@ -72,7 +73,7 @@ export function ExpeditionSelect({ profile }: { profile: Profile }) {
             ))}
           </ol>
           {unlocked > 0 ? (
-            <AscensionPreparation fighters={profile.fighters} level={level} disabled={Boolean(profile.runTree)} />
+            <AscensionPreparation fighters={profile.fighters} level={level} disabled={expeditionCommitted(profile.runTree)} />
           ) : null}
         </section>
       ) : null}

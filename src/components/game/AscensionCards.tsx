@@ -2,13 +2,14 @@ import { ASCENSION_PLAYTEST } from "@/game/ascension";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { ASCENSION_STORE_CARD_PRICE, ascensionCardLevel, ascensionRemovalCost, canRemoveAscensionCard, eligibleAscensionCards, type AscensionDeck } from "@/game/ascensionDeck";
-import { allyFromFighter, CARD_INFO, cardManaCost, cardOnly, cardPreview, cardUsableBy } from "@/game/data";
+import { allyFromFighter, CARD_INFO, cardRankForKind, cardManaCost, cardOnly, cardPreview, cardUsableBy } from "@/game/data";
 import { useGame } from "@/game/store";
 import type { CardKind, Fighter, RunNode } from "@/game/types";
 import { GhostButton, PrimaryButton } from "./ui";
 import { WornCard } from "./WornCard";
 
-export function AscensionCardDetails({ kind, rank, children, example, ascensionLevel }: { kind: CardKind; rank: number; children?: ReactNode; example?: Fighter; ascensionLevel?: number }) {
+export function AscensionCardDetails({ kind, rank: deckRank, children, example, ascensionLevel }: { kind: CardKind; rank: number; children?: ReactNode; example?: Fighter; ascensionLevel?: number }) {
+  const rank = cardRankForKind(kind, deckRank);
   return (
     <div className="grid min-w-0 grid-cols-[76px_minmax(0,1fr)] items-start gap-2">
       <WornCard kind={kind} rank={rank} />
@@ -43,7 +44,7 @@ export function AscensionPreparation({ fighters, level, disabled }: { fighters: 
             <Dialog.Close asChild><GhostButton type="button">Back to village</GhostButton></Dialog.Close>
           </header>
           <div className="card-vendor-stock grid gap-3 overscroll-contain">
-            <Dialog.Description className="text-sm text-muted">Level {rank} cards. Start with two Melee Attacks, two Ranged Attacks, two Blocks, one Mend, and one Root. Choose up to two more, free. Ordinary previews precede target defenses and HP limits.</Dialog.Description>
+            <Dialog.Description className="text-sm text-muted">Most cards start at Level {rank}. Utility cards with fixed effects stay at Level 1. Start with two Melee Attacks, two Ranged Attacks, two Blocks, one Mend, and one Root. Choose up to two more, free. Ordinary previews precede target defenses and HP limits.</Dialog.Description>
             <p className="text-sm text-primary" role="status">{chosen.length} of 2 selected · {8 + chosen.length} starting cards</p>
             <ul className="grid gap-3">
               {options.map((kind) => (

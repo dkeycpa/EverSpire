@@ -70,6 +70,7 @@ function routeTo(kind) {
 }
 
 function win({ usePotion = false } = {}) {
+  if (usePotion) useGame.setState({ profiles: [{ ...current(), fighters: current().fighters.map((fighter) => fighter.id === "wizard" ? { ...fighter, hp: 1000 } : fighter) }] });
   useGame.getState().startBattle();
   const battle = useGame.getState().battle;
   assert.equal(battle.phase, "assign");
@@ -119,7 +120,7 @@ test("the attempt persists its faction and rank, and abandonment retains spent c
   assert.equal(current().fighters.find((fighter) => fighter.id === "warrior").equipment.chest, "woodland-cowel");
   useGame.getState().buyRunGear("warrior");
   assert.equal(current().credits, 850);
-  useGame.getState().abandonAscension();
+  useGame.getState().abandonExpedition();
   assert.equal(useGame.getState().screen, "camp");
   assert.equal(current().runTree, undefined);
   assert.equal(current().credits, 850);
@@ -151,7 +152,7 @@ test("regular and elite rewards are resumable, do not award XP, and cannot pay t
     assert.equal(current().fighters.find((fighter) => fighter.id === "wizard").backpack[0], null);
     assert.deepEqual(current().deck, initial.deck);
     if (kind === "elite") useGame.getState().claimAscensionEliteCard(null);
-    useGame.getState().abandonAscension();
+    useGame.getState().abandonExpedition();
     assert.equal(current().fighters.find((fighter) => fighter.id === "wizard").backpack[0], null);
     assert.ok(current().itemStash.includes(item));
   }
@@ -242,10 +243,10 @@ test("base deck and optional selection use the highest participating rank withou
     useGame.getState().startAscension(optional);
     const deck = current().runTree.ascensionDeck;
     assert.deepEqual(deck.cards.map((card) => card.kind), [...ASCENSION_BASE_CARDS, ...optional]);
-    assert.ok(deck.cards.every((card) => card.rank === 12));
+    assert.ok(deck.cards.every((card) => card.rank === (card.kind === "root" ? 1 : 12)));
     assert.equal(current().credits, company.credits);
     assert.deepEqual(current().deck, company.deck);
-    useGame.getState().abandonAscension();
+    useGame.getState().abandonExpedition();
     assert.equal(current().runTree, undefined);
   }
 });
@@ -291,7 +292,7 @@ test("store offers survive reload and purchases and removals affect only the tem
   const before = current().credits;
   useGame.getState().removeAscensionCard(lastAttack.uid);
   assert.equal(current().credits, before);
-  useGame.getState().abandonAscension();
+  useGame.getState().abandonExpedition();
   useGame.getState().startAscension([]);
   assert.equal(current().runTree.ascensionDeck.removals, 0);
 });
@@ -501,7 +502,8 @@ test("Agony uses playback, occupies hand slots, exhausts, and never persists in 
   assert.equal(get().phase, "defeat");
   assert.equal(get().exhausted.length, 0);
   assert.ok(![...get().draw, ...get().hand, ...get().discard].some((card) => card.kind === "curse-of-agony"));
-  assert.deepEqual(current().runTree.ascensionDeck.cards, original);
+  assert.equal(current().runTree, undefined);
+  assert.deepEqual(current().deck, saved.deck);
 });
 
 test("Desperation permits three assignments, and Dwindling Supplies permits only field healing", () => {

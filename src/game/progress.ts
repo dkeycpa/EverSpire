@@ -1,3 +1,4 @@
+import { currentMana } from "./expeditionResources";
 import { ascensionCardOffers } from "./ascensionDeck";
 import { ASCENSION_PLAYTEST, recordAscensionVictory, recordStandardVictory } from "./ascension";
 import { characterLevel, experienceAward, FACTION_LEVEL, fighterGearStats, pointsOnLevel, ROOMS_PER_LEVEL, VICTORY_XP, xpRequired } from "./data";
@@ -146,7 +147,7 @@ export function applyVictory(
     }
     const statsAfter = fighterGearStats(next);
     hp = Math.min(statsAfter.hp, hp + Math.max(0, statsAfter.hp - statsBefore.hp));
-    return { ...next, hp };
+    return { ...next, hp, mana: currentMana({ ...next, mana: unit?.mana ?? fighter.mana ?? statsBefore.mana }, statsAfter.mana) };
   });
   const prizeParts: string[] = [];
   if (equipmentChoices.length) {
@@ -197,7 +198,7 @@ export function applyDefeat(profile: Profile, allies: Combatant[]): { profile: P
     const stats = fighterGearStats(fighter);
     const floor = Math.max(1, Math.round(stats.hp * 0.35));
     const standing = unit.alive ? Math.min(stats.hp, unit.hp) : 0;
-    return { ...fighter, hp: Math.max(floor, standing) };
+    return { ...fighter, hp: Math.max(floor, standing), mana: currentMana({ ...fighter, mana: unit.mana }, stats.mana) };
   });
   return {
     penalty,

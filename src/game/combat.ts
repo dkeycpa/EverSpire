@@ -3,7 +3,7 @@ import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from
 import { passiveRelicRecovery } from "./relics";
 import { countAgonyAttack, type AgonyState } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue, type AscensionModifiers } from "./ascensionModifiers";
-import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, effectiveRank, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, scaledEffect, scaledMana, WIND_REGEN_MULT } from "./data";
+import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, scaledEffect, scaledMana, underlyingManaRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
 import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_INVOKE_INFECTION_CHANCE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
@@ -368,8 +368,8 @@ function resolveAlly(
   ascensionCardRank: number | undefined,
   modifiers: AscensionModifiers,
 ): number {
-  const printed = cardRank(card);
-  const rank = ascensionCardRank ?? effectiveRank(printed, actor.characterLevel ?? 1);
+  const printed = cardRankForKind(card.kind, cardRank(card));
+  const rank = combatCardRank(card, actor.characterLevel ?? 1, ascensionCardRank);
   if (card.kind === "fear") {
     if (actor.fearCardUid !== card.uid) return 0;
     delete actor.fearCardUid;
@@ -617,10 +617,10 @@ function resolveAlly(
       return 0;
     }
     if (!payMana(actor, scaledMana(MANA_COST["piercing-wind"], rank), events, "Piercing Wind")) return 0;
-    const tick = scaledEffect((actor.manaRegen ?? 0) * WIND_REGEN_MULT, rank);
-    const bonus = 0.5 * effectFactor(rank);
+    const tick = windManaRestoration(actor);
+    const bonus = WIND_DAMAGE_BONUS;
     const gained = grantFlatMana(actor, tick);
-    actor.windEchoes = [...(actor.windEchoes ?? []), { left: 3, amount: tick, bonus, rank: printed, no: card.no }];
+    actor.windEchoes = [...(actor.windEchoes ?? []), { left: WIND_FOLLOWUP_TURNS, amount: tick, bonus, rank: printed, no: card.no }];
     events.push({
       kind: "recover",
       avatarAction: "wind",
@@ -1630,7 +1630,7 @@ function applyMend(target: Combatant, amount: number): number {
 
 export function passiveRecoveryBase(unit: Combatant, pool: "hp" | "mana", factor: number): number {
   return scaleCombatValue(pool === "hp" ? unit.recovery + Math.floor(unit.maxHp / 50)
-    : (unit.manaRegen ?? 0) + Math.floor(unit.maxMana / 50), factor);
+    : underlyingManaRecovery(unit), factor);
 }
 
 function restoreMana(allies: Combatant[], events: CombatEvent[], recovery: number) {

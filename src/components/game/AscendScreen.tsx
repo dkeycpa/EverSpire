@@ -68,7 +68,7 @@ export function AscendScreen() {
         <p className="mt-8 text-sm tracking-widest text-primary">THE LANDING</p>
         <h1 className="mt-2 font-display text-5xl">Level {profile.campaignLevel}</h1>
         <p className="mt-4 max-w-lg text-lg text-muted">
-          The spire counts the climb, not the fighters. Foes and room purses rise with level {profile.campaignLevel}. Each fighter keeps their own character level. The line is restored.
+          The spire counts the climb, not the fighters. Foes and room purses rise with level {profile.campaignLevel}. Each fighter keeps their own character level. The line refills when a new expedition begins.
         </p>
         {profile.prizeNote ? <p className="mt-4 max-w-lg text-lg">{profile.prizeNote}</p> : null}
         {profile.completedRunStats ? (

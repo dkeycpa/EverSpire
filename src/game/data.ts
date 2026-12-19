@@ -78,7 +78,12 @@ export const MANA_COST = {
   "old-toby": 0,
   "scorching-wave": 100,
 } as const;
+export const TONIC_PRICE = 18;
+export const TONIC_SHARE = 0.30;
 export const WIND_REGEN_MULT = 3;
+export const WIND_DAMAGE_BONUS = 0.50;
+export const WIND_FOLLOWUP_TURNS = 3;
+export const GIVE_BLOOD_BASE = 100;
 export const UPGRADE_COST = 100;
 export const POINT_COST = 100;
 /** Cost of the nth purchased class point, rounded to whole credits. */
@@ -87,7 +92,7 @@ export function pointCost(purchaseNumber: number): number {
   return Math.round(POINT_COST * Math.pow(1.04, n - 1));
 }
 export function canUpgradeCard(kind: CardKind): boolean {
-  return kind !== "enfeeble" && kind !== "root" && kind !== "fear" && isPlayableCard(kind);
+  return !["enfeeble", "root", "resurrect", "piercing-wind", "fear"].includes(kind) && isPlayableCard(kind);
 }
 
 /** Upgrade cost is 100 for rank 1 → 2, then rises by 25 for each rank already held. */
@@ -107,6 +112,14 @@ export function manaFactor(rank: number): number {
 export function cardRank(card: { rank?: number } | undefined): number {
   const rank = Math.floor(card?.rank ?? 1);
   return rank >= 1 ? rank : 1;
+}
+
+export function cardRankForKind(kind: CardKind, rank: number): number {
+  return canUpgradeCard(kind) ? cardRank({ rank }) : 1;
+}
+
+export function combatCardRank(card: Pick<CardInst, "rank" | "kind">, fighterLevel: number, ascensionRank?: number): number {
+  return cardRankForKind(card.kind, ascensionRank ?? effectiveRank(cardRank(card), fighterLevel));
 }
 
 /** A fighter only receives the lower of the card's rank and their own level. */
@@ -156,7 +169,7 @@ export function cardUsableBy(kind: CardKind, classId: ClassId): boolean {
 
 export function cardManaCost(kind: CardKind, rank = 1): number | null {
   if (!(kind in MANA_COST)) return null;
-  return scaledMana(MANA_COST[kind as keyof typeof MANA_COST], rank);
+  return scaledMana(MANA_COST[kind as keyof typeof MANA_COST], cardRankForKind(kind, rank));
 }
 
 export const ATTR_LABEL: Record<Attribute, string> = {
@@ -474,7 +487,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   "give-blood": {
     name: "Give Blood",
-    rule: "Necromancer only. Spends 50 mana. Gives 20% of his current hit points to a chosen ally. That ally receives twice what was given. Nothing is lost if that ally is already whole.",
+    rule: "Necromancer only. Spends 50 mana. Offers 100 HP at Rank 1, plus 50 per additional effective rank. A chosen ally receives twice the HP paid before healing modifiers. The caster keeps at least 1 HP and spends no HP if the ally is already whole.",
   },
   "take-blood": {
     name: "Take Blood",
@@ -482,7 +495,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   resurrect: {
     name: "Resurrect",
-    rule: "Cleric or Shaman: spends 100 mana to return a chosen fallen ally at half health, stunned and sheltered from single-target attacks this turn. Necromancer: spends 100 mana and gives a fallen, non-boss enemy corpse twice as many hit points as blood spent, without dropping below 10% health. The risen corpse joins in an open slot 5–7, attacks its former faction, cannot call backup, and crumbles to dust when the fight ends.",
+    rule: "Cleric or Shaman: spends 100 mana to return a chosen fallen ally at half health, stunned and sheltered from single-target attacks this turn. Necromancer: spends 100 mana and gives a fallen, non-boss enemy corpse twice as many hit points as blood spent, without dropping below 10% health. The risen corpse joins in an open slot 5–7, attacks its former faction, cannot call backup, and crumbles to dust when the fight ends. Fixed at Rank 1.",
   },
   backstab: {
     name: "Backstab",
@@ -490,7 +503,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   "piercing-wind": {
     name: "Piercing Wind",
-    rule: "Ranger only. Spends 100 mana. Restores mana equal to 300% of a normal regen tick now, and again at the start of the next three turns. While that wind lasts, the Ranger's ranged attacks deal 50% more damage.",
+    rule: "Ranger only. Spends 100 mana. Restores 3× underlying mana recovery now and at the start of the next three turns. Mana Drought and Attrition don’t reduce these active ticks. Ranged attacks deal 50% more damage while the wind lasts. Fixed at Rank 1.",
   },
   "old-toby": {
     name: "Old Toby",
@@ -605,7 +618,7 @@ export function potionName(id: PotionId): string {
 }
 
 export const SHOP = [
-  { id: "tonic", name: "Field tonic", cost: 18, detail: "In camp, restore 30% of one fighter's hit points." },
+  { id: "tonic", name: "Field Tonic", cost: TONIC_PRICE, detail: `Between encounters, restore up to ${TONIC_SHARE * 100}% of one standing fighter’s maximum HP.` },
   { id: "melee", name: "Melee Attack", cost: 30, detail: "Add a Melee Attack to the deck." },
   { id: "ranged", name: "Ranged Attack", cost: 30, detail: "Add a Ranged Attack to the deck." },
   { id: "block", name: "Block", cost: 24, detail: "Add a Block to the deck." },
@@ -625,7 +638,7 @@ export const SHOP = [
     id: "give-blood",
     name: "Give Blood",
     cost: 100,
-    detail: "Necromancer only. Spends 50 mana. Gives 20% of his current hit points. The ally receives twice that.",
+    detail: "Necromancer only. Spends 50 mana. Gives 100 of his current hit points. The ally receives twice that.",
   },
   {
     id: "take-blood",
@@ -810,7 +823,7 @@ export function allyFromFighter(fighter: Fighter, _campaignLevel?: number): Comb
     hp,
     maxHp: stats.hp,
     hpBase: stats.hp,
-    mana: stats.mana,
+    mana: Math.max(0, Math.min(fighter.mana ?? stats.mana, stats.mana)),
     maxMana: stats.mana,
     barrier: 0,
     alive: hp > 0,
@@ -904,7 +917,7 @@ export function cardDamagePower(unit: Combatant, kind: CardKind, rank: number, w
 }
 
 export function bloodTransferPotential(unit: Combatant, rank: number, healingFactor: number) {
-  const offered = Math.round(unit.hp * 0.2 * effectFactor(rank));
+  const offered = scaledEffect(GIVE_BLOOD_BASE, rank);
   const payable = Math.min(offered, Math.max(0, unit.hp - 1));
   return { payable, healing: bloodHealingPotential(payable, healingFactor) };
 }
@@ -925,10 +938,18 @@ export function directMendPower(unit: Combatant, rank: number): number {
   return scaledEffect(unit.healPower, rank);
 }
 
+export function underlyingManaRecovery(unit: Combatant): number {
+  return (unit.manaRegen ?? 0) + Math.floor(unit.maxMana / 50);
+}
+
+export function windManaRestoration(unit: Combatant): number {
+  return Math.round(WIND_REGEN_MULT * combatRelicBase(unit, "breeze", underlyingManaRecovery(unit)));
+}
+
 export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascensionLevel?: number): string {
   if (kind === "fear") return CARD_INFO.fear.rule;
   const adjusted = (power: number) => fearAdjusted(unit, power);
-  const level = cardRank({ rank });
+  const level = cardRankForKind(kind, rank);
   const healingFactor = ascensionModifiers(ascensionLevel).healing;
   const rangeText = (range: { low: number; high: number }, apply: (value: number) => number) => {
     const low = apply(range.low);
@@ -952,8 +973,8 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   }
   if (kind === "give-blood") {
     if (unit.classId !== "necromancer") return "Only a Necromancer";
-    const offer = Math.round(unit.hp * 0.2 * effectFactor(level));
-    return offer > 0 ? `Give ${offer}, ally receives ${offer * 2} · Mana ${scaledMana(MANA_COST["give-blood"], level)}` : "Too weak to give";
+    const { payable, healing } = bloodTransferPotential(unit, level, healingFactor);
+    return payable > 0 ? `Offer up to ${payable} HP · heal up to ${healing} · Mana ${cardManaCost(kind, level)}` : "Too weak to give";
   }
   if (kind === "take-blood") {
     if (unit.classId !== "necromancer") return "Only a Necromancer";
@@ -1004,9 +1025,9 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   }
   if (kind === "piercing-wind") {
     if (unit.classId !== "ranger") return "Only a Ranger";
-    const tick = scaledEffect((unit.manaRegen ?? 0) * WIND_REGEN_MULT, level);
+    const tick = windManaRestoration(unit);
     const mana = scaledMana(MANA_COST["piercing-wind"], level);
-    return tick > 0 ? `Mana ${mana} · +${tick} now, then 3 turns · ranged +${Math.round(50 * effectFactor(level))}%` : "No mana";
+    return tick > 0 ? `Mana ${mana} · +${tick} now, then 3 turns · ranged +${WIND_DAMAGE_BONUS * 100}%` : "No mana";
   }
   if (kind === "old-toby") {
     const gift = scaledEffect(unit.cast, level);

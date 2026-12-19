@@ -1,5 +1,5 @@
 import { ascensionModifiers } from "./ascensionModifiers";
-import { CARD_KINDS, cardManaCost, cardUsableBy, castsWithRanged, characterLevel, fighterGearStats, removalCost } from "./data";
+import { CARD_KINDS, cardManaCost, cardRankForKind, cardUsableBy, castsWithRanged, characterLevel, fighterGearStats, removalCost } from "./data";
 import type { CardInst, CardKind, Fighter } from "./types";
 
 export const ASCENSION_BASE_CARDS = ["melee", "melee", "ranged", "ranged", "block", "block", "mend", "root"] as const;
@@ -35,7 +35,7 @@ export function makeAscensionDeck(fighters: Fighter[], optional: CardKind[] = []
 }
 
 function makeCard(kind: CardKind, rank: number, no: number): CardInst {
-  return { uid: `ascension-card-${no}`, kind, rank, no };
+  return { uid: `ascension-card-${no}`, kind, rank: cardRankForKind(kind, rank), no };
 }
 
 export function addAscensionCard(deck: AscensionDeck, kind: CardKind): AscensionDeck {
@@ -81,7 +81,7 @@ export function normalizeAscensionDeck(value: unknown, fighters: Fighter[], asce
   const cards = Array.isArray(raw.cards) ? raw.cards.flatMap((card) => {
     if (!card || !(CARD_KINDS.includes(card.kind) || (card.kind === "debris" && ascensionModifiers(ascensionLevel).debris)) || !Number.isSafeInteger(card.no) || card.no < 1 || used.has(card.no)) return [];
     used.add(card.no);
-    return [makeCard(card.kind, card.kind === "debris" ? 1 : rank, card.no)];
+    return [{ ...makeCard(card.kind, rank, card.no), uid: typeof card.uid === "string" ? card.uid : `ascension-card-${card.no}` }];
   }) : [];
   if (!hasAttack(cards, fighters)) return fallback();
   const removals = typeof raw.removals === "number" && Number.isSafeInteger(raw.removals) && raw.removals > 0 ? raw.removals : 0;

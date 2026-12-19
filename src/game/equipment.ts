@@ -1,3 +1,4 @@
+import { currentMana } from "./expeditionResources";
 import { fighterGearStats } from "./data";
 import { canEquipGear, gearById, gearSlots, type GearItem } from "./items";
 import type { Fighter, GearItemId, GearSlot, Profile } from "./types";
@@ -28,10 +29,13 @@ export function removeEquippedGear(equipment: Partial<Record<GearSlot, GearItemI
 }
 
 export function fighterWithEquipment(fighter: Fighter, equipment: Fighter["equipment"]): Fighter | null {
-  const updated = { ...fighter, equipment };
+  const before = fighterGearStats(fighter);
+  const next = { ...fighter, equipment };
+  const after = fighterGearStats(next);
+  const updated = { ...next, mana: Math.min(currentMana(fighter, before.mana), after.mana) };
   if (fighter.hp <= 0) return updated;
-  const beforeHp = fighterGearStats(fighter).hp;
-  const afterHp = fighterGearStats(updated).hp;
+  const beforeHp = before.hp;
+  const afterHp = after.hp;
   const hp = Math.min(afterHp, fighter.hp + afterHp - beforeHp);
   // Preserve missing HP exactly. Clamping a living fighter to zero or one here
   // would let them recover HP by reversing the swap.

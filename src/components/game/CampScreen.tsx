@@ -1,10 +1,11 @@
+import { PotionBackpack } from "./PotionBackpack";
 import { DexterityOdds } from "./DexterityOdds";
 import { ExpeditionSelect } from "./ExpeditionSelect";
 import { HallOfLegends } from "./HallOfLegends";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
 import { Layers3 } from "lucide-react";
-import { CARD_INFO, CARD_KINDS, canUpgradeCard, cardRank, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, potionName, SHOP, upgradeCost } from "@/game/data";
+import { CARD_INFO, CARD_KINDS, canUpgradeCard, cardRank, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, SHOP, upgradeCost } from "@/game/data";
 import { canEquipGear, gearById, gearDescription, gearSlotLabel, gearSlots, GEAR } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
 import type { CardKind } from "@/game/types";
@@ -33,8 +34,6 @@ export function CampScreen() {
   const buyPotion = useGame((state) => state.buyPotion);
   const buyPoint = useGame((state) => state.buyPoint);
   const upgradeCard = useGame((state) => state.upgradeCard);
-  const packPotion = useGame((state) => state.packPotion);
-  const unpackPotion = useGame((state) => state.unpackPotion);
   const equipGear = useGame((state) => state.equipGear);
   const sellStashedGear = useGame((state) => state.sellStashedGear);
   const sellEquippedGear = useGame((state) => state.sellEquippedGear);
@@ -212,31 +211,7 @@ export function CampScreen() {
           </div>
           <StatsLine fighterId={selected.id} />
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <section className="min-w-0" aria-labelledby="backpack-title">
-              <p id="backpack-title" className="text-sm tracking-widest text-muted">BACKPACK</p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {[0, 1].map((slot) => {
-                  const item = selected.backpack?.[slot] ?? null;
-                  return (
-                    <div key={slot} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
-                      <span className="text-sm">{item ? potionName(item) : `Slot ${slot + 1} empty`}</span>
-                      {item ? (
-                        <GhostButton type="button" onClick={() => unpackPotion(selected.id, slot as 0 | 1)}>
-                          Unload
-                        </GhostButton>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {POTIONS.filter((potion) => (profile.potions?.[potion.id] ?? 0) > 0).map((potion) => (
-                  <GhostButton key={potion.id} type="button" onClick={() => packPotion(selected.id, potion.id)}>
-                    Pack {potion.name} ({profile.potions[potion.id]})
-                  </GhostButton>
-                ))}
-              </div>
-            </section>
+            <PotionBackpack fighter={selected} stock={profile.potions} />
             <section className="min-w-0" aria-labelledby="equipment-title">
               <p id="equipment-title" className="text-sm tracking-widest text-muted">EQUIPMENT</p>
               <p className="mt-1 text-xs text-muted">Some pieces, such as the Woodland Cowel, occupy both head and chest.</p>
@@ -521,7 +496,7 @@ export function CampScreen() {
             </div>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
               <li>Spot 1 stands nearest the gap and is struck first. Your strikes land on the enemy's nearest living spot.</li>
-              <li>Each fighter carries a backpack of two potions, loaded here between rooms. Heal and Mana Juice restore up to 500, and never past the pool. Fortitude adds 10% of max hit points for five turns. Sleep is thrown like a ranged attack and spends 50 mana. The foe sleeps for two turns.</li>
+              <li>Each fighter carries a backpack of two potions, loaded in the village or from Company equipment between encounters. Heal and Mana Juice restore up to 500, and never past the pool. Fortitude adds 10% of max hit points for five turns. Sleep is thrown like a ranged attack and spends 50 mana. The foe sleeps for two turns.</li>
               <li>The Card Vendor sells common cards and upgrades. Upgrades start at 100 credits and rise by 25 per card level. During a climb, Store rooms offer one random 250-credit card, one class-usable piece of gear, and the card removal service. The Training Facility sells class points starting at 100 credits, increasing by 4% per purchase.</li>
               <li>
                 {profile.expedition

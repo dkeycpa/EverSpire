@@ -281,6 +281,11 @@ function FighterComparison({ fighter, enemy, live, mode, deck, cardId, setCardId
         ["Potential linked healing / card", format(result.damage.linkedHealing)],
         ["Potential linked healing / mana", result.mana ? format(result.damage.linkedHealing / result.mana) : "No mana cost"],
       ]} />}
+      {result.wind && <Metrics values={[
+        ["MP per application", format(result.wind.tick)],
+        ["Total potential MP restored", format(result.wind.tick * result.wind.applications)],
+        ["Potential net MP", format(result.wind.tick * result.wind.applications - result.mana)],
+      ]} />}
       {result.transfer && <Metrics values={[
         ["Maximum HP offered", format(result.transfer.payable)],
         ["Potential healing / card", format(result.transfer.healing)],

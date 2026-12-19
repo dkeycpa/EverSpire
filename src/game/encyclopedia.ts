@@ -3,7 +3,7 @@ import { ascensionModifiers, scaleCombatValue } from "./ascensionModifiers";
 import { banditAttackDeck } from "./bandits";
 import { banditBlow, damageAfterArmor, levelScaledAilment, maximumEnemyMelee, passiveRecoveryBase, undeadBlow, undeadSpecialChance, SPIRE_RULES, UNDEAD_RULES, weakenedPower } from "./combat";
 import { COMBAT_OUTCOME_RULES, exceptionalChance, ordinaryBounds } from "./combatOutcomes";
-import { bloodHealingPotential, bloodTransferPotential, tauntBarrierBonus, cardBarrierPower, cardDamagePower, cardManaCost, cardUsableBy, castsWithRanged, directMendPower, effectiveRank, FACTION_LEVEL, fearAdjusted, isHealer } from "./data";
+import { bloodHealingPotential, bloodTransferPotential, tauntBarrierBonus, cardBarrierPower, cardDamagePower, cardManaCost, cardUsableBy, castsWithRanged, directMendPower, combatCardRank, FACTION_LEVEL, fearAdjusted, isHealer, windManaRestoration, WIND_FOLLOWUP_TURNS } from "./data";
 import { goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, GOBLIN_INVOKE_INFECTION_CHANCE } from "./goblins";
 import { combatRelicBase } from "./relics";
 import type { CardInst, Combatant, FactionId } from "./types";
@@ -177,7 +177,7 @@ function outcomeAverage(low: number, high: number, dexterity: number, apply: (po
 
 export function compareCard(unit: Combatant, card: CardInst, enemy: Combatant, mode?: { level?: number; rank?: number }, spill = false, current = false) {
   if (!unit.classId || !cardUsableBy(card.kind, unit.classId)) return null;
-  const rank = mode?.rank ?? effectiveRank(card.rank, unit.characterLevel ?? 1);
+  const rank = combatCardRank(card, unit.characterLevel ?? 1, mode?.rank);
   const modifiers = ascensionModifiers(mode?.level);
   const mana = cardManaCost(card.kind, rank) ?? 0;
   const power = cardDamagePower(unit, card.kind, rank, spill);
@@ -210,16 +210,18 @@ export function compareCard(unit: Combatant, card: CardInst, enemy: Combatant, m
   const barrier = card.kind === "taunt" || card.kind === "block" ? cardBarrierPower(unit, rank, modifiers.barrier) : 0;
   const transfer = card.kind === "give-blood" ? bloodTransferPotential(unit, rank, modifiers.healing) : undefined;
   const revival = card.kind === "resurrect";
-  if (!damage && !healing && !barrier && !transfer && !revival) return null;
+  const wind = card.kind === "piercing-wind" ? { tick: windManaRestoration(unit), applications: 1 + WIND_FOLLOWUP_TURNS } : undefined;
+  if (!damage && !healing && !barrier && !transfer && !revival && !wind) return null;
   const chance = exceptionalChance(unit.dexterity);
   return { rank, mana, capacity: mana > 0 ? Math.floor(unit.maxMana / mana) : undefined,
-    damage, healing, barrier, transfer, revival, chance, activeBarrier,
+    damage, healing, barrier, transfer, revival, wind, chance, activeBarrier,
     selfTauntBarrier: card.kind === "taunt" ? barrier + tauntBarrierBonus(barrier) : undefined,
     note: card.kind === "take-blood" ? "Linked healing uses actual HP damage ×2, adjusted by Frailty and missing HP. It has no separate exceptional roll."
       : card.kind === "scorching-wave" ? "Per target. One mana payment covers the whole Wave. Each target rolls independently."
       : card.kind === "resurrect" ? (unit.classId === "necromancer"
         ? "Raises an eligible enemy corpse using the caster’s HP. The result depends on the corpse and HP available above the caster’s safety floor."
         : "Restores a fallen fighter according to their max HP and the effective rank. Revival has no exceptional roll.")
+      : wind ? "Piercing Wind uses underlying MP recovery before passive reductions, improves ranged damage by 50%, and cannot restore past maximum MP."
       : card.kind === "give-blood" ? "Transfers the caster’s own HP. Missing HP limits the recipient’s gain; the exchange has no exceptional roll."
       : card.kind === "mend" && isHealer(unit.classId) ? "Direct heal only. Recurring Mend echoes do not roll exceptional outcomes."
       : card.kind === "ranged" && unit.classId === "necromancer" ? "Direct attack only. Automatic Graft is separate and does not roll exceptional outcomes." : "" };

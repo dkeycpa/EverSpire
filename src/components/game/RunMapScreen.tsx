@@ -1,3 +1,5 @@
+import { currentMana, expeditionCommitted, restRecovery } from "@/game/expeditionResources";
+import { MerchantTonics } from "./MerchantTonics";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BookOpen, Footprints, Map as MapIcon, Sparkles } from "lucide-react";
 import { CARD_INFO, CARD_KINDS, deckCounts, fighterGearStats, removalCost } from "@/game/data";
@@ -11,7 +13,7 @@ import { ExpeditionEquipment, StoreGearComparison } from "./EquipmentPanel";
 import { AscensionCardStore } from "./AscensionCards";
 import { DeckPiles } from "./PileDialog";
 import { ASCENSION_CHALLENGES, ASCENSION_LABEL } from "@/game/ascension";
-import { AbandonAscension } from "./AbandonAscension";
+import { AbandonExpedition } from "./AbandonExpedition";
 import { FightStatsLines } from "./FightStatsLines";
 
 function RoomGlyph({ kind }: { kind: RoomKind | "unknown" | "treasure" }) {
@@ -47,6 +49,7 @@ export function RunMapScreen() {
   const useFieldHeal = useGame((state) => state.useFieldHeal);
   const useTonic = useGame((state) => state.useTonic);
   const goHome = useGame((state) => state.goHome);
+  const returnFromScout = useGame((state) => state.returnFromScout);
   const openCodex = useGame((state) => state.openCodex);
   const startBattle = useGame((state) => state.startBattle);
   const buyRunCard = useGame((state) => state.buyRunCard);
@@ -60,6 +63,7 @@ export function RunMapScreen() {
     if (activeNode?.kind === "store" && ((tree?.ascensionLevel ? !activeNode.ascensionStoreCards : !activeNode.storeCardId) || !activeNode.storeGearId)) ensureRunStoreStock();
   }, [activeNode?.id, activeNode?.kind, activeNode?.storeCardId, activeNode?.storeGearId, activeNode?.ascensionStoreCards, ensureRunStoreStock, tree?.ascensionLevel]);
   if (!profile || !tree) return null;
+  const committed = expeditionCommitted(tree);
   const current = tree.nodes.find((node) => node.id === tree.currentNodeId) ?? null;
   const selected = tree.nodes.find((node) => node.id === tree.selectedNodeId) ?? null;
   const canAdvance = tree.currentLevel === 0 || Boolean(current && tree.completedNodeIds.includes(current.id));
@@ -78,15 +82,15 @@ export function RunMapScreen() {
   return (
     <main className="run-map-shell">
       <header className="run-map-topbar">
-        <div className="run-map-brand"><span className="run-map-brand-mark">E</span><span>EverSpire <i className="hidden sm:inline">· Scout’s Chart</i></span></div>
+        <div className="run-map-brand"><span className="run-map-brand-mark">E</span><span className="max-[370px]:hidden">EverSpire <i className="hidden sm:inline">· Scout’s Chart</i></span></div>
         <div className="flex shrink-0 items-center gap-1.5">
           <GhostButton type="button" className="min-h-11 min-w-11 justify-center px-0" onClick={openCodex}
             aria-label="Open the encyclopedia" title="Encyclopedia">
             <BookOpen size={17} aria-hidden="true" />
           </GhostButton>
           <ExpeditionEquipment profile={profile} />
-          {tree.ascensionLevel ? <AbandonAscension /> : (
-            <GhostButton type="button" className="run-map-village-link" onClick={() => useGame.setState({ screen: "camp", notice: null })}>
+          {committed ? <AbandonExpedition /> : (
+            <GhostButton type="button" className="run-map-village-link" onClick={returnFromScout}>
               <ArrowLeft size={15} /> Village
             </GhostButton>
           )}
@@ -98,18 +102,32 @@ export function RunMapScreen() {
           <p className="run-map-eyebrow"><Footprints size={14} /> EXPEDITION ROUTE · {faction === "bandit" ? "BANDIT WOODLANDS" : faction === "goblin" ? "GOBLIN WARLANDS" : faction === "undead" ? "THE UNDEAD FORTRESS" : "THE SPIRE"}</p>
           <h1>Choose your path.</h1>
           <p className="run-map-lede">Tap a room to select it. Tap it again to enter, or to reveal it first if it’s hidden.</p>
-          {tree.ascensionLevel ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="text-sm text-primary">{ASCENSION_LABEL} · Level {tree.ascensionLevel} · No XP</p>
-              <GhostButton type="button" onClick={goHome}>Save and exit</GhostButton>
-              {tree.ascensionDeck ? <GhostButton type="button" onClick={() => setDeckOpen(true)}>Ascension deck ({tree.ascensionDeck.cards.length})</GhostButton> : null}
-            </div>
-          ) : null}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {tree.ascensionLevel ? <p className="text-sm text-primary">{ASCENSION_LABEL} · Level {tree.ascensionLevel} · No XP</p> : null}
+            <GhostButton type="button" onClick={goHome}>Save and exit</GhostButton>
+            <GhostButton type="button" onClick={() => setDeckOpen(true)}>{tree.ascensionDeck ? "Ascension deck" : "Company deck"} ({(tree.ascensionDeck?.cards ?? profile.deck).length})</GhostButton>
+          </div>
         </div>
       </section>
 
-      {tree.ascensionLevel ? (
-        <div className="mb-3 grid gap-2 sm:grid-cols-2">
+      <div className="mb-3 grid gap-2 sm:grid-cols-2">
+        <details open className="min-w-0 rounded-lg border border-border p-2">
+          <summary className="cursor-pointer text-sm">Company supplies and resources</summary>
+          <ul className="mt-2 grid gap-2">
+            {profile.fighters.filter((fighter) => fighter.slot != null).map((fighter) => {
+              const stats = fighterGearStats(fighter);
+              const rest = selected?.kind === "rest" && !selected.hidden && (tree.ascensionLevel || !profile.tended) ? restRecovery(fighter) : undefined;
+              return <li key={fighter.id} className="flex flex-wrap items-center gap-2 text-xs">
+                <span>{fighter.name} · {fighter.hp}/{stats.hp} HP · {currentMana(fighter, stats.mana)}/{stats.mana} MP
+                  {rest ? ` · Rest: +${rest.hp - fighter.hp} HP, +${rest.mana - currentMana(fighter, stats.mana)} MP` : ""}
+                </span>
+                {committed && profile.tonics > 0 ? <GhostButton type="button" className="text-xs" disabled={fighter.hp <= 0 || fighter.hp >= stats.hp} onClick={() => useTonic(fighter.id)}>Use Field Tonic ({profile.tonics})</GhostButton> : null}
+                {committed && fighter.backpack.map((potion, index) => potion === "heal" ? <GhostButton key={index} type="button" className="text-xs" disabled={fighter.hp <= 0 || fighter.hp >= stats.hp} onClick={() => useFieldHeal(fighter.id, index as 0 | 1)}>Drink Heal</GhostButton> : null)}
+              </li>;
+            })}
+          </ul>
+        </details>
+        {tree.ascensionLevel ? (
           <details className="min-w-0 rounded-lg border border-border p-2">
             <summary className="cursor-pointer text-sm">Active Ascension challenges</summary>
             <ol className="mt-2 grid gap-2 text-xs">
@@ -117,23 +135,10 @@ export function RunMapScreen() {
                 <li key={challenge.name}><b>{challenge.name}</b><p className="text-muted">{challenge.description}</p></li>)}
             </ol>
           </details>
-          <details className="min-w-0 rounded-lg border border-border p-2">
-            <summary className="cursor-pointer text-sm">Field supplies</summary>
-            <div className="mt-2 grid gap-2">
-              {profile.fighters.filter((fighter) => fighter.slot != null).map((fighter) => {
-                const maxHp = fighterGearStats(fighter).hp;
-                return <div key={fighter.id} className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs">{fighter.name} · {fighter.hp}/{maxHp} HP</span>
-                  {profile.tonics ? <GhostButton type="button" className="text-xs" disabled={fighter.hp >= maxHp} onClick={() => useTonic(fighter.id)}>Use tonic ({profile.tonics})</GhostButton> : null}
-                  {fighter.backpack.map((potion, index) => potion === "heal" ? <GhostButton key={index} type="button" className="text-xs" disabled={fighter.hp <= 0 || fighter.hp >= maxHp} onClick={() => useFieldHeal(fighter.id, index as 0 | 1)}>Drink Heal</GhostButton> : null)}
-                </div>;
-              })}
-            </div>
-          </details>
-        </div>
-      ) : null}
-      {tree.ascensionDeck ? <DeckPiles deck={tree.ascensionDeck.cards} deckTitle="Ascension deck" draw={null} discard={null}
-        hideButtons openPile={deckOpen ? "deck" : null} onOpenChange={(pile) => setDeckOpen(pile === "deck")} /> : null}
+        ) : null}
+      </div>
+      <DeckPiles deck={tree.ascensionDeck?.cards ?? profile.deck} deckTitle={tree.ascensionDeck ? "Ascension deck" : "Company deck"} draw={null} discard={null}
+        hideButtons openPile={deckOpen ? "deck" : null} onOpenChange={(pile) => setDeckOpen(pile === "deck")} />
       <section className="run-map-layout" aria-label="Scouting map and route controls">
         <div className="run-map-paper-wrap">
           <div className="run-map-paper">
@@ -215,6 +220,7 @@ export function RunMapScreen() {
               <>
                 <div className="run-map-current-room"><span className="run-map-mini-mark is-store"><RoomGlyph kind="store" /></span><div><b>Wayfarer’s Store</b><small>{profile.credits} credits</small></div></div>
                 <p className="run-map-route-copy">A traveling quartermaster has a few scarce finds. Stock stays with this room until the climb moves on.</p>
+                <MerchantTonics profile={profile} key={current.id} />
                 <div className="mt-2 space-y-2">
                   {!tree.ascensionLevel ? <article className="rounded-lg border border-[#b79051]/30 bg-black/20 p-2">
                     <p className="text-[9px] font-bold uppercase tracking-[.14em] text-primary">Featured card · random find</p>
@@ -272,13 +278,13 @@ export function RunMapScreen() {
             ) : current?.kind === "rest" && !selected ? (
               <>
                 <div className="run-map-current-room"><span className="run-map-mini-mark is-rest"><RoomGlyph kind="rest" /></span><div><b>Resting place</b><small>Level {current.level} · reached</small></div></div>
-                <p className="run-map-route-copy">The party has a moment to catch its breath before choosing the next trail.</p>
+                <p className="run-map-route-copy">Rest recovery has already been applied. Choose the next trail when you are ready.</p>
                 <button type="button" className="run-map-continue" onClick={() => useGame.setState({ notice: null })}>Choose the next room <span>→</span></button>
               </>
             ) : selected ? (
               <>
                 <div className="run-map-current-room"><span className={`run-map-mini-mark ${selected.hidden ? "is-hidden" : `is-${selected.kind}`}`}><RoomGlyph kind={selected.hidden ? "unknown" : selected.kind} /></span><div><b>{selected.hidden ? "Uncharted room" : `${roomLabel(selected.kind)} room`}</b><small>Level {selected.level} · {selected.hidden ? "type unknown" : "scouted"}</small></div></div>
-                <p className="run-map-route-copy">{selected.hidden ? "The map gives no hint about what waits here." : "This room is connected to your current trail."}</p>
+                <p className="run-map-route-copy">{selected.hidden ? "The map gives no hint about what waits here." : selected.kind === "rest" ? tree.ascensionLevel || !profile.tended ? "Rest restores three breaths of Fortitude to HP and the same share of maximum MP." : "Your company has already tended its resources since the last encounter." : "This room is connected to your current trail."}</p>
                 <PrimaryButton type="button" className="run-map-action" disabled={!selectable} onClick={() => activateRunNode(selected.id)}>{selected.hidden ? "Reveal this room" : "Enter this room"} <span aria-hidden="true">→</span></PrimaryButton>
               </>
             ) : (
