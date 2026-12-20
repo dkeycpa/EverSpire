@@ -356,7 +356,7 @@ test("Ascension combat uses company rank while Standard keeps the individual cap
   const ascension = simulateRound([unit], [enemy], assignments, {}, {}, 1, 1, 0, {}, {}, 1, 1, 12);
   const barrier = (round) => round.events.find((event) => event.kind === "block" && event.sourceId === unit.id).amount;
   assert.equal(barrier(standard), 100);
-  assert.equal(barrier(ascension), 650);
+  assert.equal(barrier(ascension), 430);
   const drawn = drawCards([], [card], 5);
   assert.deepEqual(drawn.drawn, [card]);
   assert.equal(drawn.reshuffled, true);

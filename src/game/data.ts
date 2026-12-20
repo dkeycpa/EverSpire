@@ -84,6 +84,9 @@ export const WIND_REGEN_MULT = 3;
 export const WIND_DAMAGE_BONUS = 0.50;
 export const WIND_FOLLOWUP_TURNS = 3;
 export const GIVE_BLOOD_BASE = 100;
+export const CARD_EFFECT_GROWTH = 0.30;
+export const CARD_MANA_GROWTH = 0.25;
+export const CARD_RANK_RULE = `Each additional rank adds ${CARD_EFFECT_GROWTH * 100}% of the original effect and ${CARD_MANA_GROWTH * 100}% of the original mana cost.`;
 export const UPGRADE_COST = 100;
 export const POINT_COST = 100;
 /** Cost of the nth purchased class point, rounded to whole credits. */
@@ -99,14 +102,14 @@ export function canUpgradeCard(kind: CardKind): boolean {
 export function upgradeCost(rank: number): number {
   return UPGRADE_COST + 25 * Math.max(0, Math.floor(rank) - 1);
 }
-/** Rank 1 is the printed card. Each rank above that adds 50% of the base effect. */
+/** Rank 1 is the printed card. Each rank above that adds a fixed share of the base effect. */
 export function effectFactor(rank: number): number {
-  return 1 + 0.5 * (Math.max(1, Math.floor(rank)) - 1);
+  return 1 + CARD_EFFECT_GROWTH * (Math.max(1, Math.floor(rank)) - 1);
 }
 
 /** Each rank above 1 adds 25% of the base mana cost. */
 export function manaFactor(rank: number): number {
-  return 1 + 0.25 * (Math.max(1, Math.floor(rank)) - 1);
+  return 1 + CARD_MANA_GROWTH * (Math.max(1, Math.floor(rank)) - 1);
 }
 
 export function cardRank(card: { rank?: number } | undefined): number {
@@ -487,7 +490,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   "give-blood": {
     name: "Give Blood",
-    rule: "Necromancer only. Spends 50 mana. Offers 100 HP at Rank 1, plus 50 per additional effective rank. A chosen ally receives twice the HP paid before healing modifiers. The caster keeps at least 1 HP and spends no HP if the ally is already whole.",
+    rule: `Necromancer only. Spends 50 mana at Rank 1. Offers ${GIVE_BLOOD_BASE} HP at Rank 1, plus ${GIVE_BLOOD_BASE * CARD_EFFECT_GROWTH} per additional effective rank. A chosen ally receives twice the HP paid before healing modifiers. The caster keeps at least 1 HP and spends no HP if the ally is already whole.`,
   },
   "take-blood": {
     name: "Take Blood",
@@ -963,11 +966,11 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
     return ` · mend ${rangeText(range, (value) => Math.round(value * healingFactor))}`;
   };
   if (kind === "block") {
-    const barrier = adjusted(scaledEffect(combatRelicBase(unit, "shield", unit.blockPower), level));
+    const barrier = cardBarrierPower(unit, level, ascensionModifiers(ascensionLevel).barrier);
     return (barrier > 0 ? `Barrier ${barrier}` : "No block") + selfMend(true);
   }
   if (kind === "taunt") {
-    const barrier = adjusted(scaledEffect(combatRelicBase(unit, "shield", unit.blockPower), level));
+    const barrier = cardBarrierPower(unit, level, ascensionModifiers(ascensionLevel).barrier);
     const mana = scaledMana(MANA_COST.taunt, level);
     return (barrier > 0 ? `Taunt · Barrier ${barrier} +10% · Mana ${mana}` : `Taunt · No block · Mana ${mana}`) + selfMend(false);
   }
@@ -979,7 +982,7 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   if (kind === "take-blood") {
     if (unit.classId !== "necromancer") return "Only a Necromancer";
     const damage = adjusted(cardDamagePower(unit, "take-blood", level));
-    return damage > 0 ? `Take ${damage}, regain ${damage * 2} · Mana ${scaledMana(MANA_COST["take-blood"], level)}` : "No range";
+    return damage > 0 ? `Take ${damage} · heal up to ${bloodHealingPotential(damage, healingFactor)} if all damage lands · Mana ${scaledMana(MANA_COST["take-blood"], level)}` : "No range";
   }
   if (kind === "resurrect") {
     if (isHealer(unit.classId)) return `Raise a fallen ally · Mana ${scaledMana(MANA_COST.resurrect, level)}`;
@@ -1008,11 +1011,9 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
     return (damage > 0 ? `Melee ${rangeText(span, (value) => Math.round(adjusted(value)))}` : "No melee") + selfMend(true);
   }
   if (kind === "ranged") {
-    const base = combatRelicBase(unit, "claw", castsWithRanged(unit.classId) ? unit.cast : unit.melee);
-    const scaled = scaledEffect(base, level);
-    const bonus = Math.max(0, ...(unit.windEchoes ?? []).map((echo) => echo.bonus));
+    const bonus = Math.max(unit.gustBonus ?? 0, ...(unit.windEchoes ?? []).map((echo) => echo.bonus));
     const gust = unit.classId === "ranger" && bonus > 0;
-    const amount = adjusted(gust ? Math.round(scaled * (1 + bonus)) : scaled);
+    const amount = adjusted(cardDamagePower({ ...unit, gustBonus: bonus }, kind, level));
     const wind = gust ? " · wind" : "";
     const mana = scaledMana(MANA_COST.ranged, level);
     if (castsWithRanged(unit.classId)) return amount > 0 ? `Range ${amount}${wind} · Mana ${mana}` : "No range";

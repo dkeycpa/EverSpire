@@ -1,3 +1,4 @@
+import { canUpgradeCard, effectFactor } from "@/game/data";
 import { X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { CARD_INFO, CARD_KINDS } from "@/game/data";
@@ -152,6 +153,7 @@ export function DeckPiles({
                     return (
                       <li key={card.uid} className="flex flex-col gap-1">
                         <WornCard kind={card.kind} rank={card.rank} curseDamage={card.curseDamage} />
+                        {open === "deck" && canUpgradeCard(card.kind) && card.rank > 1 && <p className="text-center text-xs text-muted">{Math.round(effectFactor(card.rank) * 100)}% of Rank 1 effect</p>}
                         {owner ? <p className="text-center text-xs text-muted">{owner.name}</p> : null}
                         {where ? <p className="text-center text-xs font-semibold">{where}</p> : null}
                       </li>

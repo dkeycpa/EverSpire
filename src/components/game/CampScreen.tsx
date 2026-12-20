@@ -5,7 +5,7 @@ import { HallOfLegends } from "./HallOfLegends";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
 import { Layers3 } from "lucide-react";
-import { CARD_INFO, CARD_KINDS, canUpgradeCard, cardRank, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, SHOP, upgradeCost } from "@/game/data";
+import { CARD_INFO, CARD_KINDS, canUpgradeCard, cardManaCost, cardRank, effectFactor, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, SHOP, upgradeCost } from "@/game/data";
 import { canEquipGear, gearById, gearDescription, gearSlotLabel, gearSlots, GEAR } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
 import type { CardKind } from "@/game/types";
@@ -415,11 +415,13 @@ export function CampScreen() {
                       {upgradeableCards.map((card) => {
                         const rank = cardRank(card);
                         const cost = upgradeCost(rank);
+                        const mana = cardManaCost(card.kind, rank) ?? 0;
                         return (
                           <li key={card.uid} className="card-vendor-item">
                             <div className="card-vendor-card-art"><WornCard kind={card.kind} rank={rank} fan /></div>
                             <p className="font-display text-sm text-[#f1e3c7]">{CARD_INFO[card.kind].name}</p>
                             <p className="text-xs text-[#bdaf94]">Level {rank} → {rank + 1} · maximum Lv {highestHeroLevel}</p>
+                            <p className="text-xs text-[#bdaf94]">Effect {Math.round(effectFactor(rank) * 100)}% → {Math.round(effectFactor(rank + 1) * 100)}% · {mana ? `${mana} → ${cardManaCost(card.kind, rank + 1)} MP` : "No mana cost"}</p>
                             <GhostButton type="button" className="w-full justify-center" onClick={() => upgradeCard(card.uid)} disabled={profile.credits < cost}>{`Upgrade · ${cost} credits`}</GhostButton>
                           </li>
                         );

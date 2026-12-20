@@ -1,7 +1,7 @@
 import { addEnemyTallies, emptyEnemyTally, type EnemyLedger, type EnemyTally } from "@/game/enemyLedger";
 import { EnemyCodex } from "./EnemyCodex";
 import { useState } from "react";
-import { ATTR_ABOUT, ATTR_LABEL, ATTR_SHORT, CARD_INFO, CARD_KINDS, CHARACTER_LEVELS, CLASSES, CLASS_LIST, POTIONS, POTION_COST, SHOP, STAT_LABEL, cardManaCost, cardOnly } from "@/game/data";
+import { ATTR_ABOUT, ATTR_LABEL, ATTR_SHORT, CARD_INFO, CARD_KINDS, CARD_RANK_RULE, CHARACTER_LEVELS, CLASSES, CLASS_LIST, POTIONS, POTION_COST, SHOP, STAT_LABEL, cardManaCost, cardOnly } from "@/game/data";
 import { addTallies, emptyTally, groupTotal, statRows, tallyBlank } from "@/game/stats";
 import { useGame, useProfile } from "@/game/store";
 import { ATTRIBUTES, CLASS_IDS, type CardKind, type CardTally, type ClassId, type RunGroup, type RunStats } from "@/game/types";
@@ -56,7 +56,7 @@ function RunTable({ stats }: { stats: RunStats | undefined }) {
   return (
     <>
       <p className="mt-4 max-w-2xl text-muted">
-        Each row combines all levels of the same card. Damage is hit points foes actually lost. Healing includes mends, blood given, and raising the fallen. Barrier is what the card placed, including a Taunt's extra tenth. Mana is what Piercing Wind and Old Toby restored, including later ticks.
+        Each row combines all levels of the same card. Totals use the results recorded when combat resolved. Damage is hit points foes actually lost. Healing includes mends, blood given, and raising the fallen. Barrier is what the card placed, including a Taunt's extra tenth. Mana is what Piercing Wind and Old Toby restored, including later ticks.
       </p>
       <div className="mt-4 overflow-x-auto rounded-xl border border-border">
         <table className="w-full min-w-[64rem] border-collapse text-left text-sm">
@@ -308,7 +308,7 @@ export function CodexScreen() {
               The opening deck is Melee Attack ×3, Ranged Attack ×3, and Block ×4. Draw five. Each living fighter may play one. Spare cards are discarded. Played cards go to the discard. An empty draw pile is refilled by shuffling the discard.
             </p>
             <p>
-              The Card Vendor can raise a card starting at 100 credits, with the price increasing by 25 credits for each existing rank. Each level adds 50% of the card's original effect and 25% of its original mana cost. Removing a card starts at 100 credits and costs 25 more each time. The lowest level copy of that card is the one removed.
+              The Card Vendor can raise a card starting at 100 credits, with the price increasing by 25 credits for each existing rank. {CARD_RANK_RULE} Removing a card starts at 100 credits and costs 25 more each time. The lowest level copy of that card is the one removed.
             </p>
           </div>
           <ul className="mt-6 grid gap-3">
@@ -363,7 +363,7 @@ export function CodexScreen() {
                 {potion.name} · {POTION_COST} credits. {potion.detail}
               </li>
             ))}
-            <li>Upgrade a card · 100 credits for rank 1 → 2, then 25 more credits for each rank already on that card. Each rank adds 50% of the original effect and 25% of the original mana cost. A fighter only receives the lower of their own level and the card's level.</li>
+            <li>Upgrade a card · 100 credits for rank 1 → 2, then 25 more credits for each rank already on that card. {CARD_RANK_RULE} In Standard, effective rank is capped by the fighter’s level. Ascension uses the expedition deck’s rank for upgradable cards.</li>
             <li>Class point · starts at 100 credits and increases by 4% for each purchase: C(n) = 100 × (1.04)^(n − 1), rounded to whole credits. It joins a shared pool and can be spent on any fighter, on any attribute that class can use, from Shape gifts. Once placed, it cannot be moved.</li>
           </ul>
           <h2 className="pt-2 font-display text-2xl text-fg">Store rooms</h2>

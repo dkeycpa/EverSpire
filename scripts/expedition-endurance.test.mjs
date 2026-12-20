@@ -73,7 +73,7 @@ test("Piercing Wind uses full underlying MoT in Levels 2, 8 and 10 at fixed cost
 });
 
 test("Give Blood ranks 1, 2, 5 and 10 use fixed HP offerings and rank-scaled mana", () => {
-  for (const [rank, offered, mana] of [[1,100,50],[2,150,63],[5,300,100],[10,550,163]]) {
+  for (const [rank, offered, mana] of [[1,100,50],[2,130,63],[5,220,100],[10,370,163]]) {
     const source = ally("necromancer");
     const recipient = ally("warrior",{ hp: 200, maxHp: 2000, slot: 2 });
     const result = turn([source, recipient], [foe()], "give-blood", rank, 8);
@@ -227,4 +227,42 @@ test("Ascension starts full and committed; resolved defeat closes the save befor
   state().continueAfterBattle();
   assert.equal(state().screen,"camp");
   assert.equal(current().fightRecords.filter((record)=>record.outcome==="defeat").length,1);
+});
+
+test("general card growth is linear across power, ranks and mana, with previews matching combat", () => {
+  const ranger = ally("ranger", { cast: 100, maxMana: 5000, mana: 2000, dexterity: 0 });
+  const wizard = ally("wizard", { cast: 100, maxMana: 5000, mana: 2000, dexterity: 0 });
+  const enemy = foe();
+  const random = Math.random;
+  Math.random = () => .99;
+  try {
+    for (const [rank, effect, mana] of [[1,100,50],[2,130,63],[3,160,75],[5,220,100],[10,370,163],[12,430,188]]) {
+      assert.equal(data.scaledEffect(100, rank), effect);
+      assert.equal(data.cardManaCost("ranged", rank), mana);
+      const shot = turn([ranger], [enemy], "ranged", rank, 8);
+      assert.equal(shot.events.find((event) => event.damageOutcome).amount, effect);
+      assert.equal(shot.allies[0].mana, 2000 - mana);
+      assert.equal(data.cardPreview(ranger, "ranged", rank, 8), `Range ${effect} · Mana ${mana}`);
+
+      const wave = turn([wizard], [enemy, { ...enemy, id: "spill", slot: 2 }], "scorching-wave", rank, 8);
+      assert.deepEqual(wave.events.filter((event) => event.damageOutcome).map((event) => event.amount),
+        [Math.round(effect * 1.1), Math.round(effect * .5)]);
+      assert.equal(data.cardManaCost("old-toby", rank), 0);
+      const toby = turn([wizard], [enemy], "old-toby", rank, 8);
+      assert.equal(toby.events.find((event) => event.avatarAction === "oldToby").amount, effect);
+      assert.equal(toby.allies[0].tobyEchoes[0].amount, effect);
+    }
+    const cleric = ally("cleric", { hp: 100, healPower: 100, blockPower: 100 });
+    assert.match(data.cardPreview(cleric, "block", 5, 8), /^Barrier 165/);
+    const mend = turn([cleric], [enemy], "mend", 5, 8);
+    assert.equal(mend.plays.find((play) => play.kind === "mend").healing, 165);
+
+    const necromancer = ally("necromancer", { hp: 100, cast: 100, mana: 500, maxMana: 1000 });
+    const blood = turn([necromancer], [{ ...enemy, hp: 70 }], "take-blood", 5, 8);
+    const credited = blood.plays.find((play) => play.kind === "take-blood");
+    assert.equal(credited.damage, 70);
+    assert.equal(credited.healing, 105);
+  } finally {
+    Math.random = random;
+  }
 });

@@ -2,10 +2,9 @@ import { DexterityOdds } from "./DexterityOdds";
 import type { ResolvedCombatOutcome } from "@/game/combatOutcomes";
 import { CombatRelics } from "./RelicSymbols";
 import { ASCENSION_CHALLENGES, ASCENSION_LABEL } from "@/game/ascension";
-import { ASCENSION_RULES, ascensionModifiers, scaleCombatValue } from "@/game/ascensionModifiers";
-import { isPlayableCard } from "@/game/data";
+import { ASCENSION_RULES, ascensionModifiers } from "@/game/ascensionModifiers";
 import { useEffect, useRef, useState } from "react";
-import { aimedFoe, canAim, canWard, cardPreview, combatCardRank, foeLine, huntsStrongest, isBarrier, isCaster, isHealer, isTankClass, potionName, ROOM_NAMES } from "@/game/data";
+import { aimedFoe, canAim, canWard, CARD_INFO, CARD_RANK_RULE, cardBarrierPower, cardPreview, combatCardRank, foeLine, huntsStrongest, isBarrier, isCaster, isHealer, isPlayableCard, isTankClass, potionName, ROOM_NAMES } from "@/game/data";
 import { useGame, useProfile } from "@/game/store";
 import { gearById } from "@/game/items";
 import type { BattleState, CardKind } from "@/game/types";
@@ -337,8 +336,7 @@ export function BattleScreen() {
     let estimate: string | undefined;
     const rank = card ? combatCardRank(card, unit.characterLevel ?? 1, profile.runTree?.ascensionDeck?.rank) : 1;
     if (card?.kind === "block") {
-      const barrier = Number(cardPreview(unit, card.kind, rank, battle.ascensionLevel).match(/Barrier\s+(\d+)/)?.[1] ?? 0);
-      estimate = `${scaleCombatValue(barrier, modifiers.barrier)}`;
+      estimate = String(cardBarrierPower(unit, rank, modifiers.barrier));
     } else if (card && ["melee", "grappling", "backstab", "ranged", "take-blood", "scorching-wave", "mend"].includes(card.kind)) {
       const preview = cardPreview(unit, card.kind, rank, battle.ascensionLevel);
       const pattern = card.kind === "melee" || card.kind === "backstab" || card.kind === "grappling"
@@ -642,10 +640,10 @@ export function BattleScreen() {
               <li>Piercing Wind spends 100 mana. It restores 3× underlying mana recovery now and at the start of the next three turns, even when passive recovery is reduced or disabled. While that wind lasts, the Ranger's ranged attacks deal 50% more damage.</li>
               <li>Old Toby costs no mana. It restores mana from Wisdom, as Mend restores health from Charisma. Anyone may take it. A Wizard or Necromancer may give it to an ally, and a caster's gift returns at the start of the next three turns.</li>
               <li>Scorching Wave spends 100 mana and can be cast only by a Wizard. The nearest foe takes 110% of a normal ranged attack. Each foe beyond takes 50%.</li>
-              <li>A card can be upgraded at the quartermaster at any time. Each rank adds 50% to its effect and 25% to its mana cost. A fighter only receives the lower of their own level and the card's level.</li>
+              <li>Upgradable cards improve at the Village Card Vendor. {CARD_RANK_RULE} In Standard, effective rank is capped by the fighter’s level. Ascension uses the expedition deck’s rank for upgradable cards.</li>
               <li>Taunt spends 50 mana and grants a barrier as Block does. Any barrier that fighter receives that turn, from the Taunt or from a healer, is 10% stronger. Foes who would strike the closest fighter strike the taunting fighter instead. If several taunt, the one nearest the gap is struck. A thrown knife, and any attack that does not seek the closest fighter, ignores it. Block lasts through the turn. Half of the barrier still standing, rounded down, carries to the next turn.</li>
               <li>Each fighter may also use one potion from a two-slot backpack. Heal and Mana Juice restore up to 500, never past the pool. Fortitude adds 10% of max hit points for five turns. Sleep is thrown like a ranged attack, spends 50 mana, and the foe sleeps for two turns.</li>
-              <li>A Paladin's block or melee strike mends himself by his Charisma. A Necromancer does not knit an ally with range damage. Give Blood offers 100 HP plus 50 per additional effective rank. The Necromancer keeps at least 1 HP, and the ally receives twice the HP paid before healing modifiers. Take Blood is a ranged attack that spends 100 mana. He regains two hit points for each one the foe loses.</li>
+              <li>A Paladin's block or melee strike mends himself by his Charisma. {CARD_INFO["give-blood"].rule} Take Blood is a ranged attack that spends 100 mana. He regains two hit points for each one the foe loses.</li>
               <li>Bandits must play the attack shown beneath them.</li>
             </ul>
           </div>
