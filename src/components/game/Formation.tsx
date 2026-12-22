@@ -1,3 +1,4 @@
+import "./colossus-court.css";
 import { ColossusModel } from "./ColossusModel";
 import type { EliteBossAction } from "@/game/eliteBoss";
 import type { OutcomeTier } from "@/game/combatOutcomes";
@@ -213,7 +214,6 @@ function Chip({
   selected,
   onClick,
   nameFallen,
-  showResources,
 }: {
   unit: FormationUnit;
   side: "ally" | "enemy";
@@ -222,7 +222,6 @@ function Chip({
   selected: boolean;
   onClick?: () => void;
   nameFallen?: boolean;
-  showResources?: boolean;
 }) {
   const enemy = side === "enemy";
   const effects = effectsFor(unit, company);
@@ -232,12 +231,6 @@ function Chip({
         {unit.slot}
       </span>
       <p className={`break-words text-center text-[9px] font-semibold leading-tight ${unit.alive || nameFallen ? "" : "opacity-50 line-through"}`}>{unit.alive || nameFallen ? unit.name : "Down"}</p>
-      {showResources && !enemy && unit.alive ? (
-        <div className="mt-0.5 text-center text-[9px] leading-tight tabular-nums">
-          <p className="text-emerald-200" title="Current and maximum HP">{unit.hp}/{unit.maxHp}</p>
-          <p className="text-sky-200" title="Current and maximum MP">{unit.mana}/{unit.maxMana}</p>
-        </div>
-      ) : null}
       {unit.badge ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-primary">{unit.badge}</p> : null}
       {unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
       {effects ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
@@ -333,6 +326,7 @@ export function Formation({
   onEnemy?: (id: string) => void;
   selectFallenEnemies?: boolean;
 }) {
+  const colossus = scene === "colossus" ? enemies.find((unit) => unit.colossus) : undefined;
   const allyLine = [...allies].sort((a, b) => b.slot - a.slot);
   const enemyLine = [...enemies].sort((a, b) => a.slot - b.slot);
   const heroSmoke = enemies.some((unit) => unit.alive && (unit.goblin?.smokeTurns ?? 0) > 0);
@@ -342,12 +336,30 @@ export function Formation({
     <div className="relative z-0 isolate mx-auto flex h-full min-h-0 w-full flex-col">
       <div className="battle-stage relative min-h-0 w-full flex-1 overflow-hidden rounded-xl border border-border shadow-[0_16px_48px_rgba(0,0,0,0.4)]" data-scene={scene}>
         <img
-          src={publicAsset(scene === "colossus" ? "/battle/colossus-courtyard.svg" : scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg")}
+          src={publicAsset(scene === "colossus" ? "/battle/forgotten-kingdom.webp" : scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg")}
           alt=""
           className={`absolute inset-0 h-full w-full object-cover ${scene === "spire" ? "object-[center_63%]" : scene.startsWith("undead") ? "object-[center_62%]" : "object-[center_55%]"} ${scene === "goblin" ? "saturate-125 hue-rotate-15" : ""}`}
         />
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent_40%,rgba(0,0,0,0.35)_100%)]" />
         <div className={`pointer-events-none absolute inset-0 ${scene === "spire" ? "bg-[radial-gradient(ellipse_at_50%_66%,transparent_38%,rgba(4,8,7,0.48)_100%)]" : "bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(0,0,0,0.5)_100%)]"}`} />
+        {colossus?.colossus && (
+          <div className="colossus-court" aria-hidden="true"
+            data-fury={colossus.colossus.phase} data-warning={colossus.colossus.warning}
+            data-quake={colossus.colossus.action === "quake"} data-still={!colossus.alive}>
+            <div className="colossus-court-mist" />
+            <svg className="colossus-court-floor" viewBox="0 0 300 100" preserveAspectRatio="none">
+              <g className="colossus-court-inscriptions" fill="none" stroke="currentColor" strokeWidth=".65">
+                <path d="m147 63 6 3-6 3-6-3z m26 7 5 2-5 4m-14 1-3 4 7 1m24-8 3 3 4-1m15-11 4 4 4-3m20 7 4 3-5 3m-82-8-5 4-5-1" />
+                <path strokeDasharray="4 8" d="M134 69q44 23 114 5" />
+              </g>
+              <g className="colossus-court-fractures" fill="none" stroke="currentColor" strokeWidth=".8">
+                <path d="m210 67-18 7 7 4-12 5-22 1-8 6m40-12 15 2 19 8 33-1m-73-14-20-2-15 5-27 1m104-5 15-3 9 3" />
+                <path className="colossus-court-fractures-far" d="m166 84-23 3-10 6-27-1-16 5m128-15 21-4 31 3 17-4m-159 0-21-2-18 5-36 3-12 6m59-10-4 7-15 2" />
+              </g>
+            </svg>
+            <div className="colossus-court-dust" />
+          </div>
+        )}
         {scene === "spire" ? <div className="battle-spire-floor pointer-events-none absolute inset-0" aria-hidden="true" /> : null}
         {scene === "goblin" ? <div className="pointer-events-none absolute inset-0 bg-emerald-950/20 mix-blend-color" /> : scene.startsWith("undead") ? <div className="pointer-events-none absolute inset-0 bg-slate-950/20 mix-blend-multiply" /> : null}
         {smokeNote ? (
@@ -434,7 +446,6 @@ export function Formation({
               key={unit.id}
               unit={unit}
               side="ally"
-              showResources={scene === "colossus"}
               company={allies}
               marked={unit.id === markedId}
               selected={unit.id === selectedId}

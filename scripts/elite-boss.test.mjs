@@ -34,10 +34,14 @@ test("fixed attacks follow every round in the cycle and use the current HP phase
     const ledger = foldEnemyLedger(emptyEnemyLedger(), sim.enemies, sim.events);
     assert.equal(ledger.entries.find((entry) => entry.ability === action.name).uses, 1);
   }
-  for (const [hp, damage] of [[7501, 120], [7500, 138], [5000, 156], [2500, 180]]) {
+  assert.equal(COLOSSUS.maxHp, 10000);
+  assert.deepEqual(COLOSSUS.cycle, ["fist", "fist", "crush", "fist", "quake"]);
+  for (const [hp, fist, crush, quake] of [[7501, 168, 252, 126], [7500, 193, 290, 145], [5000, 218, 328, 164], [2500, 252, 378, 189]]) {
     const boss = { ...makeEliteBoss(id), hp };
-    assert.equal(simulate(5, { boss }).events.find((event) => event.enemyResults)?.amount, damage);
-    assert.equal(enemyAbilities(boss, "computer", 40, true).find((ability) => ability.name === "Earthshatter").damage, damage);
+    for (const [round, name, damage] of [[1, "Stone Fist", fist], [3, "Crushing Blow", crush], [5, "Earthshatter", quake]]) {
+      assert.equal(simulate(round, { boss }).events.find((event) => event.enemyResults)?.amount, damage);
+      assert.equal(enemyAbilities(boss, "computer", 40, true).find((ability) => ability.name === name).damage, damage);
+    }
   }
 });
 
@@ -48,8 +52,8 @@ test("Earthshatter applies armor and barrier separately and skips fallen fighter
   party[1].alive = false;
   party[1].hp = 0;
   const events = simulate(5, { party }).events.filter((event) => event.enemyResults?.[0].ability === "Earthshatter");
-  assert.deepEqual(events.map((event) => event.amount), [30, 120, 120]);
-  assert.equal(events[0].absorbed, 90);
+  assert.deepEqual(events.map((event) => event.amount), [33, 126, 126]);
+  assert.equal(events[0].absorbed, 93);
   assert.deepEqual(events.map((event) => event.withPreviousHit), [undefined, true, true]);
 });
 
@@ -63,7 +67,7 @@ test("Ancient Stone prevents disabling and moving the boss while Enfeeble and Ta
   assert.ok(result.enemies[0].hp < COLOSSUS.maxHp);
   assert.equal(result.enemies[0].slot, 1);
   assert.equal(result.enemies[0].stunned, undefined);
-  assert.ok(result.events.find((event) => event.enemyResults).amount < 160);
+  assert.ok(result.events.find((event) => event.enemyResults).amount < 168);
   const reordered = allies();
   [reordered[0].slot, reordered[1].slot] = [2, 1];
   const taunted = simulate(1, { party: reordered, plays: [["warrior", "taunt"]] });

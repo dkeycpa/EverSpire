@@ -11,9 +11,9 @@ export const COLOSSUS = {
     "He does not tire. He does not yield. And with every fracture in his ancient frame, the power within him grows more violent.",
   ],
   attacks: {
-    fist: { name: "Stone Fist", damage: 160, area: false },
-    crush: { name: "Crushing Blow", damage: 240, area: false },
-    quake: { name: "Earthshatter", damage: 120, area: true },
+    fist: { name: "Stone Fist", damage: 168, area: false },
+    crush: { name: "Crushing Blow", damage: 252, area: false },
+    quake: { name: "Earthshatter", damage: 126, area: true },
   },
   cycle: ["fist", "fist", "crush", "fist", "quake"],
   phases: [
