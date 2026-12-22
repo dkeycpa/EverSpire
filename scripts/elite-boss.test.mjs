@@ -203,3 +203,31 @@ test("a defeated company retains equipment and a consumed Dealer charge, and a n
     globalThis.localStorage = previousStorage;
   }
 });
+
+test("a wounded warrior can remove stamina gear in the village and Colossus preparation", () => {
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+  try {
+    for (const screen of ["camp", "elite-prep", "map"]) {
+      const fighters = company();
+      fighters[0].hp = 84;
+      fighters[0].equipment = { weapon: "ironwatch-bastard-sword" };
+      const profile = normalizeProfile({ id: "wounded", name: "Wounded company", fighters, setup: "ready" }, "computer");
+      useGame.setState({ screen, profiles: [profile], activeId: profile.id, battle: null });
+      const store = useGame.getState;
+      store().equipGear("warrior", "weapon", "");
+      const updated = store().profiles[0];
+      assert.equal(updated.fighters[0].hp, 84);
+      if (screen === "map") {
+        assert.equal(updated.fighters[0].equipment.weapon, "ironwatch-bastard-sword");
+      } else {
+        assert.equal(updated.fighters[0].equipment.weapon, undefined);
+        assert.deepEqual(updated.itemStash, ["ironwatch-bastard-sword"]);
+        store().equipGear("warrior", "weapon", "ironwatch-bastard-sword");
+        assert.equal(store().profiles[0].fighters[0].hp, 84);
+      }
+    }
+  } finally {
+    globalThis.localStorage = previousStorage;
+  }
+});

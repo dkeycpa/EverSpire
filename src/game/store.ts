@@ -1532,7 +1532,7 @@ export const useGame = create<GameState>((set, get) => {
         equipment = removed.equipment;
         stash.push(removed.removed);
       }
-      const updated = fighterWithEquipment(fighter, equipment);
+      const updated = fighterWithEquipment(fighter, equipment, get().screen !== "map");
       if (!updated) {
         set({ notice: `${fighter.name} is too wounded to lose that much maximum HP.` });
         return;
@@ -1564,8 +1564,8 @@ export const useGame = create<GameState>((set, get) => {
       const item = gearById(itemId);
       if (!fighter || !item) return;
       const { equipment } = removeEquippedGear(fighter.equipment ?? {}, slot);
-      const updated = { ...fighter, equipment, mana: currentMana(fighter) };
-      updated.mana = currentMana(updated);
+      const updated = fighterWithEquipment(fighter, equipment, true);
+      if (!updated) return;
       const beforeHp = fighterGearStats(fighter).hp;
       const afterHp = fighterGearStats(updated).hp;
       updated.hp = Math.min(afterHp, Math.max(0, fighter.hp + afterHp - beforeHp));

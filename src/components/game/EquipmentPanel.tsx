@@ -87,16 +87,17 @@ function DifferenceTable({ label, rows, bonuses = false }: { label: string; rows
   );
 }
 
-function GearComparison({ fighter, item, onEquip, purchase }: {
+function GearComparison({ fighter, item, onEquip, purchase, preserveCurrentHp }: {
   fighter: Fighter;
   item: GearItem;
   onEquip: () => void;
+  preserveCurrentHp?: boolean;
   purchase?: { price: number; credits: number };
 }) {
   const { equipment, displaced } = installGear(fighter.equipment ?? {}, item, item.slot);
   const replaced = displaced.flatMap((id) => gearById(id) ?? []);
   const eligible = canEquipGear(item, fighter.classId, item.slot);
-  const safe = fighterWithEquipment(fighter, equipment) !== null;
+  const safe = fighterWithEquipment(fighter, equipment, preserveCurrentHp) !== null;
   const affordable = !purchase || purchase.credits >= purchase.price;
   const before = fighterGearStats(fighter);
   const after = fighterGearStats({ ...fighter, equipment });
@@ -166,6 +167,7 @@ function EquipmentWindow({ trigger, title, children }: { trigger: ReactNode; tit
 
 function CompanyEquipment({ profile }: { profile: Profile }) {
   const equipGear = useGame((state) => state.equipGear);
+  const preserveCurrentHp = useGame((state) => state.screen !== "map");
   const [fighterId, setFighterId] = useState("");
   const [itemId, setItemId] = useState("");
   const fighters = orderedFighters(profile.fighters);
@@ -184,7 +186,7 @@ function CompanyEquipment({ profile }: { profile: Profile }) {
         {GEAR_SLOTS.map((slot) => {
           const equipped = gearById(fighter.equipment?.[slot]);
           const covering = !equipped && Object.values(fighter.equipment ?? {}).map(gearById).find((gear) => gear && gearSlots(gear).includes(slot));
-          const canRemove = equipped && fighterWithEquipment(fighter, removeEquippedGear(fighter.equipment ?? {}, slot).equipment);
+          const canRemove = equipped && fighterWithEquipment(fighter, removeEquippedGear(fighter.equipment ?? {}, slot).equipment, preserveCurrentHp);
           return (
             <li key={slot} className="min-w-0 rounded-lg border border-border p-2">
               <p className="mb-1 text-xs font-semibold capitalize text-primary">{slot}</p>
@@ -205,7 +207,7 @@ function CompanyEquipment({ profile }: { profile: Profile }) {
           {stash.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select>
       </label>
-      {item ? <GearComparison fighter={fighter} item={item} onEquip={() => {
+      {item ? <GearComparison fighter={fighter} item={item} preserveCurrentHp={preserveCurrentHp} onEquip={() => {
         equipGear(fighter.id, item.slot, item.id);
         setItemId("");
       }} /> : null}

@@ -28,12 +28,13 @@ export function removeEquippedGear(equipment: Partial<Record<GearSlot, GearItemI
   return { equipment: next, removed: id };
 }
 
-export function fighterWithEquipment(fighter: Fighter, equipment: Fighter["equipment"]): Fighter | null {
+export function fighterWithEquipment(fighter: Fighter, equipment: Fighter["equipment"], preserveCurrentHp = false): Fighter | null {
   const before = fighterGearStats(fighter);
   const next = { ...fighter, equipment };
   const after = fighterGearStats(next);
   const updated = { ...next, mana: Math.min(currentMana(fighter, before.mana), after.mana) };
   if (fighter.hp <= 0) return updated;
+  if (preserveCurrentHp) return { ...updated, hp: Math.min(fighter.hp, after.hp) };
   const beforeHp = before.hp;
   const afterHp = after.hp;
   const hp = Math.min(afterHp, fighter.hp + afterHp - beforeHp);
