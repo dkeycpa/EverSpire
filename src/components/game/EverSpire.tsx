@@ -1,3 +1,4 @@
+import { EliteBossScreen } from "./EliteBossScreen";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/game/store";
@@ -42,6 +43,7 @@ export function EverSpire() {
   else if (screen === "camp") page = <CampScreen />;
   else if (screen === "map") page = <RunMapScreen />;
   else if (screen === "treasure") page = <TreasureScreen />;
+  else if (screen === "elite-prep") page = <EliteBossScreen />;
   else if (screen === "battle") page = <BattleScreen />;
   else if (screen === "ascension-reward") page = <AscensionRewardScreen />;
   else if (screen === "ascend") page = <AscendScreen />;

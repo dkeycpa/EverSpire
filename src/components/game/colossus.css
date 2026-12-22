@@ -1,0 +1,57 @@
+.colossus-model { width:100%; height:100%; overflow:visible; filter:drop-shadow(0 5px 4px #080907aa); }
+.colossus-model g { transform-box:view-box; }
+.colossus-torso { transform-origin:180px 232px; animation:colossus-idle 5s ease-in-out infinite; }
+.colossus-head { transform-origin:185px 99px; animation:colossus-head 5s ease-in-out infinite; }
+.colossus-legs { transform-origin:180px 330px; animation:colossus-idle 7s ease-in-out infinite reverse; }
+.colossus-shoulder { transform-origin:106px 132px; animation:colossus-idle 5s ease-in-out infinite reverse; }
+.colossus-upper { transform-origin:88px 138px; animation:colossus-idle 4s ease-in-out infinite; }
+.colossus-forearm { transform-origin:72px 194px; animation:colossus-head 6s ease-in-out infinite; }
+.colossus-fist { transform-origin:66px 237px; animation:colossus-head 4s ease-in-out infinite reverse; }
+.colossus-core,.colossus-eyes { animation:colossus-glow 4s ease-in-out infinite; }
+.colossus-cracks,.crack-deep,.crack-final,.colossus-impact { opacity:0; }
+[data-phase="1"] .colossus-cracks,[data-phase="2"] .colossus-cracks,[data-phase="3"] .colossus-cracks,
+[data-phase="2"] .crack-deep,[data-phase="3"] .crack-deep,[data-phase="3"] .crack-final { opacity:1; }
+[data-phase="3"] .colossus-core,[data-warning="true"] .colossus-core,[data-warning="true"] .colossus-eyes { animation-duration:.65s; filter:drop-shadow(0 0 6px #ff911c); }
+[data-warning="true"] .colossus-upper { animation:colossus-prepare 1.7s ease-in-out infinite alternate; }
+.colossus-arm { transform-origin:111px 112px; }
+[data-action="fist"][data-alternate="false"] .left,[data-action="fist"][data-alternate="true"] .right { animation:colossus-punch .52s ease both; }
+[data-action="crush"] .right,[data-action="quake"] .colossus-arm { animation:colossus-slam .82s cubic-bezier(.46,.02,.48,1) both; }
+[data-action="crush"] .right .colossus-forearm,[data-action="quake"] .colossus-forearm { animation:colossus-elbow .82s ease both; }
+[data-action="quake"] .colossus-impact { transform-origin:180px 322px; animation:colossus-wave .68s .3s ease-out both; }
+.colossus-dust { animation:colossus-dust 4s ease-out infinite; }
+[data-action="fist"] .colossus-dust,[data-action="crush"] .colossus-dust,[data-action="quake"] .colossus-dust { animation:colossus-dust .8s .2s ease-out both; }
+[data-hit="true"] .colossus-torso { animation:colossus-recoil .35s ease-out; }
+[data-dormant="true"] g,[data-dormant="true"] .colossus-core,[data-dormant="true"] .colossus-eyes { animation:none; }
+[data-dormant="true"] .colossus-core,[data-dormant="true"] .colossus-eyes { opacity:.28; }
+[data-defeated="true"] .colossus-torso { animation:colossus-collapse 1s ease-in forwards; }
+[data-defeated="true"] .colossus-legs { animation:colossus-kneel 1s ease-in forwards; }
+[data-defeated="true"] .colossus-core,[data-defeated="true"] .colossus-eyes,[data-defeated="true"] .colossus-cracks { animation:colossus-extinguish 1s forwards; }
+.colossus-battle .battle-stage { background:#191e19; }
+.colossus-battle .colossus-standee { left:49%!important; bottom:7%!important; width:min(50cqw,83cqh)!important; aspect-ratio:1; }
+.colossus-battle .colossus-standee > div { animation:none; }
+.colossus-preview { width:min(100%,17rem); aspect-ratio:1; margin:auto; }
+@keyframes colossus-idle { 0%,100%{transform:rotate(-1deg)} 50%{transform:rotate(1.4deg) translateY(-2px)} }
+@keyframes colossus-head { 0%,100%{transform:rotate(-2deg)} 50%{transform:rotate(3deg)} }
+@keyframes colossus-glow { 0%,100%{opacity:.68} 50%{opacity:1;filter:drop-shadow(0 0 5px #e99137)} }
+@keyframes colossus-prepare { to{transform:rotate(11deg) translateY(-3px)} }
+@keyframes colossus-punch { 0%,100%{transform:none} 33%{transform:rotate(-24deg) translate(13px,-5px)} 56%{transform:rotate(41deg) translate(-33px,-5px)} }
+@keyframes colossus-slam { 0%,100%{transform:none} 40%{transform:rotate(97deg) translate(-18px,-18px)} 67%{transform:rotate(10deg) translate(-5px,30px)} }
+@keyframes colossus-elbow { 0%,100%{transform:none} 45%{transform:rotate(48deg)} 67%{transform:rotate(-15deg)} }
+@keyframes colossus-wave { from{opacity:1;transform:scale(.18)} to{opacity:0;transform:scale(1.7)} }
+@keyframes colossus-dust { 0%,100%{opacity:0} 31%{opacity:.8} 80%{opacity:0;transform:translateY(15px) scale(1.05)} }
+@keyframes colossus-recoil { 45%{transform:rotate(3deg) translate(3px,-4px)} }
+@keyframes colossus-collapse { 22%{transform:rotate(4deg)} to{transform:translateY(45px) rotate(18deg) scaleY(.72)} }
+@keyframes colossus-kneel { to{transform:scaleY(.58) rotate(-4deg)} }
+@keyframes colossus-extinguish { to{opacity:0} }
+@media (prefers-reduced-motion:reduce) { .colossus-model * { animation-duration:1ms!important; animation-iteration-count:1!important; } }
+[data-awakening="true"] .colossus-head { animation:colossus-wake .95s ease-out, colossus-head 5s 1s ease-in-out infinite; }
+[data-awakening="true"] .colossus-core,[data-awakening="true"] .colossus-eyes { animation:colossus-ignite .9s ease-out, colossus-glow 4s 1s ease-in-out infinite; }
+@keyframes colossus-wake { from { transform:translateY(6px) rotate(-10deg); } to { transform:none; } }
+@keyframes colossus-ignite { from { opacity:.02; } to { opacity:1; } }
+.colossus-battle:has(.colossus-standee [data-action="quake"]) .battle-stage::after {
+  content:""; position:absolute; z-index:12; pointer-events:none; left:-15%; right:-15%; bottom:8%; height:18%;
+  border:2px solid #ffe7ae; border-radius:50%; background:radial-gradient(ellipse, #edac491f 30%, #ffba6a6e 65%, transparent 72%);
+  animation:colossus-courtyard-wave .54s .53s ease-out both;
+}
+@keyframes colossus-courtyard-wave { from { opacity:.8; transform:scale(.18,.3) translateX(45%); } to { opacity:0; transform:scale(1.1,1.9); } }
+@media (prefers-reduced-motion:reduce) { .colossus-battle .battle-stage::after { animation:none!important; opacity:0; } }

@@ -208,7 +208,7 @@ export function RunMapScreen() {
               <>
                 <div className="run-map-current-room"><span className={`run-map-mini-mark is-${current.kind}`}><RoomGlyph kind={current.kind} /></span><div><b>{roomLabel(current.kind)} room</b><small>Level {current.level} · revealed</small></div></div>
                 <p className="run-map-route-copy">The trail ends here for now. Make ready for the encounter.</p>
-                <PrimaryButton type="button" className="run-map-action" onClick={startBattle}>Begin {current.kind === "boss" ? "the Boss fight" : current.kind === "elite" ? "Elite fight" : "Fight"} <span aria-hidden="true">→</span></PrimaryButton>
+                <PrimaryButton type="button" className="run-map-action" onClick={() => startBattle()}>Begin {current.kind === "boss" ? "the Boss fight" : current.kind === "elite" ? "Elite fight" : "Fight"} <span aria-hidden="true">→</span></PrimaryButton>
               </>
             ) : current?.kind === "treasure" && !tree.completedNodeIds.includes(current.id) ? (
               <>

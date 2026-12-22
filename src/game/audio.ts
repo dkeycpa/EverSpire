@@ -326,3 +326,14 @@ export function sfxAvatarAction(action: NonNullable<import("./types").CombatEven
     sfxSmokeScreen();
   }
 }
+
+export function sfxEliteStone(cue: "awaken" | "windup" | "fracture" | "tremor" | "fist" | "crush" | "quake") {
+  if (muted || batch || !ctx) return;
+  if (cue === "fist" || cue === "crush" || cue === "quake") {
+    tone(cue === "quake" ? 48 : 72, cue === "fist" ? .19 : .31, "triangle", .075);
+    paper(ctx.currentTime, cue === "fist" ? .15 : .35, .24, cue === "quake" ? 260 : 465);
+  } else {
+    paper(ctx.currentTime, cue === "fracture" ? .18 : .32, .14, cue === "fracture" ? 1250 : 310);
+    if (cue === "awaken" || cue === "tremor") tone(64, .28, "sine", .045);
+  }
+}

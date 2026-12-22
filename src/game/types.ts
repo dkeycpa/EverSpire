@@ -1,3 +1,4 @@
+import type { EliteBossId, EliteBossAction, EliteBossRecord, EliteOutcome } from "./eliteBoss";
 import type { AilmentOrigins, EnemyLedger, EnemyOrigin, EnemyResult } from "./enemyLedger";
 import type { ResolvedCombatOutcome } from "./combatOutcomes";
 import type { RelicRanks } from "./relics";
@@ -91,6 +92,8 @@ export type Fighter = {
 export type BossReward = { itemId: GearItemId; potionId: PotionId; cardKind: CardKind; cardClassId: ClassId; claimed?: boolean };
 
 export type Profile = {
+  eliteBattle?: BattleState;
+  eliteRecords?: Partial<Record<EliteBossId, EliteBossRecord>>;
   version: 1;
   id: string;
   name: string;
@@ -272,6 +275,7 @@ export type Fortitude = {
 };
 
 export type Combatant = {
+  eliteBossId?: EliteBossId;
   enemyAilments?: AilmentOrigins;
   id: string;
   /** Set when an enemy corpse is temporarily raised as a friendly combatant. */
@@ -376,6 +380,8 @@ export type CombatUpdate = {
 };
 
 export type CombatEvent = {
+  eliteAction?: EliteBossAction;
+  eliteCue?: "windup" | "fracture" | "tremor";
   enemyResults?: EnemyResult[];
   kind: "melee" | "magic" | "block" | "heal" | "recover" | "info";
   /** Presentation cues only; these never participate in combat calculations. */
@@ -407,7 +413,7 @@ export type CombatEvent = {
   updates: CombatUpdate[];
 };
 
-export type Screen = "home" | "draft" | "points" | "camp" | "map" | "treasure" | "battle" | "ascend" | "ascension-reward" | "codex";
+export type Screen = "elite-prep" | "home" | "draft" | "points" | "camp" | "map" | "treasure" | "battle" | "ascend" | "ascension-reward" | "codex";
 export type TaskMode = "none" | "shop" | "gifts" | "tonic" | "legends";
 
 export type BattleOutcome = {
@@ -431,6 +437,10 @@ export type BattleOutcome = {
 };
 
 export type BattleState = {
+  eliteBossId?: EliteBossId;
+  eliteOutcome?: EliteOutcome;
+  eliteCardStats?: RunStats;
+  eliteEnemyLedger?: EnemyLedger;
   /** Defeat already persisted while its final events are still playing. */
   defeatPenalty?: number;
   dealerActive?: boolean;

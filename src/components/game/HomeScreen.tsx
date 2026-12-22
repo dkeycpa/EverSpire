@@ -29,6 +29,7 @@ export function HomeScreen({
 }) {
   const profiles = useGame((state) => state.profiles);
   const createProfile = useGame((state) => state.createProfile);
+  const startEliteReview = useGame((state) => state.startEliteReview);
   const startRelicReview = useGame((state) => state.startRelicReview);
   const startCurseReview = useGame((state) => state.startCurseReview);
   const openProfile = useGame((state) => state.openProfile);
@@ -168,6 +169,8 @@ export function HomeScreen({
               <PrimaryButton type="button" onClick={startCurseReview}>Try Level 7 · Curse of Agony</PrimaryButton>
               <p className="mt-2 text-sm">Starts a fresh review battle with a separate company.</p>
               <PrimaryButton type="button" className="mt-2" onClick={startRelicReview}>Try Relics and Dealer</PrimaryButton>
+              <PrimaryButton type="button" className="mt-2" onClick={() => startEliteReview()}>Try the Ancient Colossus</PrimaryButton>
+              <GhostButton type="button" className="mt-2" onClick={() => startEliteReview(true)}>Try with Level 5 veterans</GhostButton>
             </div>
           ) : null}
           <div className="ever-home-hero-footnote"><span /> A party of four. A tower without end.</div>
@@ -265,7 +268,7 @@ export function HomeScreen({
                     <span className="ever-home-profile-tag">{profile.setup === "ready" ? "JOURNEY IN PROGRESS" : "AWAITING DEPARTURE"}</span>
                   </div>
                   <div className="ever-home-profile-actions">
-                    <PrimaryButton type="button" onClick={() => openProfile(profile.id)}>{profile.runTree?.ascensionLevel ? "Resume Ascension" : "Continue"} <span aria-hidden="true">→</span></PrimaryButton>
+                    <PrimaryButton type="button" onClick={() => openProfile(profile.id)}>{profile.eliteBattle ? "Resume Elite Boss" : profile.runTree?.ascensionLevel ? "Resume Ascension" : "Continue"} <span aria-hidden="true">→</span></PrimaryButton>
                     {pendingDelete === profile.id ? (
                       <GhostButton type="button" onClick={() => deleteProfile(profile.id)}>Confirm delete</GhostButton>
                     ) : (

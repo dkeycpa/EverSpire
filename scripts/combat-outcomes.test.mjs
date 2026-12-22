@@ -243,6 +243,6 @@ test("mana exhaustion leaves variable melee available and rank-scaled ranged att
   const paid = rolls([0.99], () => simulateRound([ready], [foe()], [
     { fighterId: ready.id, card: { uid: "ranked", kind: "ranged", rank: 3, no: 1 } },
   ]));
-  assert.equal(paid.events.find(event => event.damageOutcome).damageOutcome.ordinaryPotential, 160);
+  assert.equal(paid.events.find(event => event.damageOutcome).damageOutcome.ordinaryPotential, 150);
   assert.equal(paid.allies[0].mana, 125);
 });

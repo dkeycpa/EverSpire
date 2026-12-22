@@ -166,8 +166,10 @@ function EnemyRunTable({ ledger, partial }: { ledger?: EnemyLedger; partial: boo
 export function CodexScreen() {
   const closeCodex = useGame((state) => state.closeCodex);
   const profile = useProfile();
-  const [page, setPage] = useState<Page>("contents");
-  const title = page === "contents" ? "Encyclopedia" : (PAGES.find((entry) => entry.id === page)?.title ?? "Encyclopedia");
+  const battle = useGame((state) => state.battle);
+  const elite = battle?.eliteBossId ? battle : undefined;
+  const [page, setPage] = useState<Page>(elite ? "run" : "contents");
+  const title = page === "contents" ? "Encyclopedia" : page === "run" && elite ? "This Encounter" : (PAGES.find((entry) => entry.id === page)?.title ?? "Encyclopedia");
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 py-5 sm:px-6">
@@ -184,7 +186,7 @@ export function CodexScreen() {
                 onClick={() => setPage(entry.id)}
                 className="flex h-full w-full flex-col rounded-xl border border-border bg-surface px-4 py-4 text-left"
               >
-                <span className="font-display text-2xl">{entry.title}</span>
+                <span className="font-display text-2xl">{entry.id === "run" && elite ? "This Encounter" : entry.title}</span>
                 <span className="mt-1 text-sm text-muted">{entry.hint}</span>
               </button>
             </li>
@@ -197,9 +199,9 @@ export function CodexScreen() {
           <>
             <section aria-labelledby="run-heroes" className="mt-4 min-w-0">
               <h2 id="run-heroes" className="font-display text-2xl">Heroes</h2>
-              <RunTable stats={profile.cardStats} />
+              <RunTable stats={elite ? elite.eliteCardStats : profile.cardStats} />
             </section>
-            <EnemyRunTable ledger={profile.enemyLedger} partial={profile.enemyLedger?.partial ?? Boolean(profile.runTree || profile.wins || profile.losses)} />
+            <EnemyRunTable ledger={elite ? elite.eliteEnemyLedger : profile.enemyLedger} partial={!elite && (profile.enemyLedger?.partial ?? Boolean(profile.runTree || profile.wins || profile.losses))} />
           </>
         ) : (
           <p className="mt-4 max-w-2xl text-muted">Start a climb to keep a table for that run. It stays with the save.</p>

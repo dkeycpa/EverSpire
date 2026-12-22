@@ -73,8 +73,8 @@ test("Piercing Wind uses full underlying MoT in Levels 2, 8 and 10 at fixed cost
 });
 
 test("Give Blood ranks 1, 2, 5 and 10 use fixed HP offerings and rank-scaled mana", () => {
-  for (const [rank, offered, mana] of [[1,100,50],[2,130,63],[5,220,100],[10,370,163]]) {
-    const source = ally("necromancer");
+  for (const [rank, offered, mana] of [[1,100,50],[2,125,63],[3,150,75],[5,200,100],[10,325,163],[15,450,225]]) {
+    const source = ally("necromancer", { maxHp: 2000 });
     const recipient = ally("warrior",{ hp: 200, maxHp: 2000, slot: 2 });
     const result = turn([source, recipient], [foe()], "give-blood", rank, 8);
     const transfer = result.events.find(({ avatarAction }) => avatarAction === "giveBlood");
@@ -236,7 +236,7 @@ test("general card growth is linear across power, ranks and mana, with previews 
   const random = Math.random;
   Math.random = () => .99;
   try {
-    for (const [rank, effect, mana] of [[1,100,50],[2,130,63],[3,160,75],[5,220,100],[10,370,163],[12,430,188]]) {
+    for (const [rank, effect, mana] of [[1,100,50],[2,125,63],[3,150,75],[5,200,100],[10,325,163],[15,450,225],[20,575,288]]) {
       assert.equal(data.scaledEffect(100, rank), effect);
       assert.equal(data.cardManaCost("ranged", rank), mana);
       const shot = turn([ranger], [enemy], "ranged", rank, 8);
@@ -248,14 +248,12 @@ test("general card growth is linear across power, ranks and mana, with previews 
       assert.deepEqual(wave.events.filter((event) => event.damageOutcome).map((event) => event.amount),
         [Math.round(effect * 1.1), Math.round(effect * .5)]);
       assert.equal(data.cardManaCost("old-toby", rank), 0);
-      const toby = turn([wizard], [enemy], "old-toby", rank, 8);
-      assert.equal(toby.events.find((event) => event.avatarAction === "oldToby").amount, effect);
-      assert.equal(toby.allies[0].tobyEchoes[0].amount, effect);
+
     }
     const cleric = ally("cleric", { hp: 100, healPower: 100, blockPower: 100 });
-    assert.match(data.cardPreview(cleric, "block", 5, 8), /^Barrier 165/);
+    assert.match(data.cardPreview(cleric, "block", 5, 8), /^Barrier 150/);
     const mend = turn([cleric], [enemy], "mend", 5, 8);
-    assert.equal(mend.plays.find((play) => play.kind === "mend").healing, 165);
+    assert.equal(mend.plays.find((play) => play.kind === "mend").healing, 150);
 
     const necromancer = ally("necromancer", { hp: 100, cast: 100, mana: 500, maxMana: 1000 });
     const blood = turn([necromancer], [{ ...enemy, hp: 70 }], "take-blood", 5, 8);
@@ -264,5 +262,110 @@ test("general card growth is linear across power, ranks and mana, with previews 
     assert.equal(credited.healing, 105);
   } finally {
     Math.random = random;
+  }
+});
+
+test("Old Toby uses 3× MoT at Rank 1 for all classes and the requested recovery values", () => {
+  for (const mot of [10, 20, 30, 40, 50, 75, 100]) {
+    const unit = ally("wizard", { maxMana: 500, manaRegen: mot - 10, cast: 999 });
+    const { installment, followups } = data.oldTobyRecovery(unit);
+    assert.deepEqual([installment, (1 + followups) * installment], [mot * 3, mot * 12]);
+  }
+  for (const classId of ["warrior", "paladin", "rogue", "ranger", "cleric", "shamon", "wizard", "necromancer"]) {
+    const unit = ally(classId, { mana: 0, manaRegen: 10, cast: 0 });
+    const round = turn([unit], [foe()], "old-toby", 15, 10);
+    assert.equal(round.allies[0].mana, 60);
+    assert.deepEqual(round.plays.map(({ rank, uses, mana }) => [rank, uses, mana]), [[1, 1, 60]]);
+    assert.equal(round.events.find(({ avatarAction }) => avatarAction === "oldToby").healingOutcome, undefined);
+    assert.equal(round.allies[0].tobyEchoes?.length ?? 0, data.isCaster(classId) ? 1 : 0);
+  }
+});
+
+test("Old Toby gifts use the caster's recovery, stay fixed and tally actual mana once", () => {
+  for (const classId of ["wizard", "necromancer"]) {
+    for (const level of [undefined, 2, 8, 10]) {
+      const caster = ally(classId, { mana: 0, manaRegen: 30, cast: 0 });
+      const recipient = ally("warrior", { mana: 0, maxMana: 500, manaRegen: 0, slot: 2 });
+      const enemies = [foe()];
+      let round = combat.simulateRound([caster, recipient], enemies, [{ fighterId: caster.id, card: card("old-toby", 15) }],
+        {}, {}, 1, 1, 0, {}, { [caster.id]: recipient.id }, 1, 1, 15, level);
+      assert.equal(round.events.find(({ avatarAction }) => avatarAction === "oldToby").amount, 120);
+      assert.equal(round.allies[1].tobyEchoes[0].amount, 120);
+      let uses = 1;
+      let restored = 120;
+      for (let i = 2; i <= 5; i++) {
+        round = turn(round.allies.map((unit) => ({ ...unit, mana: 0, manaRegen: unit === round.allies[0] ? 300 : 0 })),
+          enemies, undefined, 15, level, i);
+        for (const play of round.plays.filter(({ kind }) => kind === "old-toby")) {
+          assert.equal(play.classId, classId);
+          restored += play.mana;
+          uses += play.uses;
+        }
+      }
+      assert.equal(restored, 480);
+      assert.equal(uses, 1);
+      assert.equal(round.allies[1].tobyEchoes.length, 0);
+    }
+  }
+});
+
+test("Old Toby coexists with other installments and honors MP caps and fallen fighters", () => {
+  const wizard = ally("wizard", { mana: 490, manaRegen: 10, cast: 999 });
+  const first = turn([wizard], [foe()], "old-toby", 15, 8);
+  assert.equal(first.plays[0].mana, 10);
+  const full = turn(first.allies, [foe()], "old-toby", 15, 8, 2);
+  assert.deepEqual(full.plays.map(({ uses, mana }) => [uses, mana]), [[1, 0]]);
+  assert.equal(full.allies[0].tobyEchoes.length, 2);
+  const stacked = turn(full.allies.map((unit) => ({ ...unit, mana: 0 })), [foe()], undefined, 1, 8, 3);
+  assert.deepEqual(stacked.plays.map(({ uses, mana }) => [uses, mana]), [[0,60],[0,60]]);
+  const defeated = turn([{ ...stacked.allies[0], hp: 1, mana: 0 }], [{ ...foe(), melee: 5000 }], undefined, 1, 8, 4);
+  assert.equal(defeated.allies[0].alive, false);
+  assert.equal(defeated.allies[0].tobyEchoes.length, 0);
+  const nextEncounter = data.allyFromFighter({ ...draft("wizard"), mana: defeated.allies[0].mana });
+  assert.equal(nextEncounter.tobyEchoes, undefined);
+});
+
+test("Suggested Wizard allocation, equipment and the Breeze relic feed the shared underlying MoT", () => {
+  const points = data.suggestedAllocation("wizard");
+  for (const [level, mp, mot, tick, total] of [
+    [1,630,24,72,288], [3,770,31,93,372], [5,910,38,114,456], [10,1260,55,165,660], [15,1610,72,216,864],
+  ]) {
+    const unit = data.allyFromFighter({ ...draft("wizard"), level, points });
+    const recovery = data.oldTobyRecovery(unit);
+    assert.deepEqual([unit.maxMana, data.underlyingManaRecovery(unit), recovery.installment, recovery.installment * (1 + recovery.followups)],
+      [mp, mot, tick, total]);
+  }
+  const built = { ...draft("wizard"), level: 1, points };
+  const geared = data.allyFromFighter({ ...built, equipment: { finger: "beveled-brass-ring" } });
+  assert.ok(data.oldTobyRecovery(geared).installment > 72);
+  const standard = { ...geared, relicRanks: { breeze: 10 } };
+  assert.equal(data.oldTobyRecovery(standard).installment, data.windManaRestoration(standard));
+  assert.ok(data.oldTobyRecovery(standard).installment > data.oldTobyRecovery(geared).installment);
+});
+
+test("retired Old Toby preserves permanent and temporary card identity without inventing refunds", () => {
+  const temp = makeAscensionDeck(roster, ["old-toby"]);
+  assert.equal(temp.cards.at(-1).rank, 1);
+  assert.equal(addAscensionCard(temp, "old-toby").cards.at(-1).rank, 1);
+  temp.cards.at(-1).rank = 10;
+  const original = setup({ deck: [card("old-toby", 10, 45), card("ranged", 3, 46)], runTree: { ...route(null, "first", 8), ascensionDeck: temp } });
+  assert.equal(original.deck[0].rank, 1);
+  assert.equal(original.deck[0].retiredRank, 10);
+  assert.equal(original.deck[0].uid, "old-toby");
+  assert.equal(original.deck[0].no, 45);
+  assert.equal(original.deck[1].rank, 3);
+  assert.equal(original.runTree.ascensionDeck.cards.find(({kind})=>kind==="old-toby").rank, 1);
+  assert.equal(original.runTree.ascensionDeck.cards.find(({kind})=>kind==="old-toby").uid, temp.cards.at(-1).uid);
+  assert.equal(original.runTree.ascensionDeck.cards.find(({kind})=>kind==="old-toby").retiredRank, undefined);
+  state().upgradeCard("old-toby");
+  assert.equal(current().credits, original.credits);
+  let migrated = original;
+  for (let i = 0; i < 3; i++) {
+    const saved = serializeSave([migrated], migrated.id, false, "computer");
+    state().importSave(saved);
+    migrated = loadSave().profiles[0];
+    assert.deepEqual(migrated.deck, original.deck);
+    assert.equal(migrated.credits, original.credits);
+    assert.equal(migrated.runTree.currentNodeId, original.runTree.currentNodeId);
   }
 });

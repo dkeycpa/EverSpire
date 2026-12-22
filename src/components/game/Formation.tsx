@@ -1,3 +1,5 @@
+import { ColossusModel } from "./ColossusModel";
+import type { EliteBossAction } from "@/game/eliteBoss";
 import type { OutcomeTier } from "@/game/combatOutcomes";
 import type { CSSProperties, ReactNode } from "react";
 import { ASCENSION_RULES } from "@/game/ascensionModifiers";
@@ -27,6 +29,7 @@ export type FormationUnit = Combatant & {
   agonyWielder?: boolean;
   agonyTarget?: number;
   damagePops?: { id: number; values: CombatPop[] };
+  colossus?: { phase: number; action?: EliteBossAction; warning: boolean; hit: boolean; alternate: boolean; awakening?: boolean };
   motion?: { id: number; kind: FigureAction };
   estimate?: string;
   tucked?: { uid: string; kind: CardKind; rank: number; no: number };
@@ -103,7 +106,7 @@ function Standee({
   selected: boolean;
   flash: boolean;
   onClick?: () => void;
-  scene: "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
+  scene: "colossus" | "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
 }) {
   const enemy = side === "enemy";
   const spotMap = scene === "spire" ? (enemy ? SPIRE_ENEMY_SPOT : SPIRE_ALLY_SPOT) : enemy ? ENEMY_SPOT : ALLY_SPOT;
@@ -135,8 +138,8 @@ function Standee({
           ) : null}
         </div>
       </div>
-      <div className={`absolute inset-0 ${unit.alive ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy ? "-scale-x-100" : ""}`}>
-        <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />
+      <div className={`absolute inset-0 ${unit.alive || unit.colossus ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy ? "-scale-x-100" : ""}`}>
+        {unit.colossus ? <ColossusModel {...unit.colossus} defeated={!unit.alive} /> : <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />}
       </div>
       {unit.agonyWielder && unit.alive ? (
         <span className="pointer-events-none absolute right-0 top-[20%] z-20 rounded-full bg-violet-950 px-1.5 text-sm leading-tight text-violet-200 ring-1 ring-violet-400"
@@ -164,7 +167,7 @@ function Standee({
   );
   const frame = "absolute aspect-[3/4] transition-all duration-700 ease-out";
   const enterClass = enemy ? "ever-arrive-right" : "ever-arrive-left";
-  const motionClass = unit.motion
+  const motionClass = !unit.colossus && unit.motion
     ? unit.motion.kind === "strike"
       ? enemy ? "ever-strike-left" : "ever-strike-right"
       : unit.motion.kind === "react"
@@ -173,7 +176,7 @@ function Standee({
     : "";
   const inner = (
     <div className={`relative h-full w-full ${arriving ? enterClass : ""}`} style={arriving ? { animationDelay: `${(enemy ? slot : 4 - slot) * 100}ms` } : undefined}>
-      <div key={unit.motion?.id ?? "idle"} className={`relative h-full w-full ${motionClass}`}>{body}</div>
+      <div key={unit.colossus ? "colossus" : unit.motion?.id ?? "idle"} className={`relative h-full w-full ${motionClass}`}>{body}</div>
     </div>
   );
   // Slightly enlarge the combatants and cap their width to the scene height,
@@ -187,7 +190,7 @@ function Standee({
     zIndex: marked || selected ? 70 : spot.z,
   };
   return (
-    <div className={frame} style={style}>
+    <div className={unit.colossus ? `${frame} colossus-standee` : frame} style={style}>
       {inner}
       {onClick ? (
         <button
@@ -210,6 +213,7 @@ function Chip({
   selected,
   onClick,
   nameFallen,
+  showResources,
 }: {
   unit: FormationUnit;
   side: "ally" | "enemy";
@@ -218,6 +222,7 @@ function Chip({
   selected: boolean;
   onClick?: () => void;
   nameFallen?: boolean;
+  showResources?: boolean;
 }) {
   const enemy = side === "enemy";
   const effects = effectsFor(unit, company);
@@ -227,6 +232,12 @@ function Chip({
         {unit.slot}
       </span>
       <p className={`break-words text-center text-[9px] font-semibold leading-tight ${unit.alive || nameFallen ? "" : "opacity-50 line-through"}`}>{unit.alive || nameFallen ? unit.name : "Down"}</p>
+      {showResources && !enemy && unit.alive ? (
+        <div className="mt-0.5 text-center text-[9px] leading-tight tabular-nums">
+          <p className="text-emerald-200" title="Current and maximum HP">{unit.hp}/{unit.maxHp}</p>
+          <p className="text-sky-200" title="Current and maximum MP">{unit.mana}/{unit.maxMana}</p>
+        </div>
+      ) : null}
       {unit.badge ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-primary">{unit.badge}</p> : null}
       {unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
       {effects ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
@@ -310,7 +321,7 @@ export function Formation({
   relicTray?: ReactNode;
   agonyCards?: CardInst[];
   round?: number;
-  scene?: "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
+  scene?: "colossus" | "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
   drawCount?: number;
   discardCount?: number;
   exhaustedCount?: number;
@@ -331,7 +342,7 @@ export function Formation({
     <div className="relative z-0 isolate mx-auto flex h-full min-h-0 w-full flex-col">
       <div className="battle-stage relative min-h-0 w-full flex-1 overflow-hidden rounded-xl border border-border shadow-[0_16px_48px_rgba(0,0,0,0.4)]" data-scene={scene}>
         <img
-          src={publicAsset(scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg")}
+          src={publicAsset(scene === "colossus" ? "/battle/colossus-courtyard.svg" : scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg")}
           alt=""
           className={`absolute inset-0 h-full w-full object-cover ${scene === "spire" ? "object-[center_63%]" : scene.startsWith("undead") ? "object-[center_62%]" : "object-[center_55%]"} ${scene === "goblin" ? "saturate-125 hue-rotate-15" : ""}`}
         />
@@ -423,6 +434,7 @@ export function Formation({
               key={unit.id}
               unit={unit}
               side="ally"
+              showResources={scene === "colossus"}
               company={allies}
               marked={unit.id === markedId}
               selected={unit.id === selectedId}

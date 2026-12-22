@@ -1,3 +1,6 @@
+import { COLOSSUS, colossusUnlocked, ELITE_UNLOCK, makeEliteBoss } from "@/game/eliteBoss";
+import { ColossusReference, ColossusRecord } from "./EliteBossScreen";
+import { ColossusModel } from "./ColossusModel";
 import { useState, type ReactNode } from "react";
 import { ASCENSION_CHALLENGES } from "@/game/ascension";
 import { ASCENSION_RULES } from "@/game/ascensionModifiers";
@@ -60,7 +63,7 @@ export function EnemyCodex() {
   const tree = profile?.runTree;
   const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
   const revealed = node && !node.hidden && (node.kind === "fight" || node.kind === "elite" || node.kind === "boss") ? node : undefined;
-  const [view, setView] = useState<"reference" | "run" | "encounter">(battle ? "encounter" : tree && source === "map" ? "run" : "reference");
+  const [view, setView] = useState<"reference" | "run" | "encounter" | "elite">(battle ? "encounter" : tree && source === "map" ? "run" : "reference");
   const [referenceFaction, setReferenceFaction] = useState<FactionId>(tree?.faction ?? faction);
   const [floor, setFloor] = useState<number | null>(null);
   const [elite, setElite] = useState(false);
@@ -68,7 +71,8 @@ export function EnemyCodex() {
   const [fighterId, setFighterId] = useState("");
   const [cardId, setCardId] = useState("");
   const live = view === "encounter" && Boolean(battle);
-  const thisRun = view !== "reference" && Boolean(tree);
+  const eliteView = view === "elite" || live && Boolean(battle?.eliteBossId);
+  const thisRun = !eliteView && view !== "reference" && Boolean(tree);
   const catalogsFaction = live ? tree?.faction ?? faction : thisRun ? tree!.faction : referenceFaction;
   const defaultFloor = revealed?.level ?? (floors.includes(tree?.currentLevel ?? 0) ? tree!.currentLevel : 1);
   const pickedFloor = floor ?? (thisRun ? defaultFloor : 1);
@@ -76,16 +80,16 @@ export function EnemyCodex() {
   const kind = currentFloor ? revealed.kind : pickedFloor === 10 ? "boss" : elite && pickedFloor >= 4 ? "elite" : "fight";
   const level = live ? battle!.level : thisRun ? profile!.campaignLevel : 1;
   const context = encounterContext(catalogsFaction, level, { level: pickedFloor, kind }, 1, true);
-  const ascension = live ? battle!.ascensionLevel : tree?.ascensionLevel;
-  const mode = { level: ascension, rank: tree?.ascensionDeck?.rank };
-  const roster = live ? battle!.enemies : ENEMY_CATALOG[catalogsFaction](level, context.room).map((unit) => tuneEncounterEnemy(unit, context));
+  const ascension = eliteView ? undefined : live ? battle!.ascensionLevel : tree?.ascensionLevel;
+  const mode = { level: ascension, rank: eliteView ? undefined : tree?.ascensionDeck?.rank };
+  const roster = live ? battle!.enemies : eliteView ? [makeEliteBoss(COLOSSUS.id)] : ENEMY_CATALOG[catalogsFaction](level, context.room).map((unit) => tuneEncounterEnemy(unit, context));
   const enemy = roster.find((unit) => unit.id === enemyId) ?? roster[0];
   const fighters = live ? battle!.allies.filter((unit) => unit.classId && !unit.raisedFromId)
     : profile?.fighters.filter((fighter) => fighter.slot != null).map((fighter) => ({
       ...allyFromFighter(fighter, profile.campaignLevel), relicRanks: ascension ? undefined : relicRanks(profile),
     })) ?? [];
   const fighter = fighters.find((unit) => unit.id === fighterId) ?? fighters[0];
-  const deck = tree?.ascensionDeck?.cards ?? profile?.deck ?? [];
+  const deck = (eliteView ? profile?.deck : tree?.ascensionDeck?.cards ?? profile?.deck) ?? [];
   const abilities = enemy ? enemyAbilities(enemy, catalogsFaction, level, live) : [];
   const wielder = live && enemy?.alive && battle?.agony?.wielderId === enemy.id;
   const switchView = (next: typeof view) => {
@@ -98,13 +102,18 @@ export function EnemyCodex() {
   return (
     <div className="mt-4 space-y-4">
       <nav aria-label="Enemy information" className="flex flex-wrap gap-2">
-        {([["reference", "Reference", true], ["run", "This Run", Boolean(tree)], ["encounter", "Active Encounter", Boolean(battle)]] as const).filter((entry) => entry[2]).map(([id, label]) => (
+        {([["reference", "Reference", true], ["elite", "Elite Bosses", true], ["run", "This Run", Boolean(tree)], ["encounter", "Active Encounter", Boolean(battle)]] as const).filter((entry) => entry[2]).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={view === id} onClick={() => switchView(id)}
             className={`min-h-11 rounded-lg border px-3 text-sm ${view === id ? "border-primary bg-surface-2 text-primary" : "border-border bg-surface"}`}>{label}</button>
         ))}
       </nav>
 
-      <section className={panel} aria-label="Enemy selection">
+      {eliteView && <section className={panel} aria-label="Elite Bosses">
+        <ColossusReference profile={profile} />
+        <p className="mt-2 text-sm text-primary">{profile && colossusUnlocked(profile) ? "Unlocked" : ELITE_UNLOCK}</p>
+        {profile && <ColossusRecord profile={profile} />}
+      </section>}
+      {!eliteView && <section className={panel} aria-label="Enemy selection">
         <div className="grid gap-3 sm:grid-cols-2">
           {view === "reference" ? (
             <label className="space-y-1 text-sm">Faction
@@ -151,15 +160,15 @@ export function EnemyCodex() {
             </ul>
           </details>
         ) : null}
-      </section>
+      </section>}
 
       {enemy && (
         <>
           <section className={`${panel} space-y-3`} aria-labelledby="enemy-profile">
             <div className="flex min-w-0 items-center gap-4">
-              <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2"><MedievalFigure id={enemy.portrait} name={enemy.name} moving={false} /></div>
+              <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2">{eliteView ? <ColossusModel defeated={!enemy.alive} /> : <MedievalFigure id={enemy.portrait} name={enemy.name} moving={false} />}</div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-primary">{FACTION_NAMES[catalogsFaction]} · {enemyClass(enemy)} · Faction level {FACTION_LEVEL[catalogsFaction]}</p>
+                <p className="text-xs font-medium text-primary">{eliteView ? live ? `Elite Boss · Round ${battle!.round}` : "Elite Boss" : `${FACTION_NAMES[catalogsFaction]} · ${enemyClass(enemy)} · Faction level ${FACTION_LEVEL[catalogsFaction]}`}</p>
                 <h2 id="enemy-profile" className="break-words font-display text-2xl">{enemy.name}</h2>
                 <p className="text-sm text-muted">{enemy.subtitle}</p>
               </div>
@@ -203,7 +212,7 @@ export function EnemyCodex() {
           <section className={`${panel} space-y-3`} aria-labelledby="enemy-comparison">
             <h2 id="enemy-comparison" className="font-display text-2xl">Comparison</h2>
             {fighter ? <>
-              <p className="text-sm text-muted">{ascension ? `Ascension ${ascension} · Relics inactive · Temporary deck` : "Standard · Current deck, equipment and earned relics"}</p>
+              <p className="text-sm text-muted">{ascension ? `Ascension ${ascension} · Relics inactive · Temporary deck` : eliteView ? "Elite Boss · Permanent deck, equipment and earned relics" : "Standard · Current deck, equipment and earned relics"}</p>
               {view === "reference" && <p className="text-xs text-muted">Compares the company in its current mode against the selected reference enemy.</p>}
               <label className="block space-y-1 text-sm">Fighter
                 <select className={selectStyle} value={fighter.id} onChange={(event) => { setFighterId(event.target.value); setCardId(""); }}>
@@ -281,10 +290,10 @@ function FighterComparison({ fighter, enemy, live, mode, deck, cardId, setCardId
         ["Potential linked healing / card", format(result.damage.linkedHealing)],
         ["Potential linked healing / mana", result.mana ? format(result.damage.linkedHealing / result.mana) : "No mana cost"],
       ]} />}
-      {result.wind && <Metrics values={[
-        ["MP per application", format(result.wind.tick)],
-        ["Total potential MP restored", format(result.wind.tick * result.wind.applications)],
-        ["Potential net MP", format(result.wind.tick * result.wind.applications - result.mana)],
+      {result.restoration && <Metrics values={[
+        ["MP per application", format(result.restoration.tick)],
+        ["Total potential MP restored", format(result.restoration.tick * result.restoration.applications)],
+        ["Potential net MP", format(result.restoration.tick * result.restoration.applications - result.mana)],
       ]} />}
       {result.transfer && <Metrics values={[
         ["Maximum HP offered", format(result.transfer.payable)],

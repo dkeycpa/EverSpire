@@ -1,3 +1,4 @@
+import { readEliteBattle, readEliteRecords } from "./eliteBoss";
 import { readEnemyLedger } from "./enemyLedger";
 import { preserveDealerOwnership } from "./relics";
 import { ascensionCardOffers, eligibleAscensionCards, normalizeAscensionDeck } from "./ascensionDeck";
@@ -348,7 +349,7 @@ function asCard(value: unknown): CardInst | null {
   if (typeof raw.uid !== "string" || !isCardKind(kind)) return null;
   const no = typeof raw.no === "number" && raw.no >= 1 ? Math.floor(raw.no) : 0;
   const safeRank = Number.isSafeInteger(rank) && rank >= 1 ? rank : 1;
-  const retiredRank = kind === "resurrect" || kind === "piercing-wind"
+  const retiredRank = kind === "resurrect" || kind === "piercing-wind" || kind === "old-toby"
     ? Math.max(safeRank, typeof raw.retiredRank === "number" && Number.isSafeInteger(raw.retiredRank) ? raw.retiredRank : 1) : 1;
   return { uid: raw.uid, kind, rank: cardRankForKind(kind, safeRank), no, ...(retiredRank > 1 ? { retiredRank } : {}) };
 }
@@ -443,6 +444,8 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     nextCard,
     fightLog: Array.isArray(raw.fightLog) ? raw.fightLog.filter((line): line is string => typeof line === "string") : [],
     fightRecords,
+    eliteBattle: readEliteBattle(raw.eliteBattle),
+    eliteRecords: readEliteRecords(raw.eliteRecords),
     lastFightStats: asFightStats(raw.lastFightStats),
     completedRunStats: asFightStats(raw.completedRunStats),
     completedRoomStats: Array.isArray(raw.completedRoomStats) ? raw.completedRoomStats.flatMap((entry) => {

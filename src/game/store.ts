@@ -1,3 +1,4 @@
+import { colossusUnlocked, makeEliteBoss, type EliteBossId, type EliteOutcome } from "./eliteBoss";
 import { checkpointResources, currentMana, expeditionCommitted, readyExpeditionParty, restExpeditionParty, tonicRecovery, TONIC_NAMES, TONIC_PRICE, type TonicResource } from "./expeditionResources";
 import { emptyEnemyLedger, foldEnemyLedger } from "./enemyLedger";
 import { DEALER_COST, RELIC_REVIEW_ID, dealerOwned, preserveDealerOwnership, relicRanks } from "./relics";
@@ -8,7 +9,7 @@ import { cardUsableBy, isPlayableCard, POTION_RESTORE } from "./data";
 import { addAscensionCard, applyBurden, ASCENSION_STORE_CARD_PRICE, ascensionCardOffers, ascensionRemovalCost, canRemoveAscensionCard, eligibleAscensionCards, makeAscensionDeck } from "./ascensionDeck";
 import { ASCENSION_PLAYTEST, DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension, type AscensionSelection } from "./ascension";
 import { create } from "zustand";
-import { assignCard, dealHand, marchIn, setBatchAudio, setMuted, sfx, sfxAvatarAction, sfxForEvent, unlockAudio } from "./audio";
+import { assignCard, dealHand, marchIn, setBatchAudio, setMuted, sfx, sfxEliteStone, sfxAvatarAction, sfxForEvent, unlockAudio } from "./audio";
 import { foldStats } from "./stats";
 import { drawCards, shuffle, simulateRound } from "./combat";
 import { banditAttackDeck } from "./bandits";
@@ -54,6 +55,7 @@ import { loadSave, normalizeProfile, writeSave } from "./save";
 import type {
   Attribute,
   BattleState,
+  CardInst,
   CardKind,
   ClassId,
   Combatant,
@@ -189,7 +191,10 @@ type GameState = {
   removeCard: (kind: CardKind) => void;
   packPotion: (fighterId: string, id: PotionId) => void;
   unpackPotion: (fighterId: string, slot: 0 | 1) => void;
-  startBattle: () => void;
+  startBattle: (eliteBossId?: EliteBossId) => void;
+  openElitePrep: () => void;
+  closeElitePrep: () => void;
+  startEliteReview: (advanced?: boolean) => void;
   setAscensionSelection: (change: Partial<AscensionSelection>) => void;
   openRunMap: () => void;
   startAscension: (optional?: CardKind[]) => void;
@@ -332,6 +337,41 @@ function withHpForPoints(fighter: Fighter, previous: Fighter, ready: boolean): F
 }
 
 export const useGame = create<GameState>((set, get) => {
+  function checkpointElite(profile: Profile, battle: BattleState, changes: Partial<Profile> = {}, screen?: Screen) {
+    const state = get();
+    const profiles = state.profiles.map((entry) => entry.id === profile.id
+      ? touch(entry, { ...changes, eliteBattle: battle }) : entry);
+    try {
+      writeSave(profiles, state.activeId, state.muted, state.faction);
+    } catch {
+      set({ notice: "Could not save the encounter. Free browser storage and try again." });
+      return false;
+    }
+    set({ profiles, battle, ...(screen ? { screen } : {}), notice: null });
+    return true;
+  }
+
+  function finishElite(profile: Profile, battle: BattleState, result: EliteOutcome) {
+    const id = battle.eliteBossId;
+    if (!id || profile.eliteBattle?.outcome) return;
+    const record = profile.eliteRecords?.[id] ?? { attempts: 1, victories: 0 };
+    const victory = result === "victory";
+    const hp = battle.enemies.find((unit) => unit.eliteBossId === id)?.hp ?? 0;
+    const updated = {
+      ...record, latest: result,
+      victories: record.victories + Number(victory),
+      firstVictory: victory ? record.firstVictory ?? Date.now() : record.firstVictory,
+      fewestRounds: victory ? Math.min(record.fewestRounds ?? battle.round, battle.round) : record.fewestRounds,
+      bestDefeatHp: result === "defeat" ? Math.min(record.bestDefeatHp ?? hp, hp) : record.bestDefeatHp,
+    };
+    const phase = victory ? "victory" : "defeat";
+    const done = checkpointElite(profile, {
+      ...battle, phase, eliteOutcome: result, dealerActive: false,
+      outcome: { kind: phase, credits: 0, tonic: false, ascended: false, penalty: 0, stolen: 0, pilfered: 0, prize: "", xp: "" },
+    }, { eliteRecords: { ...profile.eliteRecords, [id]: updated } });
+    if (done && result !== "abandoned") sfx(victory ? "win" : "lose");
+  }
+
   function saveDealer(profile: Profile, charged: boolean, credits = profile.credits) {
     const state = get();
     const profiles = state.profiles.map((entry) => entry.id === profile.id
@@ -406,6 +446,10 @@ export const useGame = create<GameState>((set, get) => {
         },
       });
       dealHand(folded.drawn.length);
+      return;
+    }
+    if (battle.eliteBossId) {
+      finishElite(profile, battle, !enemiesAlive && alliesAlive ? "victory" : "defeat");
       return;
     }
     if (!enemiesAlive && alliesAlive) {
@@ -615,14 +659,17 @@ export const useGame = create<GameState>((set, get) => {
       if (state.screen !== "battle" || !profile || !dealerOwned(profile) || !profile.dealer?.charged
         || !battle || battle.ascensionLevel || battle.phase !== "assign" || battle.dealerActive || battle.outcome) return;
       const extra = drawCards(battle.draw, battle.discard, 1);
-      if (!saveDealer(profile, false)) return;
-      set({
-        battle: {
+      const nextBattle = {
           ...battle, dealerActive: true, draw: extra.draw, discard: extra.discard,
           hand: [...battle.hand, ...extra.drawn], confirmEnd: false,
           log: [...battle.log, "Dealer is active. Draw one additional card this battle."],
-        },
-      });
+      };
+      if (battle.eliteBossId) {
+        if (!checkpointElite(profile, nextBattle, { dealer: { owned: true, charged: false } })) return;
+      } else {
+        if (!saveDealer(profile, false)) return;
+        set({ battle: nextBattle });
+      }
       if (extra.drawn.length) dealHand(extra.drawn.length);
     },
 
@@ -705,7 +752,7 @@ export const useGame = create<GameState>((set, get) => {
         ? get().profiles.map((entry) => entry.id === id ? touch(entry, { runTree: undefined }) : entry)
         : get().profiles;
       const front = profile.fighters.find((fighter) => fighter.slot === 1) ?? profile.fighters[0];
-      set({ profiles, activeId: id, faction: tree?.faction ?? get().faction, screen, battle: null, notice: null, task: "none", selectedFighterId: front?.id ?? null });
+      set({ profiles, activeId: id, faction: tree?.faction ?? get().faction, screen: profile.eliteBattle ? "battle" : screen, battle: profile.eliteBattle ?? null, notice: null, task: "none", selectedFighterId: front?.id ?? null });
       try {
         writeSave(get().profiles, id, get().muted, get().faction);
       } catch {
@@ -721,11 +768,11 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     goHome: () => {
-      if (get().battle && !get().battle?.outcome) return;
+      if (get().battle && !get().battle?.outcome && (!get().battle?.eliteBossId || get().battle?.phase !== "assign")) return;
       set({ screen: "home", battle: null, task: "none", notice: null });
     },
     openCodex: () => {
-      if (get().screen === "battle" && get().battle?.phase !== "assign") return;
+      if (get().screen === "battle" && get().battle?.phase !== "assign" && !get().battle?.outcome) return;
       const screen = get().screen;
       set({ codexReturn: screen === "codex" ? get().codexReturn : screen, screen: "codex" });
     },
@@ -1466,7 +1513,7 @@ export const useGame = create<GameState>((set, get) => {
 
     equipGear: (fighterId, slot, itemId) => {
       const profile = activeProfile(get());
-      if (!profile || !["camp", "map"].includes(get().screen) || get().battle) return;
+      if (!profile || !["camp", "map", "elite-prep"].includes(get().screen) || get().battle) return;
       const fighter = profile.fighters.find((entry) => entry.id === fighterId);
       if (!fighter) return;
       const stash = [...(profile.itemStash ?? [])];
@@ -1658,15 +1705,59 @@ export const useGame = create<GameState>((set, get) => {
       set({ notice: `${item.name} equipped by ${fighter.name} for ${cost} credits.` });
     },
 
-    startBattle: () => {
+    openElitePrep: () => {
+      const profile = activeProfile(get());
+      if (get().screen !== "camp" || get().task !== "legends" || !profile || profile.eliteBattle
+        || expeditionCommitted(profile.runTree) || profile.bossReward && !profile.bossReward.claimed) return;
+      set({ screen: "elite-prep", notice: null });
+    },
+    closeElitePrep: () => {
+      if (get().screen === "elite-prep") set({ screen: "camp", task: "legends", notice: null });
+    },
+    startEliteReview: (advanced = false) => {
+      if (!ASCENSION_PLAYTEST || get().screen !== "home") return;
+      const id = advanced ? "private-colossus-veterans" : "private-colossus-review";
+      const saved = get().profiles.find((entry) => entry.id === id);
+      if (!saved) {
+        const level = advanced ? 5 : 2;
+        const equipment = [
+          { weapon: "ironwatch-broadsword", chest: "ironwatch-plate" },
+          { weapon: "everglade-shortbow" },
+          { weapon: "starweave-ash-staff", feet: "starweave-slippers" },
+          { weapon: "wood-hammer" },
+        ];
+        const fighters = (["warrior", "ranger", "wizard", "cleric"] as const).map((classId, index) => ({
+          id: crypto.randomUUID(), classId, name: CLASSES[classId].name, slot: index + 1,
+          level, hp: 500, equipment: equipment[index],
+          points: { ...suggestedAllocation(classId), ...(advanced ? { stamina: 15, focus: 7 } : {}) },
+          backpack: index === 0 ? ["heal", null] : index === 2 ? ["mana-juice", null] : [null, null],
+        }));
+        const kinds: CardInst["kind"][] = ["melee", "melee", "ranged", "ranged", "ranged", "block", "block", "taunt", "mend", "mend", "old-toby", "scorching-wave"];
+        const deck = kinds.map((kind, index) => ({ uid: crypto.randomUUID(), kind, rank: canUpgradeCard(kind) ? level : 1, no: index + 1 }));
+        const profile = normalizeProfile({
+          id, name: advanced ? "Colossus Veterans" : "Colossus Review", setup: "ready", credits: 350, fighters, deck,
+          ascension: { progress: { computer: { standardCleared: true, highestCompleted: 0 } } },
+        }, "computer");
+        if (!profile) return;
+        persist(set, get, [profile, ...get().profiles], id);
+      }
+      get().openProfile(id);
+      if (get().screen === "camp") {
+        set({ task: "legends" });
+        get().openElitePrep();
+      }
+    },
+    startBattle: (eliteBossId) => {
       const profile = activeProfile(get());
       if (!profile || profile.setup !== "ready" || get().battle) return;
-      const tree = profile.runTree;
+      if (eliteBossId && (get().screen !== "elite-prep" || !colossusUnlocked(profile)
+        || expeditionCommitted(profile.runTree) || profile.eliteBattle)) return;
+      const tree = eliteBossId ? undefined : profile.runTree;
       const activeRunNode = tree?.nodes.find((node) => node.id === tree.currentNodeId);
       if (tree?.standardGearReward?.length || (activeRunNode && tree?.completedNodeIds.includes(activeRunNode.id))) return;
       if (tree?.ascensionLevel && (!tree.ascensionDeck || get().screen !== "map" || tree.ascensionReward
         || !activeRunNode || !["fight", "elite", "boss"].includes(activeRunNode.kind))) return;
-      const field = profile.fighters.filter((fighter) => fighter.slot != null);
+      const field = (eliteBossId ? readyExpeditionParty(profile.fighters) : profile.fighters).filter((fighter) => fighter.slot != null);
       if (field.length !== PARTY_SIZE) {
         set({ notice: "Choose four to enter the room." });
         return;
@@ -1682,13 +1773,14 @@ export const useGame = create<GameState>((set, get) => {
       const { room: battleRoom, enemyAttackMultiplier, enemyHpMultiplier } = context;
       const activeRelics = tree?.ascensionLevel ? undefined : relicRanks(profile);
       const battle: BattleState = {
+        eliteBossId,
         ascensionLevel: tree?.ascensionLevel,
         level: profile.campaignLevel,
         room: battleRoom,
         enemyAttackMultiplier,
         enemyHpMultiplier,
         allies: field.map((fighter) => ({ ...allyFromFighter(fighter, profile.campaignLevel), relicRanks: activeRelics })),
-        enemies: dealBanditDecks(makeEncounter(context.level, context.room, context.faction)
+        enemies: eliteBossId ? [makeEliteBoss(eliteBossId)] : dealBanditDecks(makeEncounter(context.level, context.room, context.faction)
           .map((enemy) => tuneEncounterEnemy(enemy, context))),
         draw: piled.draw,
         discard: piled.discard,
@@ -1716,6 +1808,18 @@ export const useGame = create<GameState>((set, get) => {
         resolvedEnemies: null,
       };
       if (ascensionModifiers(battle.ascensionLevel).agony) battle.agony = designateAgonyWielder(battle.enemies);
+      if (eliteBossId) {
+        const previous = profile.eliteRecords?.[eliteBossId] ?? { attempts: 0, victories: 0 };
+        const started = checkpointElite(profile, {
+          ...battle, room: 1, enemyAttackMultiplier: 1, enemyHpMultiplier: 1,
+          eliteCardStats: {}, eliteEnemyLedger: foldEnemyLedger(emptyEnemyLedger(), battle.enemies, []),
+        }, { eliteRecords: { ...profile.eliteRecords, [eliteBossId]: { ...previous, attempts: previous.attempts + 1 } } }, "battle");
+        if (started) {
+          if (previous.attempts === 0) sfxEliteStone("awaken");
+          dealHand(piled.drawn.length);
+        }
+        return;
+      }
       const enemyLedger = foldEnemyLedger(profile.enemyLedger ?? emptyEnemyLedger(Boolean(tree || profile.wins || profile.losses)), battle.enemies, []);
       persist(set, get, get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fightLog: [], enemyLedger }) : entry));
       set({ screen: "battle", battle, task: "none", notice: null });
@@ -1749,7 +1853,7 @@ export const useGame = create<GameState>((set, get) => {
         set({ notice: `${ally.name} cannot use ${CARD_INFO[card.kind].name}.` });
         return;
       }
-      const rank = combatCardRank(card, ally.characterLevel ?? 1, activeProfile(get())?.runTree?.ascensionDeck?.rank);
+      const rank = combatCardRank(card, ally.characterLevel ?? 1, battle.eliteBossId ? undefined : activeProfile(get())?.runTree?.ascensionDeck?.rank);
       const cost = cardManaCost(card.kind, rank);
       if (cost != null && cost > 0 && ally.mana < cost) {
         set({ notice: "Not enough mana." });
@@ -1983,7 +2087,7 @@ export const useGame = create<GameState>((set, get) => {
         battle.gifts ?? {},
         battle.enemyAttackMultiplier ?? 1,
         battle.enemyHpMultiplier ?? 1,
-        profile?.runTree?.ascensionDeck?.rank,
+        battle.eliteBossId ? undefined : profile?.runTree?.ascensionDeck?.rank,
         battle.ascensionLevel,
         battle.agony,
       );
@@ -1992,18 +2096,29 @@ export const useGame = create<GameState>((set, get) => {
       const fightStats = addFightStats(battle.fightStats, tally.stats);
       const log = [...battle.log, `Round ${battle.round}.`];
       let defeatPenalty: number | undefined;
+      const consumedBackpacks = (fighters: Fighter[]) => fighters.map((fighter) => {
+        const used = sim.consumed.filter((item) => item.fighterId === fighter.id);
+        if (used.length === 0) return fighter;
+        const backpack = [fighter.backpack?.[0] ?? null, fighter.backpack?.[1] ?? null] as Fighter["backpack"];
+        for (const item of used) backpack[item.slot] = null;
+        return { ...fighter, backpack };
+      });
+      if (battle.eliteBossId && profile) {
+        const started = checkpointElite(profile, {
+          ...battle, allies: sim.startAllies, confirmEnd: false, phase: "playback",
+          queue, cursor: 0, flashId: null, resolvedAllies: sim.allies, resolvedEnemies: sim.enemies,
+          log, fightStats, statsAlive: tally.alive,
+          eliteCardStats: foldStats(battle.eliteCardStats ?? {}, sim.plays),
+          eliteEnemyLedger: foldEnemyLedger(battle.eliteEnemyLedger ?? emptyEnemyLedger(), sim.enemies, sim.events),
+        }, { fighters: consumedBackpacks(profile.fighters) });
+        if (started && queue.length === 0) finishIfReady();
+        return;
+      }
       if (profile) {
         const profiles = get().profiles.map((entry) => {
           if (entry.id !== profile.id) return entry;
-          const fighters = checkpointResources(entry.fighters, sim.allies).map((fighter) => {
-            const used = sim.consumed.filter((item) => item.fighterId === fighter.id);
-            if (used.length === 0) return fighter;
-            const backpack = [fighter.backpack?.[0] ?? null, fighter.backpack?.[1] ?? null] as Fighter["backpack"];
-            for (const item of used) backpack[item.slot] = null;
-            return { ...fighter, backpack };
-          });
           const resolved = touch(entry, {
-            fighters,
+            fighters: consumedBackpacks(checkpointResources(entry.fighters, sim.allies)),
             credits: Math.max(0, entry.credits - sim.pilfered),
             cardStats: profile.runTree?.ascensionLevel || !sim.plays.length ? entry.cardStats : foldStats(entry.cardStats, sim.plays),
             enemyLedger: foldEnemyLedger(entry.enemyLedger ?? emptyEnemyLedger(true), sim.enemies, sim.events),
@@ -2105,13 +2220,15 @@ export const useGame = create<GameState>((set, get) => {
       };
       set({ battle: next });
       const actor = event.sourceId ? [...battle.allies, ...battle.enemies].find((unit) => unit.id === event.sourceId) : undefined;
-      if (event.avatarAction && (actor?.classId || actor?.bandit || actor?.goblin || actor?.undead || actor?.portrait)) {
+      if (event.eliteCue || event.eliteAction) {
+        sfxEliteStone(event.eliteCue ?? event.eliteAction!);
+      } else if (event.avatarAction && (actor?.classId || actor?.bandit || actor?.goblin || actor?.undead || actor?.portrait)) {
         const speaker = actor.goblin ? actor.portrait : actor.bandit ? actor.name.toLowerCase().replaceAll(" ", "-") : actor.classId === "shamon" ? "shaman" : actor.classId ?? actor.portrait ?? "";
         sfxAvatarAction(event.avatarAction, speaker);
       } else if (event.kind !== "recover") sfxForEvent(event.kind, event.attackSound);
       // Let a final exceptional effect show its result before switching screens.
       const exceptional = [event.damageOutcome, event.healingOutcome].some((outcome) => outcome && outcome.tier !== "normal");
-      if (next.cursor >= next.queue.length && batch.length === 1 && !exceptional && event.avatarAction !== "scorch" && event.agony?.kind !== "impact") finishIfReady();
+      if (next.cursor >= next.queue.length && batch.length === 1 && !exceptional && event.avatarAction !== "scorch" && event.agony?.kind !== "impact" && !next.eliteBossId) finishIfReady();
     },
 
     skip: () => {
@@ -2135,6 +2252,10 @@ export const useGame = create<GameState>((set, get) => {
       const battle = get().battle;
       const profile = activeProfile(get());
       if (!battle || !profile || battle.phase !== "assign") return;
+      if (battle.eliteBossId) {
+        finishElite(profile, battle, "abandoned");
+        return;
+      }
       const fighters = profile.fighters.map((fighter) => {
         const unit = battle.allies.find((ally) => ally.id === fighter.id);
         if (!unit) return fighter;
@@ -2158,6 +2279,18 @@ export const useGame = create<GameState>((set, get) => {
     continueAfterBattle: () => {
       const battle = get().battle;
       const profile = activeProfile(get());
+      if (battle?.eliteBossId && battle.outcome && profile) {
+        const state = get();
+        const profiles = state.profiles.map((entry) => entry.id === profile.id ? touch(entry, { eliteBattle: undefined }) : entry);
+        try {
+          writeSave(profiles, state.activeId, state.muted, state.faction);
+        } catch {
+          set({ notice: "Could not save the completed encounter." });
+          return;
+        }
+        set({ profiles, battle: null, screen: "camp", task: "legends", notice: null });
+        return;
+      }
       if (battle?.outcome?.kind === "defeat") {
         set({ battle: null, screen: "camp", task: "none", notice: null });
         return;
@@ -2222,3 +2355,17 @@ function dealBanditDecks(enemies: Combatant[]): Combatant[] {
 export function useProfile(): Profile | null {
   return useGame((state) => state.profiles.find((profile) => profile.id === state.activeId) ?? null);
 }
+
+// Persist assignment changes, animation cursor and hand transitions without replaying combat.
+useGame.subscribe((state) => {
+  const battle = state.battle;
+  const profile = activeProfile(state);
+  if (!battle?.eliteBossId || !profile?.eliteBattle || battle === profile.eliteBattle) return;
+  const profiles = state.profiles.map((entry) => entry.id === profile.id ? { ...entry, eliteBattle: battle } : entry);
+  try {
+    writeSave(profiles, state.activeId, state.muted, state.faction);
+    useGame.setState({ profiles });
+  } catch {
+    if (!state.notice) useGame.setState({ notice: "Could not save the current encounter position." });
+  }
+});

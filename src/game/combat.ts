@@ -1,9 +1,10 @@
+import { eliteAction, eliteAttackPower, elitePhase } from "./eliteBoss";
 import { ailmentDamage, enemyResult, trackAilment } from "./enemyLedger";
 import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from "./combatOutcomes";
 import { passiveRelicRecovery } from "./relics";
 import { countAgonyAttack, type AgonyState } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue, type AscensionModifiers } from "./ascensionModifiers";
-import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, scaledEffect, scaledMana, underlyingManaRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
+import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, oldTobyRecovery, scaledMana, underlyingManaRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
 import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_INVOKE_INFECTION_CHANCE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
@@ -421,6 +422,10 @@ function resolveAlly(
     const start = events.length;
     const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, "grappling", rank), "grappling", "melee");
     if (events.slice(start).some((event) => event.missed) || !target.alive) return stolen;
+    if (target.eliteBossId) {
+      events.push({ kind: "info", text: "Ancient Stone resists Grappling.", targetId: target.id, updates: [] });
+      return stolen;
+    }
     target.stunned = true;
     const boss = isBossCorpse(target);
     const blockedByRoot = target.rooted || living(enemies).some((unit) => unit.id !== target.id && unit.slot < target.slot && unit.rooted);
@@ -466,6 +471,10 @@ function resolveAlly(
     }
     const target = rangedAim(actor, enemies, aims[actor.id]).target;
     if (!target) return 0;
+    if (target.eliteBossId) {
+      events.push({ kind: "info", text: "Ancient Stone resists Root.", targetId: target.id, updates: [snap(actor)] });
+      return 0;
+    }
     target.rooted = true;
     events.push({
       kind: "info",
@@ -636,18 +645,9 @@ function resolveAlly(
     return 0;
   }
   if (card.kind === "old-toby") {
-    if (actor.cast <= 0) {
-      events.push({
-        kind: "info",
-        text: `${actor.name} calls on Old Toby, but Wisdom grants no mana.`,
-        sourceId: actor.id,
-        updates: [snap(actor)],
-      });
-      return 0;
-    }
-    if (!payMana(actor, scaledMana(MANA_COST["old-toby"], rank), events, "Old Toby")) return 0;
+    const { installment, followups } = oldTobyRecovery(actor);
     const pool = living(allies);
-    const chosen = isCaster(actor.classId) && gifts[actor.id] ? pool.find((unit) => unit.id === gifts[actor.id]) : undefined;
+    const chosen = followups > 0 && gifts[actor.id] ? pool.find((unit) => unit.id === gifts[actor.id]) : undefined;
     const target = chosen ?? actor;
     if (!target.alive) {
       events.push({
@@ -658,21 +658,20 @@ function resolveAlly(
       });
       return 0;
     }
-    const gift = scaledEffect(actor.cast, rank);
-    const gained = grantFlatMana(target, gift);
-    const linger = isCaster(actor.classId);
-    if (linger) {
-      target.tobyEchoes = [...(target.tobyEchoes ?? []), { left: 3, amount: gift, classId: actor.classId ?? undefined, rank: printed, no: card.no }];
+    const gained = grantFlatMana(target, installment);
+    if (followups > 0 && installment > 0) {
+      target.tobyEchoes = [...(target.tobyEchoes ?? []), { left: followups, amount: installment, classId: actor.classId ?? undefined, rank: printed, no: card.no }];
     }
     const who = target.id === actor.id ? "" : ` for ${target.name}`;
-    const again = linger ? " It returns at the start of the next three turns." : "";
+    const again = followups > 0 && installment > 0 ? ` It returns at the start of the next ${followups} turns.` : "";
     events.push({
       kind: "recover",
       avatarAction: "oldToby",
       text:
         gained > 0
           ? `${actor.name} invokes Old Toby${who} and draws back ${gained} mana.${again}`
-          : `${target.id === actor.id ? actor.name : target.name} is already full of mana.${again}`,
+          : installment <= 0 ? `${actor.name} has no underlying mana recovery for Old Toby.`
+            : `${target.id === actor.id ? actor.name : target.name} is already full of mana.${again}`,
       sourceId: actor.id,
       targetId: target.id,
       amount: gained,
@@ -1039,6 +1038,10 @@ function drinkPotion(
     return false;
   }
   if (!payMana(actor, cost, events, "Sleep")) return false;
+  if (target.eliteBossId) {
+    events.push({ kind: "magic", text: "Ancient Stone resists Sleep.", sourceId: actor.id, targetId: target.id, updates: [snap(actor)] });
+    return true;
+  }
   target.asleep = 2;
   events.push({
     kind: "magic",
@@ -1853,6 +1856,26 @@ function carryBarrier(allies: Combatant[], events: CombatEvent[]) {
   });
 }
 
+/** Insert phase announcements after complete presentation beats, without changing card resolution. */
+function withElitePhaseCues(events: CombatEvent[], enemies: Combatant[]): CombatEvent[] {
+  const boss = enemies.find((enemy) => enemy.eliteBossId);
+  if (!boss) return events;
+  let phase = elitePhase(boss);
+  let nextPhase = phase;
+  const playback: CombatEvent[] = [];
+  for (const [index, event] of events.entries()) {
+    playback.push(event);
+    const update = event.updates.find((entry) => entry.id === boss.id);
+    if (update?.alive) nextPhase = elitePhase({ ...boss, hp: update.hp });
+    if (update && !update.alive) nextPhase = phase;
+    if (!events[index + 1]?.withPreviousHit && phase !== nextPhase) {
+      phase = nextPhase;
+      playback.push({ kind: "info", eliteCue: "fracture", text: phase.message, targetId: boss.id, updates: [] });
+    }
+  }
+  return playback;
+}
+
 export function simulateRound(
   alliesIn: Combatant[],
   enemiesIn: Combatant[],
@@ -1943,7 +1966,7 @@ export function simulateRound(
       ally.stunned = false;
     }
     for (const ally of allies) delete ally.gustBonus;
-    return { agony, events, stolen, pilfered: purse.taken, allies, enemies, consumed, plays, startAllies };
+    return { agony, events: withElitePhaseCues(events, enemiesIn), stolen, pilfered: purse.taken, allies, enemies, consumed, plays, startAllies };
   };
 
   restoreMana(allies, events, modifiers.mpRecovery);
@@ -1987,7 +2010,7 @@ export function simulateRound(
     const start = events.length;
     stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, ascensionCardRank, modifiers);
     stripFallenMends(allies, events);
-    if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRank(action.card), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
+    if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRankForKind(action.card.kind, action.card.rank), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
   }
 
   if (round === 1) {
@@ -2022,7 +2045,7 @@ export function simulateRound(
     stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, ascensionCardRank, modifiers);
     if (target?.alive && target.stunned && events.slice(start).some((event) => event.targetId === target.id && event.kind === "info")) grappledTargets.add(target.id);
     stripFallenMends(allies, events);
-    if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRank(action.card), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
+    if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRankForKind(action.card.kind, action.card.rank), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
   }
 
   for (const fighterId of acting) {
@@ -2055,7 +2078,7 @@ export function simulateRound(
       plays.push({
         classId: actor.classId,
         kind: action.card.kind,
-        rank: cardRank(action.card),
+        rank: cardRankForKind(action.card.kind, action.card.rank),
         serial: action.card.no || 0,
         uses: 1,
         ...effectsSince(events, from),
@@ -2073,7 +2096,7 @@ export function simulateRound(
     plays.push({
       classId: actor.classId,
       kind: "taunt",
-      rank: cardRank(action.card),
+      rank: cardRankForKind(action.card.kind, action.card.rank),
       serial: action.card.no || 0,
       uses: 0,
       damage: 0,
@@ -2101,6 +2124,35 @@ export function simulateRound(
 
   for (const enemy of living(enemies)) {
     if (living(allies).length === 0) break;
+    if (enemy.eliteBossId) {
+      const attack = eliteAction(enemy.eliteBossId, round);
+      const target = closestFighter(allies, taunters);
+      const targets = attack.area ? living(allies) : target ? [target] : [];
+      if (targets.length) {
+        events.push({
+          kind: "info", eliteAction: attack.key, eliteCue: "windup", sourceId: enemy.id,
+          targetId: attack.area ? undefined : target?.id,
+          text: attack.area ? "The Colossus raises both fists." : `${enemy.name} aims ${attack.name} at ${target?.name}.`,
+          updates: [],
+        });
+      }
+      for (const [index, fighter] of targets.entries()) {
+        const start = events.length;
+        pushStrike(events, enemy, fighter, "melee", eliteAttackPower(enemy, attack.key), attack.name);
+        for (const event of events.slice(start)) {
+          event.eliteAction = attack.key;
+          if (index > 0) {
+            event.withPreviousHit = true;
+            for (const result of event.enemyResults ?? []) result.uses = 0;
+          }
+        }
+      }
+      if (eliteAction(enemy.eliteBossId, round + 1).area && living(allies).length) {
+        events.push({ kind: "info", eliteCue: "tremor", text: "The earth begins to tremble…", sourceId: enemy.id, updates: [] });
+      }
+      stripFallenMends(allies, events);
+      continue;
+    }
     if (enemy.stunned) {
       const tangled = enemy.tangled;
       enemy.stunned = false;

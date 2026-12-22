@@ -1,3 +1,6 @@
+import { COLOSSUS, colossusUnlocked, ELITE_UNLOCK } from "@/game/eliteBoss";
+import { ColossusModel } from "./ColossusModel";
+import { ColossusRecord } from "./EliteBossScreen";
 import * as Dialog from "@radix-ui/react-dialog";
 import { publicAsset } from "@/lib/public-asset";
 import { GhostButton, PrimaryButton } from "./ui";
@@ -11,6 +14,7 @@ export function HallOfLegends() {
   const task = useGame((state) => state.task);
   const setTask = useGame((state) => state.setTask);
   const charge = useGame((state) => state.chargeDealer);
+  const inspectElite = useGame((state) => state.openElitePrep);
   const notice = useGame((state) => state.notice);
   if (!profile) return null;
   const ranks = relicRanks(profile);
@@ -87,7 +91,17 @@ export function HallOfLegends() {
             </section>
             <section aria-labelledby="elite-boss-title" className="card-vendor-item mt-5">
               <h3 id="elite-boss-title" className="font-display text-lg">Elite Boss Encounters</h3>
-              <p className="text-sm text-[#d8b46e]">Coming Soon</p>
+              <div className="mt-2 flex items-center gap-3">
+                <div className="size-20 shrink-0 rounded-lg bg-black/30">
+                  <ColossusModel dormant={!profile.eliteRecords?.[COLOSSUS.id]?.firstVictory} />
+                </div>
+                <div>
+                  <h4 className="font-display text-lg">{COLOSSUS.name}</h4>
+                  {colossusUnlocked(profile) ? <p className="text-sm text-primary">Unlocked · Endurance</p> : <p className="text-sm text-muted">{ELITE_UNLOCK}</p>}
+                  <ColossusRecord profile={profile} />
+                </div>
+              </div>
+              <GhostButton type="button" className="mt-3" onClick={inspectElite}>Inspect the Colossus</GhostButton>
             </section>
           </div>
         </Dialog.Content>

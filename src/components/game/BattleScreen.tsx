@@ -1,3 +1,5 @@
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { COLOSSUS, eliteAction, elitePhase } from "@/game/eliteBoss";
 import { DexterityOdds } from "./DexterityOdds";
 import type { ResolvedCombatOutcome } from "@/game/combatOutcomes";
 import { CombatRelics } from "./RelicSymbols";
@@ -205,12 +207,15 @@ export function BattleScreen() {
   const aimSleep = useGame((state) => state.aimSleep);
   const clearAssign = useGame((state) => state.clearAssign);
   const commit = useGame((state) => state.commit);
+  const openCodex = useGame((state) => state.openCodex);
+  const saveAndExit = useGame((state) => state.goHome);
   const retreat = useGame((state) => state.retreat);
   const continueAfter = useGame((state) => state.continueAfterBattle);
   const claimFightGear = useGame((state) => state.claimFightGear);
   const faction = useGame((state) => state.faction);
-  const runNode = profile?.runTree?.nodes.find((node) => node.id === profile.runTree?.currentNodeId);
+  const runNode = battle?.eliteBossId ? undefined : profile?.runTree?.nodes.find((node) => node.id === profile.runTree?.currentNodeId);
   const isSpireBoss = faction === "computer" && (runNode?.kind === "boss" || (!profile?.runTree && battle?.room === 5));
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [steerId, setSteerId] = useState<string | null>(null);
@@ -290,7 +295,10 @@ export function BattleScreen() {
       skip();
       return;
     }
-    const delay = agonyEvent?.kind === "invoke" ? ASCENSION_RULES.agony.materializeMs + ASCENSION_RULES.agony.flightMs
+    const eliteBeat = displayed[0]?.eliteAction;
+    const windup = displayed[0]?.eliteCue === "windup";
+    const collapsed = battle.eliteBossId && displayed.some((event) => event.updates.some((unit) => unit.id === battle.eliteBossId && !unit.alive));
+    const delay = !reduced && collapsed ? 1050 : !reduced && windup ? eliteBeat === "fist" ? 275 : 545 : !reduced && eliteBeat && eliteBeat !== "fist" ? 680 : agonyEvent?.kind === "invoke" ? ASCENSION_RULES.agony.materializeMs + ASCENSION_RULES.agony.flightMs
       : agonyEvent?.kind === "target" || agonyEvent?.kind === "impact" ? 650
       : showingExceptional ? 620 : reduced ? 100 : 506;
     const id = window.setTimeout(() => advance(), delay);
@@ -299,9 +307,15 @@ export function BattleScreen() {
 
   if (!battle || !profile) return null;
   const modifiers = ascensionModifiers(battle.ascensionLevel);
+  const ascensionDeck = battle.eliteBossId ? undefined : profile.runTree?.ascensionDeck;
   const assigning = battle.phase === "assign";
   const events = playedEvents(battle);
   const playbackEvent = events[0];
+  const boss = battle.enemies.find((unit) => unit.eliteBossId);
+  const phase = boss ? elitePhase(boss) : undefined;
+  const upcoming = boss?.eliteBossId ? eliteAction(boss.eliteBossId, battle.round) : undefined;
+  const untilQuake = (COLOSSUS.cycle.length - (battle.round % COLOSSUS.cycle.length)) % COLOSSUS.cycle.length;
+  const tremor = playbackEvent?.eliteCue === "tremor";
   const sourceUnit = playbackEvent?.sourceId ? [...battle.allies, ...battle.enemies].find((unit) => unit.id === playbackEvent.sourceId) : undefined;
   const sourceText = playbackEvent?.text.toLowerCase() ?? "";
   const avatarAction = playbackEvent?.avatarAction
@@ -334,7 +348,7 @@ export function BattleScreen() {
     const motion = motionFor(unit.id);
     if (!tucked && !badge) return motion ? { ...unit, motion } : unit;
     let estimate: string | undefined;
-    const rank = card ? combatCardRank(card, unit.characterLevel ?? 1, profile.runTree?.ascensionDeck?.rank) : 1;
+    const rank = card ? combatCardRank(card, unit.characterLevel ?? 1, ascensionDeck?.rank) : 1;
     if (card?.kind === "block") {
       estimate = String(cardBarrierPower(unit, rank, modifiers.barrier));
     } else if (card && ["melee", "grappling", "backstab", "ranged", "take-blood", "scorching-wave", "mend"].includes(card.kind)) {
@@ -359,7 +373,7 @@ export function BattleScreen() {
   const focusedCard = battle.hand.find((entry) => entry.uid === battle.assignments[focusedActorId ?? ""]);
   const focusedPreview = focusedActor && focusedCard
     ? cardPreview(focusedActor, focusedCard.kind,
-      combatCardRank(focusedCard, focusedActor.characterLevel ?? 1, profile.runTree?.ascensionDeck?.rank), battle.ascensionLevel)
+      combatCardRank(focusedCard, focusedActor.characterLevel ?? 1, ascensionDeck?.rank), battle.ascensionLevel)
     : undefined;
   const blockTarget = assigning && !battle.selectedUid && focusedActor && focusedCard?.kind === "block"
     ? canWard(focusedActor.classId)
@@ -379,28 +393,52 @@ export function BattleScreen() {
   }
 
   return (
-    <main className="battle-screen flex h-[100dvh] w-full flex-col overflow-hidden px-3 py-2 sm:px-5">
+    <main className={`battle-screen flex h-[100dvh] w-full flex-col overflow-hidden px-3 py-2 sm:px-5 ${boss ? "colossus-battle" : ""}`}>
       <TopBar
-        onBack={assigning ? retreat : undefined}
-        backLabel={profile.runTree ? "Retreat to trail" : "Retreat"}
+        onBack={assigning ? boss ? () => setConfirmAbandon(true) : retreat : undefined}
+        backLabel={boss ? "Abandon" : profile.runTree ? "Retreat to trail" : "Retreat"}
         menu={[
+          ...(boss && assigning ? [
+            { id: "encounter-stats", label: "This Encounter", onClick: openCodex },
+            { id: "save-exit", label: "Save and exit", onClick: saveAndExit },
+          ] : []),
           { id: "briefing", label: "Briefing", onClick: () => setBriefingOpen(true) },
-          ...(profile.runTree?.ascensionDeck ? [{ id: "ascension-deck", label: "Ascension deck", onClick: () => setOpenPile("deck") }] : []),
+          ...(ascensionDeck ? [{ id: "ascension-deck", label: "Ascension deck", onClick: () => setOpenPile("deck") }] : []),
           { id: "log", label: "Battle log", onClick: () => setLogOpen(true) },
         ]}
       />
       <div className="battle-heading mt-1 flex flex-wrap items-end justify-between gap-1">
         <div>
           <h1 className="font-display text-xl sm:text-2xl">
-            {runNode ? `Room Level ${runNode.level} · ${runNode.kind === "boss" ? "Boss" : runNode.kind === "elite" ? "Elite" : "Fight"}` : `Level ${battle.level}, Room ${battle.room}`}
+            {boss ? boss.name : runNode ? `Room Level ${runNode.level} · ${runNode.kind === "boss" ? "Boss" : runNode.kind === "elite" ? "Elite" : "Fight"}` : `Level ${battle.level}, Room ${battle.room}`}
           </h1>
-          {profile.runTree?.ascensionLevel ? <p className="text-xs text-primary">{ASCENSION_LABEL} · Level {profile.runTree.ascensionLevel}</p> : null}
+          {battle.ascensionLevel ? <p className="text-xs text-primary">{ASCENSION_LABEL} · Level {battle.ascensionLevel}</p> : null}
           <p className="text-xs text-muted">
-            {runNode ? `${runNode.kind === "boss" ? "The summit stands before you" : runNode.kind === "elite" ? "An elite band blocks the route" : "A fight on the trail"} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}` : `${ROOM_NAMES[battle.room]} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}`}
+            {boss ? `${phase?.name} · Round ${battle.round}` : runNode ? `${runNode.kind === "boss" ? "The summit stands before you" : runNode.kind === "elite" ? "An elite band blocks the route" : "A fight on the trail"} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}` : `${ROOM_NAMES[battle.room]} · ${foeLine(faction, battle.level, battle.room, isSpireBoss)} · Round ${battle.round}`}
           </p>
         </div>
       </div>
       <div className="battle-notice"><Notice /></div>
+      {boss?.alive && <p className={`truncate text-xs ${upcoming?.area || tremor ? "font-bold text-amber-300" : "text-muted"}`} role="status">
+        {tremor ? "The earth begins to tremble…" : playbackEvent?.text === phase?.message && phase?.message ? phase.message
+          : playbackEvent?.eliteCue === "windup" ? playbackEvent.text
+          : upcoming?.area ? "Earthshatter imminent!" : `Next: ${upcoming?.name} · Earthshatter ${untilQuake === 1 ? "next round" : `in ${untilQuake} rounds`}`}
+      </p>}
+      {boss && <AlertDialog.Root open={confirmAbandon} onOpenChange={setConfirmAbandon}>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="card-vendor-backdrop" />
+          <AlertDialog.Content className="card-vendor-window expedition-equipment-window">
+            <div className="card-vendor-stock grid gap-3">
+              <AlertDialog.Title className="font-display text-xl">Abandon the encounter?</AlertDialog.Title>
+              <AlertDialog.Description className="text-sm text-muted">This attempt will end. Used supplies and Dealer charges remain spent.</AlertDialog.Description>
+              <div className="flex flex-wrap gap-2">
+                <AlertDialog.Cancel asChild><GhostButton type="button">Keep fighting</GhostButton></AlertDialog.Cancel>
+                <AlertDialog.Action asChild><PrimaryButton type="button" onClick={retreat}>Abandon encounter</PrimaryButton></AlertDialog.Action>
+              </div>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>}
       {playbackEvent?.agony?.kind === "target" ? <p className="text-xs text-violet-200" role="status">{playbackEvent.text}</p> : null}
       <div className="battle-formation mt-1 flex min-h-0 flex-1 items-center">
         <Formation
@@ -409,7 +447,13 @@ export function BattleScreen() {
             agonyTarget: playbackEvent?.agony?.kind === "target" && playbackEvent.targetId === unit.id ? battle.cursor : undefined,
           }))}
           enemies={battle.enemies.filter((unit) => !battle.allies.some((ally) => ally.raisedFromId === unit.id)).map((unit) => {
-            return { ...unit, damagePops: popsFor(unit.id), motion: motionFor(unit.id), agonyWielder: battle.agony?.wielderId === unit.id };
+            return { ...unit, damagePops: popsFor(unit.id), motion: motionFor(unit.id),
+              colossus: unit.eliteBossId ? {
+                phase: 3 - COLOSSUS.phases.indexOf(elitePhase(unit)), action: playbackEvent?.eliteAction,
+                awakening: battle.round === 1 && (profile.eliteRecords?.[COLOSSUS.id]?.attempts ?? 0) === 1,
+                warning: Boolean(upcoming?.area || tremor), hit: events.some((event) => event.targetId === unit.id && Boolean(event.amount)),
+                alternate: battle.round % 2 === 0,
+              } : undefined, agonyWielder: battle.agony?.wielderId === unit.id };
           })}
           relicTray={<CombatRelics profile={profile} battle={battle} activateDealer={activateDealer} />}
           agonyCards={playbackEvent?.agony?.kind === "invoke" ? playbackEvent.agony.cards : undefined}
@@ -417,7 +461,7 @@ export function BattleScreen() {
           round={battle.round}
           selectedId={assigning ? focusedActorId : null}
           markedId={assigning ? targetId : null}
-          scene={faction === "computer" ? "spire" : faction === "goblin" ? "goblin" : faction === "undead" ? battle?.room === 10 ? "undead-boss" : battle?.room <= 2 ? "undead-exterior" : "undead-halls" : "camp"}
+          scene={boss ? "colossus" : faction === "computer" ? "spire" : faction === "goblin" ? "goblin" : faction === "undead" ? battle?.room === 10 ? "undead-boss" : battle?.room <= 2 ? "undead-exterior" : "undead-halls" : "camp"}
           drawCount={battle.draw?.length ?? 0}
           discardCount={battle.discard?.length ?? 0}
           onDraw={() => setOpenPile("draw")}
@@ -491,8 +535,8 @@ export function BattleScreen() {
         />
       </div>
       <DeckPiles
-        deck={profile.runTree?.ascensionDeck?.cards ?? profile.deck}
-        deckTitle={profile.runTree?.ascensionDeck ? "Ascension deck" : undefined}
+        deck={ascensionDeck?.cards ?? profile.deck}
+        deckTitle={ascensionDeck ? "Ascension deck" : undefined}
         draw={battle.draw}
         discard={battle.discard}
         exhausted={battle.exhausted}
@@ -638,7 +682,7 @@ export function BattleScreen() {
               <li>Ranged attacks spend 50 mana. Mend spends 50. Standing fighters recover MP at the start of each round and HP at the end. Each full 50 points in the corresponding maximum pool grants 1 point of recovery. Focus adds to MP recovery, and Fortitude adds to HP recovery.</li>
               <li>A Cleric or Shaman aims Mend at a living fighter. It heals that fighter now, and again at the start of the next three turns. The fighter shows Mend-3 while three ticks remain. If that fighter falls, the remaining ticks are lost and do not pass to anyone else. Enfeeble lets a Shaman weaken a chosen foe so its attacks deal 25% less damage for four turns. Root lets any Caster or Healer entangle a foe before enemy attacks; it cannot move or make melee attacks that turn, but it may attack at range. A healer's Block starts on the living fighter nearest the gap, but can be moved to any living Hero, including the healer. Healer Resurrect returns a chosen fallen ally at half health, stunned and sheltered from single-target attacks for that turn. A Necromancer's Resurrect instead sacrifices blood to raise a fallen, non-boss enemy corpse with double that HP; the Necromancer cannot fall below 10% HP. The corpse joins in slot 5, 6, or 7, attacks its former side, cannot call backup, and turns to dust when the fight ends. Grappling, for Warriors and Paladins, is resolved just after recovery and enemy Bum Rushes, before all other Hero attacks.</li>
               <li>Piercing Wind spends 100 mana. It restores 3× underlying mana recovery now and at the start of the next three turns, even when passive recovery is reduced or disabled. While that wind lasts, the Ranger's ranged attacks deal 50% more damage.</li>
-              <li>Old Toby costs no mana. It restores mana from Wisdom, as Mend restores health from Charisma. Anyone may take it. A Wizard or Necromancer may give it to an ally, and a caster's gift returns at the start of the next three turns.</li>
+              <li>{CARD_INFO["old-toby"].rule}</li>
               <li>Scorching Wave spends 100 mana and can be cast only by a Wizard. The nearest foe takes 110% of a normal ranged attack. Each foe beyond takes 50%.</li>
               <li>Upgradable cards improve at the Village Card Vendor. {CARD_RANK_RULE} In Standard, effective rank is capped by the fighter’s level. Ascension uses the expedition deck’s rank for upgradable cards.</li>
               <li>Taunt spends 50 mana and grants a barrier as Block does. Any barrier that fighter receives that turn, from the Taunt or from a healer, is 10% stronger. Foes who would strike the closest fighter strike the taunting fighter instead. If several taunt, the one nearest the gap is struck. A thrown knife, and any attack that does not seek the closest fighter, ignores it. Block lasts through the turn. Half of the barrier still standing, rounded down, carries to the next turn.</li>
@@ -681,12 +725,19 @@ export function BattleScreen() {
         <div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-labelledby="battle-outcome-title">
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto overscroll-y-contain rounded-2xl border border-border bg-surface p-5">
             <p className="text-sm tracking-widest text-primary">
-              {battle.outcome.kind === "victory" ? "ROOM CLEAR" : "THROWN BACK"}
+              {boss ? "ELITE BOSS ENCOUNTER" : battle.outcome.kind === "victory" ? "ROOM CLEAR" : "THROWN BACK"}
             </p>
             <h2 id="battle-outcome-title" className="mt-2 font-display text-3xl">
-              {battle.outcome.kind === "victory" ? runNode ? runNode.kind === "boss" ? "The summit is yours" : `${runNode.kind === "elite" ? "Elite" : "Fight"} room cleared` : ROOM_NAMES[battle.room] : "The gap holds"}
+              {boss ? battle.eliteOutcome === "victory" ? "Colossus Slayer" : battle.eliteOutcome === "abandoned" ? "Challenge abandoned" : "The Colossus stands" : battle.outcome.kind === "victory" ? runNode ? runNode.kind === "boss" ? "The summit is yours" : `${runNode.kind === "elite" ? "Elite" : "Fight"} room cleared` : ROOM_NAMES[battle.room] : "The gap holds"}
             </h2>
-            {battle.outcome.kind === "victory" ? (
+            {boss ? (
+              <div className="mt-3 space-y-2 text-sm">
+                <p>{battle.eliteOutcome === "victory" ? "The Ancient Colossus trophy is recorded in the Hall of Legends." : `${boss.hp.toLocaleString()} boss HP remaining.`}</p>
+                <p>{battle.fightStats.rounds} rounds resolved.</p>
+                <GhostButton type="button" onClick={openCodex}>This Encounter</GhostButton>
+                <Notice />
+              </div>
+            ) : battle.outcome.kind === "victory" ? (
               <p className="mt-3 text-muted">
                 {battle.outcome.credits} credits
                 {battle.outcome.stolen > 0 ? `, ${battle.outcome.stolen} of them lifted by the rogue` : ""}.
@@ -735,7 +786,7 @@ export function BattleScreen() {
               disabled={Boolean(battle.outcome.equipmentChoices?.length && !battle.outcome.equipmentClaimed)}
               onClick={continueAfter}
             >
-              {profile.runTree?.ascensionReward
+              {boss ? "Return to Hall of Legends" : profile.runTree?.ascensionReward
                 ? profile.runTree.ascensionReward.kind === "gear" && profile.runTree.ascensionReward.choices.length
                   ? "Choose equipment or take 75 credits"
                   : "Choose reward"

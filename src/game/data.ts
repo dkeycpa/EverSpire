@@ -81,10 +81,12 @@ export const MANA_COST = {
 export const TONIC_PRICE = 18;
 export const TONIC_SHARE = 0.30;
 export const WIND_REGEN_MULT = 3;
+export const OLD_TOBY_REGEN_MULT = 3;
+const OLD_TOBY_FOLLOWUP_TURNS = 3;
 export const WIND_DAMAGE_BONUS = 0.50;
 export const WIND_FOLLOWUP_TURNS = 3;
 export const GIVE_BLOOD_BASE = 100;
-export const CARD_EFFECT_GROWTH = 0.30;
+export const CARD_EFFECT_GROWTH = 0.25;
 export const CARD_MANA_GROWTH = 0.25;
 export const CARD_RANK_RULE = `Each additional rank adds ${CARD_EFFECT_GROWTH * 100}% of the original effect and ${CARD_MANA_GROWTH * 100}% of the original mana cost.`;
 export const UPGRADE_COST = 100;
@@ -95,7 +97,7 @@ export function pointCost(purchaseNumber: number): number {
   return Math.round(POINT_COST * Math.pow(1.04, n - 1));
 }
 export function canUpgradeCard(kind: CardKind): boolean {
-  return !["enfeeble", "root", "resurrect", "piercing-wind", "fear"].includes(kind) && isPlayableCard(kind);
+  return !["enfeeble", "root", "resurrect", "piercing-wind", "old-toby", "fear"].includes(kind) && isPlayableCard(kind);
 }
 
 /** Upgrade cost is 100 for rank 1 → 2, then rises by 25 for each rank already held. */
@@ -206,7 +208,7 @@ export const ATTR_ABOUT: Record<Attribute, string> = {
   dexterity: "Improves free melee consistency and exceptional odds for eligible hits and heals.",
   agility: "Quickness and nimbleness. Improves defense in combat.",
   wisdom: "Willpower and faith. Helps with the effectiveness of ranged attacks.",
-  focus: "Mental endurance. Rate of mana recovery.",
+  focus: "Mental endurance. Improves passive mana recovery and the active recovery from Old Toby and Piercing Wind.",
   charisma: "Personal charm and presence. Improves healing and influence.",
   intelligence: "Intellect and knowledge. Main contributor to the mana pool.",
 };
@@ -510,7 +512,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   "old-toby": {
     name: "Old Toby",
-    rule: "Costs no mana. Restores mana equal to the caster's Wisdom, the way Mend restores hit points from Charisma. Anyone may take it. A caster may give it to an ally, and a caster's gift returns at the start of the next three turns.",
+    rule: `Costs no mana. Restores ${OLD_TOBY_REGEN_MULT}× the user’s underlying mana recovery. A Wizard or Necromancer can target an ally and provides ${OLD_TOBY_FOLLOWUP_TURNS} additional installments at the start of the following turns. Fixed at Rank 1.`,
   },
   "scorching-wave": {
     name: "Scorching Wave",
@@ -671,7 +673,7 @@ export const SHOP = [
     id: "old-toby",
     name: "Old Toby",
     cost: 250,
-    detail: "Costs no mana. Restores mana from Wisdom, as Mend restores health from Charisma. Anyone may take it. A caster may give it to an ally, and that gift returns for three turns.",
+    detail: CARD_INFO["old-toby"].rule,
   },
   {
     id: "scorching-wave",
@@ -945,8 +947,19 @@ export function underlyingManaRecovery(unit: Combatant): number {
   return (unit.manaRegen ?? 0) + Math.floor(unit.maxMana / 50);
 }
 
+function activeManaInstallment(unit: Combatant, multiplier: number): number {
+  return Math.round(multiplier * combatRelicBase(unit, "breeze", underlyingManaRecovery(unit)));
+}
+
 export function windManaRestoration(unit: Combatant): number {
-  return Math.round(WIND_REGEN_MULT * combatRelicBase(unit, "breeze", underlyingManaRecovery(unit)));
+  return activeManaInstallment(unit, WIND_REGEN_MULT);
+}
+
+export function oldTobyRecovery(unit: Combatant) {
+  return {
+    installment: activeManaInstallment(unit, OLD_TOBY_REGEN_MULT),
+    followups: isCaster(unit.classId) ? OLD_TOBY_FOLLOWUP_TURNS : 0,
+  };
 }
 
 export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascensionLevel?: number): string {
@@ -1031,10 +1044,9 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
     return tick > 0 ? `Mana ${mana} · +${tick} now, then 3 turns · ranged +${WIND_DAMAGE_BONUS * 100}%` : "No mana";
   }
   if (kind === "old-toby") {
-    const gift = scaledEffect(unit.cast, level);
-    const mana = scaledMana(MANA_COST["old-toby"], level);
-    if (gift <= 0) return `No wisdom · Mana ${mana}`;
-    return isCaster(unit.classId) ? `Restore ${gift} now, then 3 turns · an ally · Mana ${mana}` : `Restore ${gift} · Mana ${mana}`;
+    const { installment, followups } = oldTobyRecovery(unit);
+    return followups ? `Restore ${installment} MP now and for the next ${followups} turns · May target an ally · No mana cost`
+      : `Restore ${installment} MP · No mana cost`;
   }
   if (kind === "scorching-wave") {
     if (unit.classId !== "wizard") return "Only a Wizard";
