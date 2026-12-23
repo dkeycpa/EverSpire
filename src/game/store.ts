@@ -1,5 +1,7 @@
+import { beginReportBattle, createCombatReport, endReportEncounter, foldCombatReport, readCombatReport, reportTransition } from "./combatReport";
+import { FACTION_NAMES } from "./encounter";
 import { colossusUnlocked, makeEliteBoss, type EliteBossId, type EliteOutcome } from "./eliteBoss";
-import { checkpointResources, currentMana, expeditionCommitted, readyExpeditionParty, restExpeditionParty, tonicRecovery, TONIC_NAMES, TONIC_PRICE, type TonicResource } from "./expeditionResources";
+import { checkpointResources, currentMana, expeditionCommitted, readyExpeditionParty, restExpeditionParty, tonicRecovery, TONIC_NAMES, TONIC_PRICE, TONIC_SHARE, type TonicResource } from "./expeditionResources";
 import { emptyEnemyLedger, foldEnemyLedger } from "./enemyLedger";
 import { DEALER_COST, RELIC_REVIEW_ID, dealerOwned, preserveDealerOwnership, relicRanks } from "./relics";
 import { designateAgonyWielder } from "./ascensionAgony";
@@ -301,6 +303,8 @@ function closeDefeatedRun(profile: Profile, battle: BattleState, allies: Combata
     penalty: result.penalty,
     profile: touch(result.profile, {
       runTree: undefined, room: 1, fightLog: battle.log, lastFightStats: battle.fightStats,
+      expeditionReport: undefined,
+      lastExpeditionReport: endReportEncounter(profile.expeditionReport, "defeat") ?? profile.lastExpeditionReport,
       fightRecords: [...(profile.fightRecords ?? []), fightRecord(profile, battle, faction, "defeat")],
     }),
   };
@@ -365,10 +369,11 @@ export const useGame = create<GameState>((set, get) => {
       bestDefeatHp: result === "defeat" ? Math.min(record.bestDefeatHp ?? hp, hp) : record.bestDefeatHp,
     };
     const phase = victory ? "victory" : "defeat";
+    const report = endReportEncounter(battle.combatReport, result);
     const done = checkpointElite(profile, {
-      ...battle, phase, eliteOutcome: result, dealerActive: false,
+      ...battle, combatReport: report, phase, eliteOutcome: result, dealerActive: false,
       outcome: { kind: phase, credits: 0, tonic: false, ascended: false, penalty: 0, stolen: 0, pilfered: 0, prize: "", xp: "" },
-    }, { eliteRecords: { ...profile.eliteRecords, [id]: updated } });
+    }, { eliteRecords: { ...profile.eliteRecords, [id]: updated }, lastEliteReport: report ?? profile.lastEliteReport });
     if (done && result !== "abandoned") sfx(victory ? "win" : "lose");
   }
 
@@ -409,7 +414,10 @@ export const useGame = create<GameState>((set, get) => {
       let defeatPenalty: number | undefined;
       if (curses?.events.length) {
         const enemyLedger = foldEnemyLedger(profile.enemyLedger ?? emptyEnemyLedger(true), battle.enemies, curses.events);
-        const checkpoint = touch(profile, { enemyLedger, fighters: checkpointResources(profile.fighters, curses.allies) });
+        const expeditionReport = profile.expeditionReport && foldCombatReport(profile.expeditionReport, battle, {
+          ...curses, enemies: battle.enemies, consumed: [], plays: [],
+        }, true);
+        const checkpoint = touch(profile, { enemyLedger, expeditionReport, fighters: checkpointResources(profile.fighters, curses.allies) });
         const defeat = !curses.allies.some((unit) => unit.alive && !unit.raisedFromId)
           ? closeDefeatedRun(checkpoint, { ...battle, fightStats: curseStats, log: [...battle.log, ...curses.events.map((event) => event.text)] }, curses.allies, get().faction)
           : undefined;
@@ -454,7 +462,13 @@ export const useGame = create<GameState>((set, get) => {
     }
     if (!enemiesAlive && alliesAlive) {
       const result = applyVictory(profile, battle.allies, battle.stolen, get().faction, battle.pilfered ?? 0);
-      const victorious = preserveDealerOwnership(result.profile);
+      const report = endReportEncounter(profile.expeditionReport, result.ascended ? "victory" : undefined);
+      const expeditionReport = reportTransition(report, result.profile.fighters, "adjustment");
+      const victorious = preserveDealerOwnership({
+        ...result.profile,
+        expeditionReport: result.ascended ? undefined : expeditionReport,
+        lastExpeditionReport: result.ascended ? expeditionReport ?? profile.lastExpeditionReport : profile.lastExpeditionReport,
+      });
       const tree = victorious.runTree;
       const ascension = Boolean(tree?.ascensionLevel);
       const recordedNodes = tree?.nodes.map((node) => node.id === tree.currentNodeId
@@ -1010,21 +1024,21 @@ export const useGame = create<GameState>((set, get) => {
     useTonic: (fighterId) => {
       const profile = activeProfile(get());
       if (!profile || profile.tonics <= 0 || get().battle || !["camp", "map"].includes(get().screen)) return;
-      let used = false;
+      let potential = 0;
       const fighters = profile.fighters.map((fighter) => {
         if (fighter.id !== fighterId) return fighter;
         if (get().screen === "map" && fighter.slot == null) return fighter;
-        const { restore } = tonicRecovery(fighter, "hp");
+        const { restore, maximum } = tonicRecovery(fighter, "hp");
         if (!restore) return fighter;
-        used = true;
+        potential = Math.round(maximum * TONIC_SHARE);
         return { ...fighter, hp: fighter.hp + restore };
       });
-      if (!used) {
+      if (!potential) {
         set({ notice: "That fighter cannot recover HP from a tonic." });
         return;
       }
       const profiles = get().profiles.map((entry) =>
-        entry.id === profile.id ? touch(entry, { fighters, tonics: profile.tonics - 1 }) : entry,
+        entry.id === profile.id ? touch(entry, { fighters, tonics: profile.tonics - 1, expeditionReport: reportTransition(entry.expeditionReport, fighters, "tonic", false, { id: fighterId, resource: "hp", potential }) }) : entry,
       );
       persist(set, get, profiles);
       set({ task: "none", notice: "The tonic takes." });
@@ -1040,11 +1054,11 @@ export const useGame = create<GameState>((set, get) => {
       if (resource !== "hp" && resource !== "mana") return;
       const fighter = profile.fighters.find((entry) => entry.id === fighterId && entry.slot != null);
       if (!fighter) return;
-      const { current, restore } = tonicRecovery(fighter, resource);
+      const { current, maximum, restore } = tonicRecovery(fighter, resource);
       if (profile.credits < TONIC_PRICE || restore <= 0 || current !== quotedCurrent) return;
       const fighters = profile.fighters.map((entry) => entry.id === fighterId ? { ...entry, [resource]: current + restore } : entry);
       persist(set, get, state.profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { credits: profile.credits - TONIC_PRICE, fighters }) : entry));
+        ? touch(entry, { credits: profile.credits - TONIC_PRICE, fighters, expeditionReport: reportTransition(entry.expeditionReport, fighters, "tonic", false, { id: fighter.id, resource, potential: Math.round(maximum * TONIC_SHARE) }) }) : entry));
       set({ notice: `${fighter.name} drinks a ${TONIC_NAMES[resource]} and recovers ${restore} ${resource === "hp" ? "HP" : "MP"}.` });
     },
 
@@ -1243,7 +1257,8 @@ export const useGame = create<GameState>((set, get) => {
       if (optional.length > 2 || new Set(optional).size !== optional.length || optional.some((kind) => !eligible.includes(kind))) return;
       const runTree = { ...createRunTree(faction), ascensionLevel: selection.level, ascensionDeck: applyBurden(makeAscensionDeck(profile.fighters, optional), selection.level) };
       const profiles = state.profiles.map((entry) => entry.id === profile.id ? touch(entry, {
-        runTree, room: 1, fighters: readyExpeditionParty(entry.fighters), tended: false, enemyLedger: emptyEnemyLedger(), fightRecords: [], fightLog: [], lastFightStats: undefined,
+        runTree, room: 1, fighters: readyExpeditionParty(entry.fighters), tended: false,
+        expeditionReport: reportTransition(createCombatReport(FACTION_NAMES[faction], "Ascension", false, selection.level), readyExpeditionParty(entry.fighters), "adjustment", true), enemyLedger: emptyEnemyLedger(), fightRecords: [], fightLog: [], lastFightStats: undefined,
         completedRunStats: undefined, completedRoomStats: undefined, bossReward: undefined,
       }) : entry);
       set({ faction });
@@ -1264,7 +1279,7 @@ export const useGame = create<GameState>((set, get) => {
       const tree = profile?.runTree;
       if (state.screen !== "map" || !profile || !tree || !expeditionCommitted(tree) || tree.ascensionReward || tree.standardGearReward?.length) return;
       const profiles = state.profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { runTree: undefined, room: 1 })
+        ? touch(entry, { runTree: undefined, room: 1, expeditionReport: undefined, lastExpeditionReport: endReportEncounter(entry.expeditionReport, "abandoned") ?? entry.lastExpeditionReport })
         : entry);
       persist(set, get, profiles);
       set({ screen: "camp", battle: null, task: "none", notice: "Expedition abandoned." });
@@ -1391,9 +1406,14 @@ export const useGame = create<GameState>((set, get) => {
       const canRest = node.kind === "rest" && (Boolean(tree.ascensionLevel) || !profile.tended || firstStandardRoom);
       const fighters = canRest ? restExpeditionParty(startingFighters) : startingFighters;
       const recovered = fighters.some((fighter, index) => fighter !== startingFighters[index]);
+      const report = firstStandardRoom
+        ? reportTransition(createCombatReport(FACTION_NAMES[tree.faction], "Standard"), startingFighters, "adjustment", true)
+        : profile.expeditionReport;
+      const expeditionReport = canRest ? reportTransition(report, fighters, "rest") : report;
       const profiles = get().profiles.map((entry) => entry.id === profile.id
         ? touch(entry, {
           runTree: currentTree,
+          expeditionReport,
           fighters,
           tended: firstStandardRoom ? false : entry.tended || (!tree.ascensionLevel && recovered),
         }) : entry);
@@ -1538,7 +1558,7 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       const fighters = profile.fighters.map((entry) => entry.id === fighterId ? updated : entry);
-      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fighters, itemStash: stash }) : entry);
+      const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fighters, itemStash: stash, expeditionReport: reportTransition(entry.expeditionReport, fighters, "adjustment") }) : entry);
       persist(set, get, profiles);
     },
 
@@ -1810,6 +1830,7 @@ export const useGame = create<GameState>((set, get) => {
       if (ascensionModifiers(battle.ascensionLevel).agony) battle.agony = designateAgonyWielder(battle.enemies);
       if (eliteBossId) {
         const previous = profile.eliteRecords?.[eliteBossId] ?? { attempts: 0, victories: 0 };
+        battle.combatReport = beginReportBattle(createCombatReport(battle.enemies[0].name, "Elite Boss"), battle, field, profile.deck, battle.enemies[0].name);
         const started = checkpointElite(profile, {
           ...battle, room: 1, enemyAttackMultiplier: 1, enemyHpMultiplier: 1,
           eliteCardStats: {}, eliteEnemyLedger: foldEnemyLedger(emptyEnemyLedger(), battle.enemies, []),
@@ -1821,7 +1842,15 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       const enemyLedger = foldEnemyLedger(profile.enemyLedger ?? emptyEnemyLedger(Boolean(tree || profile.wins || profile.losses)), battle.enemies, []);
-      persist(set, get, get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fightLog: [], enemyLedger }) : entry));
+      const report = profile.expeditionReport ?? createCombatReport(FACTION_NAMES[tree?.faction ?? get().faction],
+        tree?.ascensionLevel ? "Ascension" : "Standard", Boolean(tree && expeditionCommitted(tree)), tree?.ascensionLevel);
+      const room = `Room ${activeRunNode?.level ?? battleRoom} · ${[...new Set(battle.enemies.map((unit) => unit.name))].join(", ")}`;
+      if (report.partial && !report.legacyHeroes) {
+        report.legacyHeroes = profile.cardStats;
+        report.legacyEnemies = profile.enemyLedger;
+      }
+      const expeditionReport = beginReportBattle(report, battle, field, tree?.ascensionDeck?.cards ?? profile.deck, room);
+      persist(set, get, get().profiles.map((entry) => entry.id === profile.id ? touch(entry, { fightLog: [], enemyLedger, expeditionReport }) : entry));
       set({ screen: "battle", battle, task: "none", notice: null });
       dealHand(piled.drawn.length);
     },
@@ -2104,8 +2133,15 @@ export const useGame = create<GameState>((set, get) => {
         return { ...fighter, backpack };
       });
       if (battle.eliteBossId && profile) {
+        const report = readCombatReport(battle.combatReport) ?? beginReportBattle(
+          createCombatReport(battle.enemies[0].name, "Elite Boss", true), battle, profile.fighters, profile.deck, battle.enemies[0].name);
+        if (report.partial && !report.legacyHeroes) {
+          report.legacyHeroes = battle.eliteCardStats;
+          report.legacyEnemies = battle.eliteEnemyLedger;
+        }
+        const combatReport = foldCombatReport(report, battle, sim);
         const started = checkpointElite(profile, {
-          ...battle, allies: sim.startAllies, confirmEnd: false, phase: "playback",
+          ...battle, combatReport, allies: sim.startAllies, confirmEnd: false, phase: "playback",
           queue, cursor: 0, flashId: null, resolvedAllies: sim.allies, resolvedEnemies: sim.enemies,
           log, fightStats, statsAlive: tally.alive,
           eliteCardStats: foldStats(battle.eliteCardStats ?? {}, sim.plays),
@@ -2117,7 +2153,10 @@ export const useGame = create<GameState>((set, get) => {
       if (profile) {
         const profiles = get().profiles.map((entry) => {
           if (entry.id !== profile.id) return entry;
+          const report = entry.expeditionReport;
+          const expeditionReport = report && foldCombatReport(report, battle, sim, false, ascensionModifiers(battle.ascensionLevel).plays);
           const resolved = touch(entry, {
+            expeditionReport,
             fighters: consumedBackpacks(checkpointResources(entry.fighters, sim.allies)),
             credits: Math.max(0, entry.credits - sim.pilfered),
             cardStats: profile.runTree?.ascensionLevel || !sim.plays.length ? entry.cardStats : foldStats(entry.cardStats, sim.plays),
@@ -2270,7 +2309,7 @@ export const useGame = create<GameState>((set, get) => {
             : node) }
         : profile.runTree;
       const records = [...(profile.fightRecords ?? []), fightRecord(profile, battle, get().faction, "retreated")];
-      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, lastFightStats: battle.fightStats, fightRecords: records, fightLog: battle.log, runTree }) : entry));
+      const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters, lastFightStats: battle.fightStats, fightRecords: records, fightLog: battle.log, runTree, expeditionReport: reportTransition(endReportEncounter(entry.expeditionReport), fighters, "adjustment") }) : entry));
       persist(set, get, profiles);
       const dust = battle.allies.some((unit) => unit.raisedFromId) ? " The risen corpses fall back to dust." : "";
       set({ screen: runTree ? "map" : "camp", battle: null, notice: `You step back from the gap. This room is still waiting.${dust}` });

@@ -1,3 +1,5 @@
+import { cardActions, flushMeasurements, measure, measurements, observeSnapshot } from "./combatMeasurements";
+import { exceptionalChance } from "./combatOutcomes";
 import { eliteAction, eliteAttackPower, elitePhase } from "./eliteBoss";
 import { ailmentDamage, enemyResult, trackAilment } from "./enemyLedger";
 import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from "./combatOutcomes";
@@ -75,7 +77,7 @@ function attackMissesInSmoke(actor: Combatant, target: Combatant, label: string,
 }
 
 function snap(unit: Combatant): CombatUpdate {
-  return {
+  return observeSnapshot(unit, {
     id: unit.id,
     hp: unit.hp,
     barrier: unit.barrier,
@@ -104,7 +106,7 @@ function snap(unit: Combatant): CombatUpdate {
     rot: unit.rot ?? 0,
     burnTurns: unit.burnTurns ?? 0,
     tangled: Boolean(unit.tangled),
-  };
+  });
 }
 
 export function weakenedPower(actor: Combatant, power: number): number {
@@ -124,6 +126,7 @@ function applyDamage(target: Combatant, amount: number, bypassArmor = false): { 
   const remaining = armoredDamage - barrierAbsorbed;
   const absorbed = incoming - remaining;
   const dealt = Math.min(target.hp, remaining);
+  measure(target, { key: "damage", amount: dealt, potential: incoming, armor: incoming - armoredDamage, barrier: barrierAbsorbed, overkill: remaining - dealt });
   target.hp -= dealt;
   if (target.hp <= 0) {
     target.hp = 0;
@@ -134,6 +137,13 @@ function applyDamage(target: Combatant, amount: number, bypassArmor = false): { 
     target.tobyEchoes = [];
   }
   return { dealt, absorbed };
+}
+
+/** Resolve enemy power with the existing debuff calculation and capture its reduction. */
+function applyEnemyDamage(source: Combatant, target: Combatant, power: number) {
+  const adjusted = weakenedPower(source, power);
+  if (adjusted < power) measure(target, { key: "damage", amount: 0, debuff: power - adjusted });
+  return applyDamage(target, adjusted);
 }
 
 export function resolveDrawnAgony(alliesIn: Combatant[], cards: CardInst[], random = Math.random) {
@@ -249,7 +259,17 @@ function pushStrike(
     ? rollCombatOutcome(power, actor.melee, actor.dexterity, variation) : undefined;
   const adjusted = (amount: number) => fearAdjusted(actor, weakenedPower(actor, amount));
   const total = adjusted(roll?.total ?? power);
+  if (actor.side === "enemy" && (roll?.total ?? power) > total) {
+    measure(target, { key: "damage", amount: 0, debuff: (roll?.total ?? power) - total });
+  }
+  const openingBarrier = target.barrier;
+  const openingHp = target.hp;
   const result = applyDamage(target, total);
+  if (roll) {
+    const ordinaryHp = Math.min(openingHp, Math.max(0, damageAfterArmor(adjusted(roll.ordinary), target.armor) - openingBarrier));
+    measure(target, { key: "roll", amount: result.dealt, source: actor.id, tier: roll.tier,
+      chance: exceptionalChance(actor.dexterity), extra: result.dealt - ordinaryHp });
+  }
   const damageOutcome = roll ? resolvedCombatOutcome(roll.tier, adjusted(roll.ordinary), total, result.dealt, result.absorbed) : undefined;
   const normalizedLabel = label.toLowerCase();
   const avatarAction = actor.goblin
@@ -306,6 +326,7 @@ function payMana(actor: Combatant, cost: number, events: CombatEvent[], what: st
     });
     return false;
   }
+  measure(actor, { key: "spent", amount: cost });
   actor.mana -= cost;
   return true;
 }
@@ -320,6 +341,7 @@ function graft(actor: Combatant, allies: Combatant[], events: CombatEvent[], hea
   target.hp = Math.min(target.maxHp, target.hp + scaleCombatValue(actor.healPower, healing));
   const gained = target.hp - before;
   if (gained <= 0) return;
+  measure(target, { key: "heal", amount: gained, potential: scaleCombatValue(actor.healPower, healing), source: actor.id });
   events.push({
     kind: "heal",
     text: `${actor.name} pulls the wound back. ${target.name} regains ${gained}.`,
@@ -510,6 +532,7 @@ function resolveAlly(
         return 0;
       }
       if (!payMana(actor, scaledMana(MANA_COST.resurrect, rank), events, "Resurrect")) return 0;
+      measure(actor, { key: "blood", amount: bloodSpent, adjustment: true });
       actor.hp -= bloodSpent;
       const corpse: Combatant = {
         ...target,
@@ -629,6 +652,7 @@ function resolveAlly(
     const tick = windManaRestoration(actor);
     const bonus = WIND_DAMAGE_BONUS;
     const gained = grantFlatMana(actor, tick);
+    measure(actor, { key: "mana", amount: gained, potential: tick, source: actor.id });
     actor.windEchoes = [...(actor.windEchoes ?? []), { left: WIND_FOLLOWUP_TURNS, amount: tick, bonus, rank: printed, no: card.no }];
     events.push({
       kind: "recover",
@@ -659,8 +683,9 @@ function resolveAlly(
       return 0;
     }
     const gained = grantFlatMana(target, installment);
+    measure(target, { key: "mana", amount: gained, potential: installment, source: actor.id });
     if (followups > 0 && installment > 0) {
-      target.tobyEchoes = [...(target.tobyEchoes ?? []), { left: followups, amount: installment, classId: actor.classId ?? undefined, rank: printed, no: card.no }];
+      target.tobyEchoes = [...(target.tobyEchoes ?? []), { left: followups, amount: installment, classId: actor.classId ?? undefined, sourceId: actor.id, rank: printed, no: card.no }];
     }
     const who = target.id === actor.id ? "" : ` for ${target.name}`;
     const again = followups > 0 && installment > 0 ? ` It returns at the start of the next ${followups} turns.` : "";
@@ -751,6 +776,8 @@ function resolveAlly(
       });
       return 0;
     }
+    measure(actor, { key: "blood", amount: paid });
+    measure(target, { key: "heal", amount: gained, potential: scaleCombatValue(paid * 2, modifiers.healing), source: actor.id });
     actor.hp -= paid;
     target.hp += gained;
     events.push({
@@ -799,6 +826,8 @@ function resolveAlly(
       const before = actor.hp;
       actor.hp = Math.min(actor.maxHp, actor.hp + wanted);
       const gained = actor.hp - before;
+      measure(actor, { key: "heal", amount: gained, potential: wanted, source: actor.id });
+      if (gained === 0) flushMeasurements(actor, events.at(-1)?.updates.find((unit) => unit.id === actor.id));
       if (gained > 0) {
         events.push({
           kind: "heal",
@@ -875,6 +904,7 @@ function resolveAlly(
     if (actor.classId === "paladin" && actor.alive && actor.healPower > 0) {
       const healingOutcome = resolveDirectHeal(actor, actor, actor.healPower, modifiers.healing, "centered");
       const healed = healingOutcome.ordinary + healingOutcome.additional;
+      if (healed === 0) flushMeasurements(actor, events.at(-1)?.updates.find((unit) => unit.id === actor.id));
       if (healed > 0) {
         events.push({
           kind: "heal",
@@ -978,6 +1008,7 @@ function drinkPotion(
       });
       return false;
     }
+    measure(actor, { key: "heal", amount: gained, potential: POTION_RESTORE, category: "consumable" });
     actor.hp += gained;
     events.push({
       kind: "heal",
@@ -999,6 +1030,7 @@ function drinkPotion(
       });
       return false;
     }
+    measure(actor, { key: "mana", amount: gained, potential: POTION_RESTORE, category: "consumable" });
     actor.mana += gained;
     events.push({
       kind: "recover",
@@ -1119,7 +1151,7 @@ function banditStrike(
   }
   if (blow.power <= 0) return;
   if (attackMissesInSmoke(enemy, target, blow.label, events)) return;
-  const result = applyDamage(target, weakenedPower(enemy, blow.power));
+  const result = applyEnemyDamage(enemy, target, blow.power);
   const avatarAction = blow.label === "dirt bomb" ? "dirtBomb"
     : blow.label === "thrown knife" ? "knife"
     : blow.label === "bleed strike" ? "bleed"
@@ -1260,7 +1292,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (special && mark.id === "banshee") {
     const victims = exposed(allies);
     for (const [index, victim] of victims.entries()) {
-      const result = applyDamage(victim, weakenedPower(enemy, Math.round(enemy.cast * UNDEAD_RULES.wailPower)));
+      const result = applyEnemyDamage(enemy, victim, Math.round(enemy.cast * UNDEAD_RULES.wailPower));
       const fearCard: CardInst | undefined = result.dealt > 0 && victim.classId && !victim.fearCardUid
         ? { uid: crypto.randomUUID(), kind: "fear", rank: 1, no: 0 }
         : undefined;
@@ -1273,7 +1305,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (action === "boneVolley" || action === "markGrave") mark.graveMarked = !mark.graveMarked;
   if (action === "soulHarvest") mark.soulCharges = Math.min(5, (mark.soulCharges ?? 0) + 1);
   if (enemy.rooted && kind === "melee") return;
-  const result = applyDamage(target, weakenedPower(enemy, power));
+  const result = applyEnemyDamage(enemy, target, power);
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
   if (result.dealt > 0 && target.side === "ally" && (mark.id === "rotting-zombie" || mark.id === "plaguebearer")) {
@@ -1398,7 +1430,7 @@ function goblinShotgun(enemy: Combatant, allies: Combatant[], events: CombatEven
       events.at(-1)!.enemyResults = enemyResult(enemy, "Shotgun", { uses: Number(index === 0) });
       continue;
     }
-    const result = applyDamage(target, weakenedPower(enemy, goblinShotgunDamage(enemy.cast)));
+    const result = applyEnemyDamage(enemy, target, goblinShotgunDamage(enemy.cast));
     events.push({ kind: "magic", avatarAction: "shotgun", enemyResults: enemyResult(enemy, "Shotgun", { uses: Number(index === 0), damage: result.dealt }), attackSound: "arrow", text: `${enemy.name}'s shotgun blasts ${target.name} for ${result.dealt}${result.absorbed > 0 ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
   }
 }
@@ -1468,7 +1500,7 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     return;
   }
   if (attackMissesInSmoke(enemy, target, ranged ? "ranged attack" : "melee attack", events)) return;
-  const result = applyDamage(target, weakenedPower(enemy, power));
+  const result = applyEnemyDamage(enemy, target, power);
   const label = ranged ? "ranged attack" : "melee attack";
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed > 0) parts.push(`— ${result.absorbed} absorbed`);
@@ -1622,7 +1654,11 @@ function resolveDirectHeal(actor: Combatant, target: Combatant, base: number, he
   const roll = rollCombatOutcome(base, actor.healPower, actor.dexterity, variation);
   const ordinary = Math.round(roll.ordinary * healingFactor);
   const total = Math.round(roll.total * healingFactor);
-  return resolvedCombatOutcome(roll.tier, ordinary, total, applyMend(target, total));
+  const gained = applyMend(target, total);
+  measure(target, { key: "heal", amount: gained, potential: total, source: actor.id });
+  measure(target, { key: "roll", amount: gained, source: actor.id, tier: roll.tier,
+    chance: exceptionalChance(actor.dexterity), extra: Math.max(0, gained - ordinary), healingRoll: true });
+  return resolvedCombatOutcome(roll.tier, ordinary, total, gained);
 }
 
 function applyMend(target: Combatant, amount: number): number {
@@ -1638,9 +1674,15 @@ export function passiveRecoveryBase(unit: Combatant, pool: "hp" | "mana", factor
 
 function restoreMana(allies: Combatant[], events: CombatEvent[], recovery: number) {
   for (const ally of allies) {
-    if (!ally.alive || ally.mana >= ally.maxMana) continue;
+    if (!ally.alive || ally.maxMana <= 0) continue;
     const base = passiveRecoveryBase(ally, "mana", recovery);
-    const gained = grantFlatMana(ally, passiveRelicRecovery(ally, "breeze", base));
+    if (ally.mana >= ally.maxMana) {
+      measure(ally, { key: "mana", category: "passive", amount: 0, potential: passiveRelicRecovery({ ...ally }, "breeze", base) });
+      continue;
+    }
+    const potential = passiveRelicRecovery(ally, "breeze", base);
+    const gained = grantFlatMana(ally, potential);
+    measure(ally, { key: "mana", category: "passive", amount: gained, potential });
     if (gained <= 0) continue;
     events.push({
       kind: "recover",
@@ -1710,9 +1752,10 @@ function tickTobyEchoes(allies: Combatant[], events: CombatEvent[], plays: CardP
     for (let index = 0; index < queue.length; index += 1) {
       const echo = queue[index]!;
       const remain = echo.left - 1;
-      if (remain > 0) done.push({ left: remain, amount: echo.amount, classId: echo.classId, rank: echo.rank, no: echo.no });
+      if (remain > 0) done.push({ left: remain, amount: echo.amount, classId: echo.classId, sourceId: echo.sourceId, rank: echo.rank, no: echo.no });
       ally.tobyEchoes = [...done, ...queue.slice(index + 1)];
       const gained = grantFlatMana(ally, echo.amount);
+      measure(ally, { key: "mana", category: "recurring", amount: gained, potential: echo.amount, source: echo.sourceId, card: "old-toby", rank: echo.rank });
       const tail = remain > 1 ? `${remain} turns remain.` : remain === 1 ? "1 turn remains." : "Old Toby's aid ends.";
       events.push({
         kind: "recover",
@@ -1743,6 +1786,7 @@ function tickWindEchoes(allies: Combatant[], events: CombatEvent[], plays: CardP
       if (remain > 0) done.push({ left: remain, amount: echo.amount, bonus: echo.bonus, rank: echo.rank, no: echo.no });
       ally.windEchoes = [...done, ...queue.slice(index + 1)];
       const gained = grantFlatMana(ally, echo.amount);
+      measure(ally, { key: "mana", category: "recurring", amount: gained, potential: echo.amount, source: ally.id, card: "piercing-wind", rank: echo.rank });
       const tail = remain > 1 ? `${remain} turns remain.` : remain === 1 ? "1 turn remains." : "That wind ends.";
       events.push({
         kind: "recover",
@@ -1812,6 +1856,7 @@ function tickMendEchoes(allies: Combatant[], events: CombatEvent[], plays: CardP
       const tail = remain > 1 ? `${remain} turns remain.` : remain === 1 ? "1 turn remains." : "That blessing ends.";
       if (echo.amount <= 0) continue;
       const gained = applyMend(target, echo.amount);
+      measure(target, { key: "heal", category: "recurring", amount: gained, potential: echo.amount, source: actor.id, card: "mend", rank: echo.rank });
       const who = target.id === actor.id ? "himself" : target.name;
       events.push({
         kind: "heal",
@@ -2000,6 +2045,21 @@ export function simulateRound(
   const gains: { id: string; amount: number }[] = [];
   const consumed: { fighterId: string; slot: 0 | 1 }[] = [];
 
+  const resolveCard = (actor: Combatant, card: CardInst) => {
+    const start = events.length;
+    const result = resolveAlly(actor, card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, ascensionCardRank, modifiers);
+    const emitted = events.slice(start);
+    const used = emitted.some((event) => event.kind !== "info" || event.missed || event.exhaustedCardUid
+      || event.updates.some((unit) => unit.rooted || measurements(unit).some((entry) => entry.key === "spent"))
+      || event.text.includes("Ancient Stone resists Root")
+      || event.text.includes("mana is spent") || event.text.includes("mana is still spent"));
+    for (const event of emitted) {
+      cardActions.set(event, { fighter: actor.id, card: card.kind,
+        rank: combatCardRank(card, actor.characterLevel ?? 1, ascensionCardRank), used: used && event === emitted[0] });
+    }
+    return result;
+  };
+
   // Root lands before any enemy action, including the opening Bum Rush.
   const rootActions = [...assignments]
     .filter((action) => action.card.kind === "root")
@@ -2008,7 +2068,7 @@ export function simulateRound(
     const actor = allies.find((unit) => unit.id === action.fighterId);
     if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
     const start = events.length;
-    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, ascensionCardRank, modifiers);
+    stolen += resolveCard(actor, action.card);
     stripFallenMends(allies, events);
     if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRankForKind(action.card.kind, action.card.rank), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
   }
@@ -2042,7 +2102,7 @@ export function simulateRound(
     if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
     const target = chosenFoe(enemies, roundAims[actor.id]);
     const start = events.length;
-    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, ascensionCardRank, modifiers);
+    stolen += resolveCard(actor, action.card);
     if (target?.alive && target.stunned && events.slice(start).some((event) => event.targetId === target.id && event.kind === "info")) grappledTargets.add(target.id);
     stripFallenMends(allies, events);
     if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRankForKind(action.card.kind, action.card.rank), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
@@ -2068,7 +2128,7 @@ export function simulateRound(
     if (action.card.kind === "root") continue;
     if (action.card.kind === "grappling") continue;
     const from = events.length;
-    stolen += resolveAlly(actor, action.card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, ascensionCardRank, modifiers);
+    stolen += resolveCard(actor, action.card);
     if (events.length === from) {
       const reason = living(enemies).length === 0 ? "the battle is already won" : "there is no available target";
       events.push({ kind: "info", text: `${actor.name}'s turn with ${CARD_INFO[action.card.kind].name} passes; ${reason}.`, sourceId: actor.id, updates: [snap(actor)] });
@@ -2093,6 +2153,8 @@ export function simulateRound(
     const actor = allies.find((unit) => unit.id === event.sourceId);
     const action = ordered.find((entry) => entry.fighterId === event.sourceId && entry.card.kind === "taunt");
     if (!actor?.classId || !action) continue;
+    cardActions.set(event, { fighter: actor.id, card: "taunt",
+      rank: combatCardRank(action.card, actor.characterLevel ?? 1, ascensionCardRank), used: false });
     plays.push({
       classId: actor.classId,
       kind: "taunt",
@@ -2278,9 +2340,15 @@ export function simulateRound(
   if (living(allies).length === 0) return done();
 
   for (const ally of allies) {
-    if (!ally.alive || ally.hp >= ally.maxHp) continue;
+    if (!ally.alive) continue;
     const base = passiveRecoveryBase(ally, "hp", modifiers.hpRecovery);
-    const gained = applyMend(ally, passiveRelicRecovery(ally, "blood", base));
+    if (ally.hp >= ally.maxHp) {
+      measure(ally, { key: "heal", category: "passive", amount: 0, potential: passiveRelicRecovery({ ...ally }, "blood", base) });
+      continue;
+    }
+    const potential = passiveRelicRecovery(ally, "blood", base);
+    const gained = applyMend(ally, potential);
+    measure(ally, { key: "heal", category: "passive", amount: gained, potential });
     if (gained <= 0) continue;
     events.push({
       kind: "recover",

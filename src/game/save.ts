@@ -1,3 +1,4 @@
+import { readCombatReport } from "./combatReport";
 import { readEliteBattle, readEliteRecords } from "./eliteBoss";
 import { readEnemyLedger } from "./enemyLedger";
 import { preserveDealerOwnership } from "./relics";
@@ -445,6 +446,9 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     fightLog: Array.isArray(raw.fightLog) ? raw.fightLog.filter((line): line is string => typeof line === "string") : [],
     fightRecords,
     eliteBattle: readEliteBattle(raw.eliteBattle),
+    expeditionReport: readCombatReport(raw.expeditionReport),
+    lastExpeditionReport: readCombatReport(raw.lastExpeditionReport),
+    lastEliteReport: readCombatReport(raw.lastEliteReport),
     eliteRecords: readEliteRecords(raw.eliteRecords),
     lastFightStats: asFightStats(raw.lastFightStats),
     completedRunStats: asFightStats(raw.completedRunStats),

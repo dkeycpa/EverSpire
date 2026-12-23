@@ -1,3 +1,5 @@
+import { CombatReportPanel, ReportSection } from "./CombatReportPanel";
+import { readCombatReport } from "@/game/combatReport";
 import { addEnemyTallies, emptyEnemyTally, type EnemyLedger, type EnemyTally } from "@/game/enemyLedger";
 import { EnemyCodex } from "./EnemyCodex";
 import { useState } from "react";
@@ -41,12 +43,13 @@ function sumClass(group: RunGroup | undefined, id: ClassId): CardTally {
 
 function RunTable({ stats }: { stats: RunStats | undefined }) {
   const ranks = statRows(stats);
+  const classes = CLASS_IDS.filter((id) => ranks.some((rank) => Object.values(stats?.[rank.key]?.cards ?? {}).some((row) => row?.[id])));
   const rows = CARD_KINDS.flatMap((kind) => {
     const groups = ranks.filter((row) => row.kind === kind).map((row) => stats?.[row.key]);
     if (groups.length === 0) return [];
     return [{
       kind,
-      byClass: CLASS_IDS.map((id) => groups.reduce((sum, group) => addTallies(sum, sumClass(group, id)), emptyTally())),
+      byClass: classes.map((id) => groups.reduce((sum, group) => addTallies(sum, sumClass(group, id)), emptyTally())),
       total: groups.reduce((sum, group) => addTallies(sum, groupTotal(group)), emptyTally()),
     }];
   });
@@ -56,14 +59,14 @@ function RunTable({ stats }: { stats: RunStats | undefined }) {
   return (
     <>
       <p className="mt-4 max-w-2xl text-muted">
-        Each row combines all levels of the same card. Totals use the results recorded when combat resolved. Damage is hit points foes actually lost. Healing includes mends, blood given, and raising the fallen. Barrier is what the card placed, including a Taunt's extra tenth. Mana is what Piercing Wind and Old Toby restored, including later ticks.
+        Legacy results combine ranks and group fighters by class. Damage, healing and mana show resolved amounts.
       </p>
       <div className="mt-4 overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[64rem] border-collapse text-left text-sm">
+        <table className="w-full min-w-max border-collapse text-left text-sm">
           <thead className="bg-surface-2 text-muted">
             <tr>
-              <th className="sticky left-0 z-20 min-w-40 bg-surface-2 px-3 py-2 font-medium shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">Card</th>
-              {CLASS_IDS.map((id) => (
+              <th className="sticky left-0 z-20 min-w-28 bg-surface-2 px-3 py-2 font-medium shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">Card</th>
+              {classes.map((id) => (
                 <th key={id} className="px-3 py-2 font-medium">
                   {CLASSES[id].name}
                 </th>
@@ -74,10 +77,10 @@ function RunTable({ stats }: { stats: RunStats | undefined }) {
           <tbody>
             {rows.map(({ kind, byClass, total }) => (
               <tr key={kind} className="border-t border-border">
-                <th className="sticky left-0 z-10 min-w-40 bg-surface px-3 py-2 text-left font-medium shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">
+                <th className="sticky left-0 z-10 min-w-28 bg-surface px-3 py-2 text-left font-medium shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">
                   {CARD_INFO[kind].name}
                 </th>
-                {CLASS_IDS.map((id, index) => (
+                {classes.map((id, index) => (
                   <TallyCell key={id} tally={byClass[index]!} />
                 ))}
                 <TallyCell tally={total} />
@@ -86,8 +89,8 @@ function RunTable({ stats }: { stats: RunStats | undefined }) {
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-border bg-surface-2 font-semibold">
-              <th className="sticky left-0 z-20 min-w-40 bg-surface-2 px-3 py-2 text-left shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">Total</th>
-              {CLASS_IDS.map((id, index) => (
+              <th className="sticky left-0 z-20 min-w-28 bg-surface-2 px-3 py-2 text-left shadow-[4px_0_8px_-4px_rgba(0,0,0,0.55)]">Total</th>
+              {classes.map((id, index) => (
                 <TallyCell key={id} tally={rows.reduce((sum, row) => addTallies(sum, row.byClass[index]!), emptyTally())} />
               ))}
               <TallyCell tally={rows.reduce((sum, row) => addTallies(sum, row.total), emptyTally())} />
@@ -169,13 +172,16 @@ export function CodexScreen() {
   const battle = useGame((state) => state.battle);
   const elite = battle?.eliteBossId ? battle : undefined;
   const [page, setPage] = useState<Page>(elite ? "run" : "contents");
-  const title = page === "contents" ? "Encyclopedia" : page === "run" && elite ? "This Encounter" : (PAGES.find((entry) => entry.id === page)?.title ?? "Encyclopedia");
+  const [selection, setSelection] = useState<"current" | "expedition" | "elite">("current");
+  const current = elite ? readCombatReport(elite.combatReport) ?? (elite.outcome ? profile?.lastEliteReport : undefined)
+    : profile?.expeditionReport;
+  const report = selection === "current" ? current : selection === "expedition" ? profile?.lastExpeditionReport : profile?.lastEliteReport;
+  const title = page === "run" && selection !== "current" ? selection === "elite" ? "Last Elite Encounter" : "Last Expedition" : page === "contents" ? "Encyclopedia" : page === "run" && elite ? "This Encounter" : (PAGES.find((entry) => entry.id === page)?.title ?? "Encyclopedia");
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 py-5 sm:px-6">
+    <main className="relative isolate mx-auto flex min-h-screen w-full min-w-0 max-w-5xl flex-col overflow-x-clip bg-bg px-3 py-3 sm:px-6">
       <TopBar onBack={page === "contents" ? closeCodex : () => setPage("contents")} backLabel={page === "contents" ? "Back" : "Contents"} />
-      <p className="mt-6 text-sm tracking-widest text-primary">THE ENCYCLOPEDIA</p>
-      <h1 className="mt-1 font-display text-4xl">{title}</h1>
+      <h1 className="mt-3 font-display text-3xl">{title}</h1>
 
       {page === "contents" ? (
         <ul className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -197,11 +203,19 @@ export function CodexScreen() {
       {page === "run" ? (
         profile ? (
           <>
-            <section aria-labelledby="run-heroes" className="mt-4 min-w-0">
-              <h2 id="run-heroes" className="font-display text-2xl">Heroes</h2>
-              <RunTable stats={elite ? elite.eliteCardStats : profile.cardStats} />
-            </section>
-            <EnemyRunTable ledger={elite ? elite.eliteEnemyLedger : profile.enemyLedger} partial={!elite && (profile.enemyLedger?.partial ?? Boolean(profile.runTree || profile.wins || profile.losses))} />
+            <nav aria-label="Combat reports" className="mt-3 flex flex-wrap gap-2">
+              {([["current", elite ? "This Encounter" : "This Run"], ["expedition", "Last Expedition"], ["elite", "Last Elite Encounter"]] as const).map(([id, name]) =>
+                <button key={id} type="button" aria-pressed={selection === id} onClick={() => setSelection(id)}
+                  className={`min-h-10 rounded border px-2 text-sm ${selection === id ? "border-primary text-primary" : "border-border"}`}>{name}</button>)}
+            </nav>
+            {report ? <CombatReportPanel key={selection} report={report}
+              heroTable={<>{report.legacyHeroes && <ReportSection title="Earlier hero totals"><RunTable stats={report.legacyHeroes} /></ReportSection>}{report.heroes && <ReportSection title="Original card ledger"><RunTable stats={report.heroes} /></ReportSection>}</>}
+              enemyTable={<><EnemyRunTable ledger={report.enemies} partial={report.partial} />{report.legacyEnemies && <ReportSection title="Earlier enemy totals"><EnemyRunTable ledger={report.legacyEnemies} partial={false} /></ReportSection>}</>}
+            /> : selection !== "current" ? <p className="mt-3 text-sm text-muted">No advanced report has been saved for this category yet.</p> : <>
+              <p className="mt-3 text-sm text-muted">Detailed measurements begin the next time combat resolves.</p>
+              <ReportSection title="Hero Card Performance"><RunTable stats={elite ? elite.eliteCardStats : profile.cardStats} /></ReportSection>
+              <ReportSection title="Enemy Ability Performance"><EnemyRunTable ledger={elite ? elite.eliteEnemyLedger : profile.enemyLedger} partial={!elite && (profile.enemyLedger?.partial ?? Boolean(profile.runTree || profile.wins || profile.losses))} /></ReportSection>
+            </>}
           </>
         ) : (
           <p className="mt-4 max-w-2xl text-muted">Start a climb to keep a table for that run. It stays with the save.</p>

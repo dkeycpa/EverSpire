@@ -1,3 +1,4 @@
+import type { CombatReport } from "./combatReport";
 import type { EliteBossId, EliteBossAction, EliteBossRecord, EliteOutcome } from "./eliteBoss";
 import type { AilmentOrigins, EnemyLedger, EnemyOrigin, EnemyResult } from "./enemyLedger";
 import type { ResolvedCombatOutcome } from "./combatOutcomes";
@@ -92,6 +93,9 @@ export type Fighter = {
 export type BossReward = { itemId: GearItemId; potionId: PotionId; cardKind: CardKind; cardClassId: ClassId; claimed?: boolean };
 
 export type Profile = {
+  expeditionReport?: CombatReport;
+  lastExpeditionReport?: CombatReport;
+  lastEliteReport?: CombatReport;
   eliteBattle?: BattleState;
   eliteRecords?: Partial<Record<EliteBossId, EliteBossRecord>>;
   version: 1;
@@ -261,6 +265,7 @@ export type WindEcho = {
 
 export type TobyEcho = {
   left: number;
+  sourceId?: string;
   amount: number;
   /** The class that invoked Old Toby, so later ticks stay on that column. */
   classId?: ClassId;
@@ -437,6 +442,7 @@ export type BattleOutcome = {
 };
 
 export type BattleState = {
+  combatReport?: CombatReport;
   eliteBossId?: EliteBossId;
   eliteOutcome?: EliteOutcome;
   eliteCardStats?: RunStats;
