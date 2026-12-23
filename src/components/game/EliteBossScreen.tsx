@@ -34,7 +34,7 @@ export function ColossusReference({ profile }: { profile: Profile | null }) {
       <p className="mt-2 text-sm">Ancient Stone resists stun, Root, Sleep, and displacement. Enfeeble and single-target Taunt still apply.</p>
       <p className="mt-2 text-sm">Each cycle repeats {COLOSSUS.cycle.map((id) => COLOSSUS.attacks[id].name).join(" → ")}. The earth trembles one round before Earthshatter.</p>
       <ul className="mt-2 text-sm text-muted">
-        {Object.values(COLOSSUS.attacks).map((attack) => <li key={attack.name}>{attack.name} · {attack.damage} base damage {attack.area ? "per living fighter" : "to one fighter"}</li>)}
+        {Object.values(COLOSSUS.attacks).map((attack) => <li key={attack.name}>{attack.name} · {Math.round(attack.damage)} base damage {attack.area ? "per living fighter" : "to one fighter"}</li>)}
       </ul>
       <ul className="mt-2 text-sm text-muted">
         {[...COLOSSUS.phases].reverse().map((phase) => <li key={phase.name}>{phase.name} · {phase.threshold === 1 ? "Above 75%" : `At ${phase.threshold * 100}% HP`} · {phase.multiplier}× damage</li>)}

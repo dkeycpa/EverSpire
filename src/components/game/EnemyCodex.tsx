@@ -176,7 +176,7 @@ export function EnemyCodex() {
             <Metrics values={[
               [live ? "Current / max HP" : "Max HP", live ? `${format(enemy.hp)} / ${format(enemy.maxHp)}` : format(enemy.maxHp)],
               [live ? "Current / max mana" : "Max mana", enemy.maxMana ? live ? `${format(enemy.mana)} / ${format(enemy.maxMana)}` : format(enemy.maxMana) : "No mana pool"],
-              ["Melee power", format(enemy.melee)], ["Ranged power", format(enemy.cast)],
+              ["Melee power", format(enemy.eliteBossId ? Math.round(COLOSSUS.attacks.fist.damage) : enemy.melee)], ["Ranged power", format(enemy.cast)],
               ["Armor per hit", enemy.armor ?? 0], ["Avoidance", odds(enemyAvoidance(enemy))],
               ...(live ? [["Current barrier", format(enemy.barrier)] as [string, ReactNode]] : []),
               ["Passive HP / mana", "None"],

@@ -1,5 +1,7 @@
 import type { BattleState, Combatant, Profile } from "./types";
 
+const COLOSSUS_OFFENSE_MULTIPLIER = 1.10;
+
 export const COLOSSUS = {
   id: "ancient-colossus",
   name: "The Ancient Colossus",
@@ -11,9 +13,9 @@ export const COLOSSUS = {
     "He does not tire. He does not yield. And with every fracture in his ancient frame, the power within him grows more violent.",
   ],
   attacks: {
-    fist: { name: "Stone Fist", damage: 168, area: false },
-    crush: { name: "Crushing Blow", damage: 252, area: false },
-    quake: { name: "Earthshatter", damage: 126, area: true },
+    fist: { name: "Stone Fist", damage: 168 * COLOSSUS_OFFENSE_MULTIPLIER, area: false },
+    crush: { name: "Crushing Blow", damage: 252 * COLOSSUS_OFFENSE_MULTIPLIER, area: false },
+    quake: { name: "Earthshatter", damage: 126 * COLOSSUS_OFFENSE_MULTIPLIER, area: true },
   },
   cycle: ["fist", "fist", "crush", "fist", "quake"],
   phases: [
@@ -59,7 +61,7 @@ export function makeEliteBoss(id: EliteBossId): Combatant {
   return {
     id, eliteBossId: id, name: boss.name, side: "enemy", subtitle: "Elite Boss · Endurance", portrait: id,
     slot: 1, alive: true, hp: boss.maxHp, maxHp: boss.maxHp, mana: 0, maxMana: 0, barrier: 0,
-    melee: boss.attacks.fist.damage, cast: 0, blockPower: 0, healPower: 0, dexterity: 0, recovery: 0,
+    melee: Math.round(boss.attacks.fist.damage), cast: 0, blockPower: 0, healPower: 0, dexterity: 0, recovery: 0,
     manaRegen: 0, classId: null, ai: "boss", justGuarded: false,
   };
 }

@@ -29,14 +29,14 @@ test("fixed attacks follow every round in the cycle and use the current HP phase
     const damage = sim.events.filter((event) => event.eliteAction && event.enemyResults);
     const action = eliteAction(id, round);
     assert.equal(damage.length, action.area ? 4 : 1);
-    assert.ok(damage.every((event) => event.amount === action.damage));
+    assert.ok(damage.every((event) => event.amount === Math.round(action.damage)));
     assert.equal(sim.events.some((event) => event.eliteCue === "tremor"), round === 4);
     const ledger = foldEnemyLedger(emptyEnemyLedger(), sim.enemies, sim.events);
     assert.equal(ledger.entries.find((entry) => entry.ability === action.name).uses, 1);
   }
   assert.equal(COLOSSUS.maxHp, 10000);
   assert.deepEqual(COLOSSUS.cycle, ["fist", "fist", "crush", "fist", "quake"]);
-  for (const [hp, fist, crush, quake] of [[7501, 168, 252, 126], [7500, 193, 290, 145], [5000, 218, 328, 164], [2500, 252, 378, 189]]) {
+  for (const [hp, fist, crush, quake] of [[7501, 185, 277, 139], [7500, 213, 319, 159], [5000, 240, 360, 180], [2500, 277, 416, 208]]) {
     const boss = { ...makeEliteBoss(id), hp };
     for (const [round, name, damage] of [[1, "Stone Fist", fist], [3, "Crushing Blow", crush], [5, "Earthshatter", quake]]) {
       assert.equal(simulate(round, { boss }).events.find((event) => event.enemyResults)?.amount, damage);
@@ -52,8 +52,8 @@ test("Earthshatter applies armor and barrier separately and skips fallen fighter
   party[1].alive = false;
   party[1].hp = 0;
   const events = simulate(5, { party }).events.filter((event) => event.enemyResults?.[0].ability === "Earthshatter");
-  assert.deepEqual(events.map((event) => event.amount), [33, 126, 126]);
-  assert.equal(events[0].absorbed, 93);
+  assert.deepEqual(events.map((event) => event.amount), [40, 139, 139]);
+  assert.equal(events[0].absorbed, 99);
   assert.deepEqual(events.map((event) => event.withPreviousHit), [undefined, true, true]);
 });
 
@@ -67,7 +67,7 @@ test("Ancient Stone prevents disabling and moving the boss while Enfeeble and Ta
   assert.ok(result.enemies[0].hp < COLOSSUS.maxHp);
   assert.equal(result.enemies[0].slot, 1);
   assert.equal(result.enemies[0].stunned, undefined);
-  assert.ok(result.events.find((event) => event.enemyResults).amount < 168);
+  assert.ok(result.events.find((event) => event.enemyResults).amount === 139);
   const reordered = allies();
   [reordered[0].slot, reordered[1].slot] = [2, 1];
   const taunted = simulate(1, { party: reordered, plays: [["warrior", "taunt"]] });
