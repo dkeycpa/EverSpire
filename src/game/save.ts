@@ -9,7 +9,6 @@ import { parseStatKey } from "./stats";
 import type { Backpack, BossReward, CardInst, CardKind, CardTally, ClassId, FactionId, FightRecord, FightStats, Fighter, FighterSlot, GearItemId, GearSlot, Points, PotionId, Profile, RoomKind, RunRoomStats, RunStats, RunTree } from "./types";
 import { canEquipGear, GEAR, gearById, gearSlots } from "./items";
 import { ATTRIBUTES, CLASS_IDS, GEAR_SLOTS } from "./types";
-import { normalizeRunTreeLinks } from "./runTree";
 
 const STANDARD_KEY = "everspire.save.v1";
 const KEY = ASCENSION_PLAYTEST ? "everspire.ascension-playtest.v1" : STANDARD_KEY;
@@ -91,12 +90,9 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
     }];
   });
   if (nodes.length < 10) return undefined;
-  // Older saves could mask one to three rooms on each eligible floor. Keep
-  // at most three unknowns total when upgrading those existing maps.
-  let hiddenRooms = 0;
+  // Keep saved room visibility, including valid legacy maps with extra unknowns.
   for (const node of nodes) {
-    const eligible = node.level >= 4 && node.level <= 8;
-    node.hidden = eligible && node.hidden && hiddenRooms++ < 3;
+    node.hidden = node.level >= 4 && node.level <= 9 && node.kind !== "boss" && node.hidden;
   }
   const ids = new Set(nodes.map((node) => node.id));
   for (const node of nodes) node.links = node.links.filter((id) => ids.has(id));
@@ -140,7 +136,7 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
       tree.ascensionReward = { kind: "gear", choices: [...new Set(choices)].slice(0, 2), cards: cards.length ? cards : undefined };
     }
   }
-  return normalizeRunTreeLinks(tree);
+  return tree;
 }
 
 export type SaveFile = {

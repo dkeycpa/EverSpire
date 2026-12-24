@@ -19,7 +19,7 @@ const odds = (value: number) => `${Number((value * 100).toFixed(3))}%`;
 const span = (min: number, max: number) => min === max ? format(max) : `${format(min)}–${format(max)}`;
 const selectStyle = "block min-h-11 w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-fg";
 const panel = "rounded-xl border border-border bg-surface p-3 sm:p-4";
-const floors = [1, 2, 3, 4, 5, 6, 7, 8, 10];
+const floors = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 function Metrics({ values }: { values: [string, ReactNode][] }) {
   return (
@@ -140,7 +140,7 @@ export function EnemyCodex() {
                 {floors.map((value) => <option key={value} value={value}>Floor {value}{value === 10 ? " · Summit" : ""}</option>)}
               </select>
             </label>
-            {!currentFloor && pickedFloor >= 4 && pickedFloor <= 8 && (
+            {!currentFloor && pickedFloor >= 4 && pickedFloor <= 9 && (
               <label className="flex min-h-11 items-center gap-2 self-end text-sm">
                 <input type="checkbox" checked={elite} onChange={(event) => setElite(event.target.checked)} /> Estimate an Elite room
               </label>

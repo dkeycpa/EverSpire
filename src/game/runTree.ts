@@ -36,46 +36,46 @@ function wireNonCrossingLevels(levels: RunNode[][]) {
         const sourceEnd = sourceStart + groupSize - 1;
         for (let source = sourceStart; source <= sourceEnd; source += 1) {
           addLink(source, targetIndex);
-          if (targetIndex < to.length - 1 && Math.random() < 0.28) addLink(source, targetIndex + 1);
         }
+        // Only the rightmost source can branch across this boundary without
+        // crossing a primary route. Preserve the group's old chance of branching.
+        if (targetIndex < to.length - 1 && Math.random() < 1 - 0.72 ** groupSize) addLink(sourceEnd, targetIndex + 1);
         sourceStart = sourceEnd + 1;
       });
     }
   }
 }
 
-function hasCrossingLinks(levels: RunNode[][]): boolean {
-  for (let index = 0; index < levels.length - 1; index += 1) {
-    const from = levels[index]!;
-    const to = levels[index + 1]!;
-    const edges = from.flatMap((node, source) => node.links.flatMap((id) => {
-      const target = to.findIndex((entry) => entry.id === id);
-      return target < 0 ? [] : [{ source, target }];
-    }));
-    for (const left of edges) {
-      for (const right of edges) {
-        if (left.source < right.source && left.target > right.target) return true;
-      }
-    }
+function shuffled<T>(entries: readonly T[]): T[] {
+  const result = [...entries];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const other = pick(index + 1);
+    [result[index], result[other]] = [result[other]!, result[index]!];
   }
-  return false;
+  return result;
 }
 
-/** Repair crossing links in saved maps while preserving their rooms and progress. */
-export function normalizeRunTreeLinks(tree: RunTree): RunTree {
-  const currentLevels = Array.from({ length: 10 }, (_, index) => tree.nodes.filter((node) => node.level === index + 1));
-  if (!hasCrossingLinks(currentLevels)) return tree;
-  const levels = currentLevels.map((level) => level.map((node) => ({ ...node, links: [] as string[] })));
-  wireNonCrossingLevels(levels);
-  return { ...tree, nodes: levels.flat() };
+/** Replace at most one ordinary fight per eligible level. */
+export function placeSpecial(levels: RunNode[][], kind: RoomKind, amount: number, eligible: readonly number[]) {
+  if (amount <= 0) return;
+  let placed = 0;
+  for (const floor of shuffled([...new Set(eligible)])) {
+    const free = levels[floor - 1]?.filter((node) => node.kind === "fight");
+    if (!free?.length) continue;
+    free[pick(free.length)]!.kind = kind;
+    if (++placed >= amount) break;
+  }
 }
+
+const SPECIAL_LEVELS = [2, 3, 4, 5, 6, 7, 8, 9];
+const DEEP_LEVELS = SPECIAL_LEVELS.slice(2);
 
 /** Build a connected ten-level scout map with irregular, replayable branches. */
 export function createRunTree(faction: FactionId): RunTree {
   const levels: RunNode[][] = Array.from({ length: 10 }, (_, index) => {
     const level = index + 1;
-    const count = level === 9 || level === 10 ? 1 : level >= 4 && level <= 8 ? 2 + pick(3) : 1 + pick(4);
-    const kind: RoomKind = level === 9 ? "rest" : level === 10 ? "boss" : "fight";
+    const count = level === 10 ? 1 : 2 + pick(3);
+    const kind: RoomKind = level === 10 ? "boss" : "fight";
     return Array.from({ length: count }, (_, room) => ({
       id: `L${level}-${room + 1}`,
       level,
@@ -85,27 +85,15 @@ export function createRunTree(faction: FactionId): RunTree {
     }));
   });
 
-  const placeSpecial = (kind: RoomKind, amount: number, eligible: number[]) => {
-    let placed = 0;
-    const floors = eligible.slice().sort(() => Math.random() - 0.5);
-    for (const floor of floors) {
-      const free = levels[floor - 1]!.filter((node) => node.kind === "fight");
-      if (!free.length) continue;
-      free[pick(free.length)]!.kind = kind;
-      if (++placed === amount) break;
-    }
-  };
+  // With at least two fights on each of eight eligible levels, even nine
+  // previous placements can fill only four levels before treasure is placed.
+  placeSpecial(levels, "elite", 1 + pick(3), DEEP_LEVELS);
+  placeSpecial(levels, "rest", 1 + pick(3), SPECIAL_LEVELS);
+  placeSpecial(levels, "store", 1 + pick(3), SPECIAL_LEVELS);
+  placeSpecial(levels, "treasure", 1 + pick(2), SPECIAL_LEVELS);
 
-  placeSpecial("elite", 1 + pick(3), [4, 5, 6, 7, 8]);
-  // Level nine is always a Rest room and counts toward the run's 1–3 Rest rooms.
-  placeSpecial("rest", pick(3), [2, 3, 4, 5, 6, 7]);
-  placeSpecial("store", 1 + pick(3), [2, 3, 4, 5, 6, 7, 8]);
-  placeSpecial("treasure", 1 + pick(2), [2, 3, 4, 5, 6, 7, 8]);
-
-  // Mask one to three rooms total across levels four through eight.
-  const eligibleToHide = levels.slice(3, 8).flat().sort(() => Math.random() - 0.5);
-  const hiddenCount = 1 + pick(Math.min(3, eligibleToHide.length));
-  for (const node of eligibleToHide.slice(0, hiddenCount)) node.hidden = true;
+  const hiddenCount = 1 + pick(3);
+  for (const node of shuffled(levels.slice(3, 9).flat()).slice(0, hiddenCount)) node.hidden = true;
 
   // Random contiguous partitions vary the branches without allowing crossings.
   wireNonCrossingLevels(levels);

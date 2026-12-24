@@ -169,21 +169,22 @@ export function RunMapScreen() {
                   <div className="run-map-floor" key={level} style={{ top: `${((10.5 - level) / 10) * 100}%` }}>
                     <span className="run-map-floor-label">{level === 10 ? "BOSS" : `${tree.ascensionLevel ? "ROOM" : "LEVEL"} ${String(level).padStart(2, "0")}`}</span>
                     <div className="run-map-nodes">
-                      {levelNodes.map((node) => {
+                      {levelNodes.map((node, index) => {
                         const kind = visibleKind(node);
                         const isCurrent = current?.id === node.id;
                         const isActive = activeIds.has(node.id);
                         const isSelected = selected?.id === node.id;
                         const isCleared = tree.completedNodeIds.includes(node.id);
+                        const position = levelNodes.length > 1 ? `, position ${index + 1} of ${levelNodes.length}` : "";
                         return (
                           <button
                             key={node.id}
                             type="button"
                             className={`run-map-node ${kind ? `is-${kind}` : "is-hidden"} ${isActive ? "is-active" : ""} ${isSelected ? "is-selected" : ""} ${isCurrent ? "is-current" : ""} ${isCleared ? "is-cleared" : ""}`}
-                            style={{ left: `${((levelNodes.indexOf(node) + 1) / (levelNodes.length + 1)) * 100}%` }}
+                            style={{ left: `${((index + 1) / (levelNodes.length + 1)) * 100}%` }}
                             onClick={() => activateRunNode(node.id)}
                             disabled={!isActive}
-                            aria-label={kind ? `${roomLabel(kind)} room, level ${level}${isCleared ? ", cleared" : ""}` : `Unknown room, level ${level}`}
+                            aria-label={kind ? `${roomLabel(kind)} room, level ${level}${position}${isCleared ? ", cleared" : ""}` : `Unknown room, level ${level}${position}`}
                             aria-pressed={isSelected}
                             title={kind ? `${roomLabel(kind)} room` : "Uncharted room"}
                           >

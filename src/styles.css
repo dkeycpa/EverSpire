@@ -211,6 +211,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 .run-map-node { touch-action: manipulation; position: absolute; top: 0; z-index: 2; width: clamp(32px, 4vw, 42px); height: clamp(32px, 4vw, 42px); display: grid; place-items: center; padding: 0; color: #50412f; border: 2px solid rgba(88,69,43,.76); border-radius: 50%; background: #e7d9b9; box-shadow: 0 2px 5px rgba(73,51,25,.18), inset 0 0 0 2px rgba(255,247,220,.43); font: 800 12px var(--font-display); transform: translate(-50%,-50%); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
 .run-map-glyph { width: 20px; height: 20px; display: grid; place-items: center; }
 .run-map-glyph svg { width: 100%; height: 100%; overflow: visible; }
+.run-map-node.is-active::before { content: ""; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .run-map-node:disabled { background: #d3c29e; }
 .run-map-node:disabled .run-map-glyph { opacity: .64; }
 .run-map-node.is-active { opacity: 1; }
