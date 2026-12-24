@@ -1,3 +1,4 @@
+import { FIGHTER_BALANCE, NON_FIGHTER_RECOVERY_DIVISOR } from "./fighterBalance";
 import { ordinaryBounds } from "./combatOutcomes";
 import { ascensionModifiers, scaleCombatValue } from "./ascensionModifiers";
 import { combatRelicBase } from "./relics";
@@ -25,19 +26,19 @@ import { ATTRIBUTES, CLASS_IDS } from "./types";
 export const DRAW_COUNT = 5;
 export const PARTY_SIZE = 4;
 export const ROOMS_PER_LEVEL = 5;
-export const STARTING_POINTS = 40;
+export const STARTING_POINTS = FIGHTER_BALANCE.startingPoints;
 /** Experience required to reach a character level, earned while on the level before it. Level 1 is the start. */
 export const CHARACTER_LEVELS: { level: number; xp: number | null; points: number }[] = [
-  { level: 1, xp: null, points: 40 },
-  { level: 2, xp: 500, points: 10 },
-  { level: 3, xp: 700, points: 12 },
-  { level: 4, xp: 900, points: 14 },
-  { level: 5, xp: 1100, points: 14 },
-  { level: 6, xp: 1400, points: 16 },
-  { level: 7, xp: 1700, points: 16 },
-  { level: 8, xp: 2100, points: 18 },
-  { level: 9, xp: 2600, points: 18 },
-  { level: 10, xp: 3200, points: 20 },
+  { level: 1, xp: null, points: STARTING_POINTS },
+  { level: 2, xp: 500, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 3, xp: 700, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 4, xp: 900, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 5, xp: 1100, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 6, xp: 1400, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 7, xp: 1700, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 8, xp: 2100, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 9, xp: 2600, points: FIGHTER_BALANCE.pointsPerLevel },
+  { level: 10, xp: 3200, points: FIGHTER_BALANCE.pointsPerLevel },
 ];
 
 /** Faction tiers used to compare character level when awarding victory experience. */
@@ -86,9 +87,9 @@ const OLD_TOBY_FOLLOWUP_TURNS = 3;
 export const WIND_DAMAGE_BONUS = 0.50;
 export const WIND_FOLLOWUP_TURNS = 3;
 export const GIVE_BLOOD_BASE = 100;
-export const CARD_EFFECT_GROWTH = 0.25;
-export const CARD_MANA_GROWTH = 0.25;
-export const CARD_RANK_RULE = `Each additional rank adds ${CARD_EFFECT_GROWTH * 100}% of the original effect and ${CARD_MANA_GROWTH * 100}% of the original mana cost.`;
+export const CARD_EFFECT_GROWTH = FIGHTER_BALANCE.cardEffectGrowthPercent / 100;
+export const CARD_MANA_GROWTH = FIGHTER_BALANCE.cardManaGrowthPercent / 100;
+export const CARD_RANK_RULE = `Each additional rank adds ${FIGHTER_BALANCE.cardEffectGrowthPercent}% of the original effect and ${FIGHTER_BALANCE.cardManaGrowthPercent}% of the original mana cost.`;
 export const UPGRADE_COST = 100;
 export const POINT_COST = 100;
 /** Cost of the nth purchased class point, rounded to whole credits. */
@@ -105,13 +106,17 @@ export function upgradeCost(rank: number): number {
   return UPGRADE_COST + 25 * Math.max(0, Math.floor(rank) - 1);
 }
 /** Rank 1 is the printed card. Each rank above that adds a fixed share of the base effect. */
-export function effectFactor(rank: number): number {
-  return 1 + CARD_EFFECT_GROWTH * (Math.max(1, Math.floor(rank)) - 1);
+function rankPercent(rank: number, growth: number): number {
+  return 100 + growth * (Math.max(1, Math.floor(rank)) - 1);
 }
 
-/** Each rank above 1 adds 25% of the base mana cost. */
+export function effectFactor(rank: number): number {
+  return rankPercent(rank, FIGHTER_BALANCE.cardEffectGrowthPercent) / 100;
+}
+
+/** Each rank above 1 adds a fixed share of the base mana cost. */
 export function manaFactor(rank: number): number {
-  return 1 + CARD_MANA_GROWTH * (Math.max(1, Math.floor(rank)) - 1);
+  return rankPercent(rank, FIGHTER_BALANCE.cardManaGrowthPercent) / 100;
 }
 
 export function cardRank(card: { rank?: number } | undefined): number {
@@ -135,11 +140,11 @@ export function effectiveRank(cardLevel: number, fighterLevel: number): number {
 }
 
 export function scaledEffect(base: number, rank: number): number {
-  return Math.round(base * effectFactor(rank));
+  return Math.round(base * rankPercent(rank, FIGHTER_BALANCE.cardEffectGrowthPercent) / 100);
 }
 
 export function scaledMana(base: number, rank: number): number {
-  return Math.max(0, Math.round(base * manaFactor(rank)));
+  return Math.max(0, Math.round(base * rankPercent(rank, FIGHTER_BALANCE.cardManaGrowthPercent) / 100));
 }
 
 const CARD_CLASSES: Partial<Record<CardKind, readonly ClassId[]>> = {
@@ -405,16 +410,16 @@ export function manaFormula(level: number, points: Points, intFactor: number): s
   return `[(${safeLevel} + ${intPoints}) + (${wisPoints} / 2) + (${chaPoints} / 2)] × ${intFactor} = ${value}`;
 }
 
-/** Fixed starting recommendations supplied for each playable class. Each allocation totals 40 points. */
+/** Suggested starting allocations for the current twenty-point budget. */
 export const SUGGESTED_ALLOCATIONS: Record<ClassId, Points> = {
-  warrior:     { stamina: 12, fortitude: 0, strength: 10, dexterity: 8, agility: 10, wisdom: 0, focus: 0, charisma: 0, intelligence: 0 },
-  paladin:     { stamina: 12, fortitude: 0, strength: 10, dexterity: 0, agility: 10, wisdom: 0, focus: 0, charisma: 8, intelligence: 0 },
-  rogue:       { stamina: 10, fortitude: 3, strength: 15, dexterity: 0, agility: 0, wisdom: 9, focus: 3, charisma: 0, intelligence: 0 },
-  ranger:      { stamina: 10, fortitude: 3, strength: 10, dexterity: 0, agility: 0, wisdom: 12, focus: 5, charisma: 0, intelligence: 0 },
-  wizard:      { stamina: 8, fortitude: 3, strength: 8, dexterity: 0, agility: 0, wisdom: 16, focus: 5, charisma: 0, intelligence: 0 },
-  necromancer: { stamina: 12, fortitude: 5, strength: 8, dexterity: 0, agility: 0, wisdom: 12, focus: 3, charisma: 0, intelligence: 0 },
-  cleric:      { stamina: 8, fortitude: 2, strength: 5, dexterity: 0, agility: 10, wisdom: 5, focus: 2, charisma: 8, intelligence: 0 },
-  shamon:      { stamina: 8, fortitude: 2, strength: 6, dexterity: 0, agility: 8, wisdom: 6, focus: 2, charisma: 8, intelligence: 0 },
+  warrior: { stamina: 6, fortitude: 2, strength: 5, dexterity: 2, agility: 5, wisdom: 0, focus: 0, charisma: 0, intelligence: 0 },
+  paladin: { stamina: 5, fortitude: 2, strength: 4, dexterity: 0, agility: 5, wisdom: 0, focus: 0, charisma: 4, intelligence: 0 },
+  rogue: { stamina: 4, fortitude: 1, strength: 7, dexterity: 4, agility: 0, wisdom: 0, focus: 1, charisma: 0, intelligence: 3 },
+  ranger: { stamina: 4, fortitude: 1, strength: 3, dexterity: 0, agility: 0, wisdom: 7, focus: 4, charisma: 0, intelligence: 1 },
+  wizard: { stamina: 4, fortitude: 1, strength: 0, dexterity: 0, agility: 0, wisdom: 9, focus: 3, charisma: 0, intelligence: 3 },
+  necromancer: { stamina: 6, fortitude: 2, strength: 0, dexterity: 0, agility: 0, wisdom: 7, focus: 2, charisma: 0, intelligence: 3 },
+  cleric: { stamina: 4, fortitude: 2, strength: 0, dexterity: 0, agility: 4, wisdom: 0, focus: 2, charisma: 7, intelligence: 1 },
+  shamon: { stamina: 4, fortitude: 2, strength: 0, dexterity: 0, agility: 4, wisdom: 3, focus: 2, charisma: 5, intelligence: 0 },
 };
 
 export function suggestedAllocation(classId: ClassId): Points {
@@ -913,7 +918,7 @@ export function cardDamagePower(unit: Combatant, kind: CardKind, rank: number, w
     return scaledEffect(combatRelicBase(unit, "sword", unit.melee) * factor, rank);
   }
   if (kind === "scorching-wave") {
-    return Math.round(combatRelicBase(unit, "claw", unit.cast) * (waveSpill ? 0.5 : 1.1) * effectFactor(rank));
+    return Math.round(combatRelicBase(unit, "claw", unit.cast) * (waveSpill ? 5 : 11) * rankPercent(rank, FIGHTER_BALANCE.cardEffectGrowthPercent) / 1000);
   }
   if (kind !== "ranged" && kind !== "take-blood") return 0;
   const base = scaledEffect(combatRelicBase(unit, "claw", kind === "take-blood" || castsWithRanged(unit.classId) ? unit.cast : unit.melee), rank);
@@ -943,8 +948,19 @@ export function directMendPower(unit: Combatant, rank: number): number {
   return scaledEffect(unit.healPower, rank);
 }
 
+export function naturalFighterRecovery(maximum: number, pool: "hp" | "mana"): number {
+  return Math.floor(maximum / (pool === "hp" ? FIGHTER_BALANCE.naturalHpDivisor : FIGHTER_BALANCE.naturalMpDivisor));
+}
+
+export function underlyingRecovery(unit: Combatant, pool: "hp" | "mana"): number {
+  const maximum = pool === "hp" ? unit.maxHp : unit.maxMana;
+  const attribute = pool === "hp" ? unit.recovery : unit.manaRegen ?? 0;
+  return attribute + (unit.side === "ally" && !unit.raisedFromId
+    ? naturalFighterRecovery(maximum, pool) : Math.floor(maximum / NON_FIGHTER_RECOVERY_DIVISOR));
+}
+
 export function underlyingManaRecovery(unit: Combatant): number {
-  return (unit.manaRegen ?? 0) + Math.floor(unit.maxMana / 50);
+  return underlyingRecovery(unit, "mana");
 }
 
 function activeManaInstallment(unit: Combatant, multiplier: number): number {

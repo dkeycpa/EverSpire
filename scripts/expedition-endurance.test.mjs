@@ -52,28 +52,28 @@ test("all fixed utility cards stay at Rank 1 in decks, combat and previews", () 
 test("Piercing Wind uses full underlying MoT in Levels 2, 8 and 10 at fixed cost and bonus", () => {
   for (const level of [2, 8, 10]) {
     const ranger = ally("ranger", { manaRegen:10 });
-    assert.equal(data.windManaRestoration(ranger), 60);
+    assert.equal(data.windManaRestoration(ranger), 33);
     let result = turn([ranger], [foe()], "piercing-wind", 10, level);
     assert.equal(result.allies[0].windEchoes[0].bonus, .5);
-    assert.equal(result.events.find(({ avatarAction }) => avatarAction === "wind").amount, 60);
-    assert.equal(result.allies[0].mana, (level === 2 ? 310 : 300) - 100 + 60);
+    assert.equal(result.events.find(({ avatarAction }) => avatarAction === "wind").amount, 33);
+    assert.equal(result.allies[0].mana, (level === 2 ? 306 : 300) - 100 + 33);
     let restored = result.plays.reduce((sum, play) => sum + play.mana, 0);
     for (let i = 2; i <= 5; i++) {
       result = turn(result.allies, result.enemies, undefined, 1, level, i);
       restored += result.plays.filter((play) => play.kind === "piercing-wind").reduce((sum, play) => sum + play.mana, 0);
     }
-    assert.equal(restored, 240);
+    assert.equal(restored, 132);
     assert.equal(result.allies[0].windEchoes.length, 0);
   }
   const ranger = ally("ranger", { mana: 500, manaRegen: 50, relicRanks: { breeze: 10 } });
-  assert.equal(data.windManaRestoration(ranger), 189);
+  assert.equal(data.windManaRestoration(ranger), 161);
   const capped = turn([ranger], [foe()], "piercing-wind", 8);
   assert.equal(capped.allies[0].mana, 500);
   assert.equal(capped.events.find(({ avatarAction }) => avatarAction === "wind").amount, 100);
 });
 
 test("Give Blood ranks 1, 2, 5 and 10 use fixed HP offerings and rank-scaled mana", () => {
-  for (const [rank, offered, mana] of [[1,100,50],[2,125,63],[3,150,75],[5,200,100],[10,325,163],[15,450,225]]) {
+  for (const [rank, offered, mana] of [[1,100,50],[2,110,55],[3,120,60],[5,140,70],[10,190,95],[15,240,120]]) {
     const source = ally("necromancer", { maxHp: 2000 });
     const recipient = ally("warrior",{ hp: 200, maxHp: 2000, slot: 2 });
     const result = turn([source, recipient], [foe()], "give-blood", rank, 8);
@@ -236,7 +236,7 @@ test("general card growth is linear across power, ranks and mana, with previews 
   const random = Math.random;
   Math.random = () => .99;
   try {
-    for (const [rank, effect, mana] of [[1,100,50],[2,125,63],[3,150,75],[5,200,100],[10,325,163],[15,450,225],[20,575,288]]) {
+    for (const [rank, effect, mana] of [[1,100,50],[2,110,55],[3,120,60],[5,140,70],[10,190,95],[15,240,120],[20,290,145]]) {
       assert.equal(data.scaledEffect(100, rank), effect);
       assert.equal(data.cardManaCost("ranged", rank), mana);
       const shot = turn([ranger], [enemy], "ranged", rank, 8);
@@ -251,9 +251,9 @@ test("general card growth is linear across power, ranks and mana, with previews 
 
     }
     const cleric = ally("cleric", { hp: 100, healPower: 100, blockPower: 100 });
-    assert.match(data.cardPreview(cleric, "block", 5, 8), /^Barrier 150/);
+    assert.match(data.cardPreview(cleric, "block", 5, 8), /^Barrier 105/);
     const mend = turn([cleric], [enemy], "mend", 5, 8);
-    assert.equal(mend.plays.find((play) => play.kind === "mend").healing, 150);
+    assert.equal(mend.plays.find((play) => play.kind === "mend").healing, 105);
 
     const necromancer = ally("necromancer", { hp: 100, cast: 100, mana: 500, maxMana: 1000 });
     const blood = turn([necromancer], [{ ...enemy, hp: 70 }], "take-blood", 5, 8);
@@ -267,15 +267,15 @@ test("general card growth is linear across power, ranks and mana, with previews 
 
 test("Old Toby uses 3× MoT at Rank 1 for all classes and the requested recovery values", () => {
   for (const mot of [10, 20, 30, 40, 50, 75, 100]) {
-    const unit = ally("wizard", { maxMana: 500, manaRegen: mot - 10, cast: 999 });
+    const unit = ally("wizard", { maxMana: 500, manaRegen: mot - 1, cast: 999 });
     const { installment, followups } = data.oldTobyRecovery(unit);
     assert.deepEqual([installment, (1 + followups) * installment], [mot * 3, mot * 12]);
   }
   for (const classId of ["warrior", "paladin", "rogue", "ranger", "cleric", "shamon", "wizard", "necromancer"]) {
     const unit = ally(classId, { mana: 0, manaRegen: 10, cast: 0 });
     const round = turn([unit], [foe()], "old-toby", 15, 10);
-    assert.equal(round.allies[0].mana, 60);
-    assert.deepEqual(round.plays.map(({ rank, uses, mana }) => [rank, uses, mana]), [[1, 1, 60]]);
+    assert.equal(round.allies[0].mana, 33);
+    assert.deepEqual(round.plays.map(({ rank, uses, mana }) => [rank, uses, mana]), [[1, 1, 33]]);
     assert.equal(round.events.find(({ avatarAction }) => avatarAction === "oldToby").healingOutcome, undefined);
     assert.equal(round.allies[0].tobyEchoes?.length ?? 0, data.isCaster(classId) ? 1 : 0);
   }
@@ -289,10 +289,10 @@ test("Old Toby gifts use the caster's recovery, stay fixed and tally actual mana
       const enemies = [foe()];
       let round = combat.simulateRound([caster, recipient], enemies, [{ fighterId: caster.id, card: card("old-toby", 15) }],
         {}, {}, 1, 1, 0, {}, { [caster.id]: recipient.id }, 1, 1, 15, level);
-      assert.equal(round.events.find(({ avatarAction }) => avatarAction === "oldToby").amount, 120);
-      assert.equal(round.allies[1].tobyEchoes[0].amount, 120);
+      assert.equal(round.events.find(({ avatarAction }) => avatarAction === "oldToby").amount, 93);
+      assert.equal(round.allies[1].tobyEchoes[0].amount, 93);
       let uses = 1;
-      let restored = 120;
+      let restored = 93;
       for (let i = 2; i <= 5; i++) {
         round = turn(round.allies.map((unit) => ({ ...unit, mana: 0, manaRegen: unit === round.allies[0] ? 300 : 0 })),
           enemies, undefined, 15, level, i);
@@ -302,7 +302,7 @@ test("Old Toby gifts use the caster's recovery, stay fixed and tally actual mana
           uses += play.uses;
         }
       }
-      assert.equal(restored, 480);
+      assert.equal(restored, 372);
       assert.equal(uses, 1);
       assert.equal(round.allies[1].tobyEchoes.length, 0);
     }
@@ -317,7 +317,7 @@ test("Old Toby coexists with other installments and honors MP caps and fallen fi
   assert.deepEqual(full.plays.map(({ uses, mana }) => [uses, mana]), [[1, 0]]);
   assert.equal(full.allies[0].tobyEchoes.length, 2);
   const stacked = turn(full.allies.map((unit) => ({ ...unit, mana: 0 })), [foe()], undefined, 1, 8, 3);
-  assert.deepEqual(stacked.plays.map(({ uses, mana }) => [uses, mana]), [[0,60],[0,60]]);
+  assert.deepEqual(stacked.plays.map(({ uses, mana }) => [uses, mana]), [[0,33],[0,33]]);
   const defeated = turn([{ ...stacked.allies[0], hp: 1, mana: 0 }], [{ ...foe(), melee: 5000 }], undefined, 1, 8, 4);
   assert.equal(defeated.allies[0].alive, false);
   assert.equal(defeated.allies[0].tobyEchoes.length, 0);
@@ -328,7 +328,7 @@ test("Old Toby coexists with other installments and honors MP caps and fallen fi
 test("Suggested Wizard allocation, equipment and the Breeze relic feed the shared underlying MoT", () => {
   const points = data.suggestedAllocation("wizard");
   for (const [level, mp, mot, tick, total] of [
-    [1,630,24,72,288], [3,770,31,93,372], [5,910,38,114,456], [10,1260,55,165,660], [15,1610,72,216,864],
+    [1,595,9,27,108], [3,735,13,39,156], [5,875,17,51,204], [10,1225,28,84,336], [15,1575,39,117,468],
   ]) {
     const unit = data.allyFromFighter({ ...draft("wizard"), level, points });
     const recovery = data.oldTobyRecovery(unit);
@@ -337,7 +337,7 @@ test("Suggested Wizard allocation, equipment and the Breeze relic feed the share
   }
   const built = { ...draft("wizard"), level: 1, points };
   const geared = data.allyFromFighter({ ...built, equipment: { finger: "beveled-brass-ring" } });
-  assert.ok(data.oldTobyRecovery(geared).installment > 72);
+  assert.ok(data.oldTobyRecovery(geared).installment > 27);
   const standard = { ...geared, relicRanks: { breeze: 10 } };
   assert.equal(data.oldTobyRecovery(standard).installment, data.windManaRestoration(standard));
   assert.ok(data.oldTobyRecovery(standard).installment > data.oldTobyRecovery(geared).installment);

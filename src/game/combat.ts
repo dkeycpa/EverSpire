@@ -6,7 +6,7 @@ import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from
 import { passiveRelicRecovery } from "./relics";
 import { countAgonyAttack, type AgonyState } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue, type AscensionModifiers } from "./ascensionModifiers";
-import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, oldTobyRecovery, scaledMana, underlyingManaRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
+import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, oldTobyRecovery, scaledMana, underlyingRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
 import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_INVOKE_INFECTION_CHANCE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
@@ -1668,8 +1668,7 @@ function applyMend(target: Combatant, amount: number): number {
 }
 
 export function passiveRecoveryBase(unit: Combatant, pool: "hp" | "mana", factor: number): number {
-  return scaleCombatValue(pool === "hp" ? unit.recovery + Math.floor(unit.maxHp / 50)
-    : underlyingManaRecovery(unit), factor);
+  return scaleCombatValue(underlyingRecovery(unit, pool), factor);
 }
 
 function restoreMana(allies: Combatant[], events: CombatEvent[], recovery: number) {

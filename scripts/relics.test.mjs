@@ -201,7 +201,7 @@ test("all four factions integrate Standard unlock, ten shared-engine summits, re
   };
   const win = () => {
     state().startBattle();
-    for (let i = 0; i < 20 && !state().battle.outcome; i++) {
+    for (let i = 0; i < 80 && !state().battle.outcome; i++) {
       const wave = state().battle.hand.find((card) => card.kind === "scorching-wave");
       if (wave) {
         if (state().battle.selectedUid !== wave.uid) state().selectCard(wave.uid);

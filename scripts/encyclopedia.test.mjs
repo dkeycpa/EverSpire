@@ -85,15 +85,15 @@ test("comparison reflects actual rank, gear-adjusted stats, Standard relics, and
   const rogue = unit("rogue", { melee: 100, dexterity: 100, relicRanks: { sword: 10 }, characterLevel: 2 });
   const backstab = compareCard(rogue, card("backstab", 4), enemy, {}, false, true);
   assert.equal(backstab.rank, 2);
-  assert.equal(backstab.mana, 125);
+  assert.equal(backstab.mana, 110);
   assert.equal(backstab.capacity, 4);
-  assert.equal(backstab.damage.min, 263);
-  assert.equal(backstab.damage.max, 263);
-  assert.ok(Math.abs(backstab.damage.expected - 282.248) < 1e-8);
+  assert.equal(backstab.damage.min, 231);
+  assert.equal(backstab.damage.max, 231);
+  assert.ok(Math.abs(backstab.damage.expected - 247.912) < 1e-8);
   assert.ok(Math.abs(backstab.damage.effective - backstab.damage.openingEffective - 25) < 1e-8);
   const ascended = compareCard({ ...rogue, relicRanks: undefined }, card("backstab", 4), enemy, { level: 10, rank: 4 });
   assert.equal(ascended.rank, 4);
-  assert.equal(ascended.damage.min, 350);
+  assert.equal(ascended.damage.min, 260);
   const paladin = unit("paladin", { blockPower: 100, healPower: 100, dexterity: 100 });
   for (let level = 0; level <= 10; level++) {
     const block = compareCard(paladin, card("block"), enemy, { level });

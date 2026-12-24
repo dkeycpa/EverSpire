@@ -1,3 +1,4 @@
+import { FIGHTER_BALANCE } from "./fighterBalance";
 import { beginReportBattle, createCombatReport, endReportEncounter, foldCombatReport, readCombatReport, reportTransition } from "./combatReport";
 import { FACTION_NAMES } from "./encounter";
 import { colossusUnlocked, makeEliteBoss, type EliteBossId, type EliteOutcome } from "./eliteBoss";
@@ -861,7 +862,9 @@ export const useGame = create<GameState>((set, get) => {
         if (fighter.id !== fighterId) return fighter;
         const points = suggestedAllocation(fighter.classId);
         const placed = ATTRIBUTES.reduce((sum, attr) => sum + points[attr], 0);
-        const next = { ...fighter, points, unspent: Math.max(0, STARTING_POINTS - placed) };
+        const budget = ATTRIBUTES.reduce((sum, attr) => sum + fighter.points[attr], fighter.unspent);
+        if (budget < placed) return fighter;
+        const next = { ...fighter, points, unspent: budget - placed };
         return withHpForPoints(next, fighter, false);
       });
       const profiles = get().profiles.map((entry) => (entry.id === profile.id ? touch(entry, { fighters }) : entry));
@@ -1746,12 +1749,16 @@ export const useGame = create<GameState>((set, get) => {
           { weapon: "starweave-ash-staff", feet: "starweave-slippers" },
           { weapon: "wood-hammer" },
         ];
-        const fighters = (["warrior", "ranger", "wizard", "cleric"] as const).map((classId, index) => ({
-          id: crypto.randomUUID(), classId, name: CLASSES[classId].name, slot: index + 1,
-          level, hp: 500, equipment: equipment[index],
-          points: { ...suggestedAllocation(classId), ...(advanced ? { stamina: 15, focus: 7 } : {}) },
-          backpack: index === 0 ? ["heal", null] : index === 2 ? ["mana-juice", null] : [null, null],
-        }));
+        const fighters = (["warrior", "ranger", "wizard", "cleric"] as const).map((classId, index) => {
+          const points = suggestedAllocation(classId);
+          const development = (["agility", "wisdom", "wisdom", "charisma"] as const)[index]!;
+          points[development] += (level - 1) * FIGHTER_BALANCE.pointsPerLevel;
+          return {
+            id: crypto.randomUUID(), classId, name: CLASSES[classId].name, slot: index + 1,
+            level, hp: 500, equipment: equipment[index], points,
+            backpack: index === 0 ? ["heal", null] : index === 2 ? ["mana-juice", null] : [null, null],
+          };
+        });
         const kinds: CardInst["kind"][] = ["melee", "melee", "ranged", "ranged", "ranged", "block", "block", "taunt", "mend", "mend", "old-toby", "scorching-wave"];
         const deck = kinds.map((kind, index) => ({ uid: crypto.randomUUID(), kind, rank: canUpgradeCard(kind) ? level : 1, no: index + 1 }));
         const profile = normalizeProfile({

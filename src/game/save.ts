@@ -3,7 +3,7 @@ import { readEliteBattle, readEliteRecords } from "./eliteBoss";
 import { readEnemyLedger } from "./enemyLedger";
 import { preserveDealerOwnership } from "./relics";
 import { ascensionCardOffers, eligibleAscensionCards, normalizeAscensionDeck } from "./ascensionDeck";
-import { CARD_KINDS, cardRankForKind, CHARACTER_LEVELS, characterLevel, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck, sumPoints } from "./data";
+import { CARD_KINDS, cardRankForKind, CLASSES, emptyBackpack, emptyPoints, emptyPotionStock, fighterGearStats, PARTY_SIZE, startingDeck } from "./data";
 import { ASCENSION_MAX_LEVEL, ASCENSION_PLAYTEST, normalizeAscension } from "./ascension";
 import { parseStatKey } from "./stats";
 import type { Backpack, BossReward, CardInst, CardKind, CardTally, ClassId, FactionId, FightRecord, FightStats, Fighter, FighterSlot, GearItemId, GearSlot, Points, PotionId, Profile, RoomKind, RunRoomStats, RunStats, RunTree } from "./types";
@@ -11,7 +11,7 @@ import { canEquipGear, GEAR, gearById, gearSlots } from "./items";
 import { ATTRIBUTES, CLASS_IDS, GEAR_SLOTS } from "./types";
 
 const STANDARD_KEY = "everspire.save.v1";
-const KEY = ASCENSION_PLAYTEST ? "everspire.ascension-playtest.v1" : STANDARD_KEY;
+const KEY = ASCENSION_PLAYTEST ? "everspire.fighter-balance-playtest.v1" : STANDARD_KEY;
 
 export function readStandardLedgerForPlaytest(): string | null {
   if (!ASCENSION_PLAYTEST || typeof localStorage === "undefined") return null;
@@ -397,18 +397,9 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
   const campaignLevel = typeof raw.campaignLevel === "number" && raw.campaignLevel >= 1 ? Math.floor(raw.campaignLevel) : 1;
   const fitted = occupiedGear.fighters.map((fighter) => {
     const stats = fighterGearStats(fighter);
-    let unspent = fighter.unspent;
-    if (setup === "points" && sumPoints(fighter.points) + unspent === 20) unspent += 20;
-    return { ...fighter, unspent, hp: Math.min(fighter.hp, stats.hp), mana: Math.min(fighter.mana ?? stats.mana, stats.mana) };
+    return { ...fighter, hp: Math.min(fighter.hp, stats.hp), mana: Math.min(fighter.mana ?? stats.mana, stats.mana) };
   });
-  // Older saves did not track training purchases. Reconstruct their count from
-  // the points earned naturally by each fighter versus points allocated/held.
-  const naturallyEarned = fitted.reduce((total, fighter) => total + CHARACTER_LEVELS
-    .filter((row) => row.level <= characterLevel(fighter))
-    .reduce((sum, row) => sum + row.points, 0), 0);
-  const pointsAccountedFor = fitted.reduce((total, fighter) => total + sumPoints(fighter.points) + fighter.unspent, 0) +
-    (typeof raw.pointPool === "number" && raw.pointPool > 0 ? Math.floor(raw.pointPool) : 0);
-  const inferredPointPurchases = Math.max(0, Math.round(pointsAccountedFor - naturallyEarned));
+  // Preserve recorded purchases. Legacy excess points can reflect old natural awards.
   const fightRecords = asFightRecords(raw.fightRecords);
   return preserveDealerOwnership({
     version: 1,
@@ -423,7 +414,7 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     itemStash,
     deck,
     pointPool: typeof raw.pointPool === "number" && raw.pointPool > 0 ? Math.floor(raw.pointPool) : 0,
-    pointPurchases: typeof raw.pointPurchases === "number" && raw.pointPurchases >= 0 ? Math.floor(raw.pointPurchases) : inferredPointPurchases,
+    pointPurchases: typeof raw.pointPurchases === "number" && raw.pointPurchases >= 0 ? Math.floor(raw.pointPurchases) : 0,
     fighters: fitted,
     expedition,
     setup: fighters.length >= PARTY_SIZE && setup === "draft" ? "points" : setup,

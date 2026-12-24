@@ -356,7 +356,7 @@ test("Ascension combat uses company rank while Standard keeps the individual cap
   const ascension = simulateRound([unit], [enemy], assignments, {}, {}, 1, 1, 0, {}, {}, 1, 1, 12);
   const barrier = (round) => round.events.find((event) => event.kind === "block" && event.sourceId === unit.id).amount;
   assert.equal(barrier(standard), 100);
-  assert.equal(barrier(ascension), 375);
+  assert.equal(barrier(ascension), 210);
   const drawn = drawCards([], [card], 5);
   assert.deepEqual(drawn.drawn, [card]);
   assert.equal(drawn.reshuffled, true);
@@ -383,8 +383,8 @@ test("E1 modifiers are cumulative, with exact passive, healing and barrier behav
     assert.equal(m.combatConsumables, level < 10);
     const run = (assignments, potions = {}) => simulateRound([unit], [enemy], assignments, {}, {}, 1, 1, 0, potions, {}, 1, 1, 1, level);
     const idle = run([]);
-    assert.equal(idle.allies[0].hp, 100 + 40 * m.hpRecovery);
-    assert.equal(idle.allies[0].mana, 200 + 40 * m.mpRecovery);
+    assert.equal(idle.allies[0].hp, 100 + Math.round(31 * m.hpRecovery));
+    assert.equal(idle.allies[0].mana, 200 + Math.round(31 * m.mpRecovery));
     const random = Math.random;
     let mend;
     try {
@@ -394,7 +394,7 @@ test("E1 modifiers are cumulative, with exact passive, healing and barrier behav
       Math.random = random;
     }
     assert.equal(mend.allies[0].mendEchoes[0].amount, 80 * m.healing);
-    assert.equal(mend.allies[0].hp, 100 + 40 * m.hpRecovery + 80 * m.healing);
+    assert.equal(mend.allies[0].hp, 100 + Math.round(31 * m.hpRecovery) + 80 * m.healing);
     assert.equal(run([card("block")]).allies[0].barrier, Math.floor((40 + 100 * m.barrier) / 2));
     assert.equal(run([], { [unit.id]: { slot: 0 } }).consumed.length, level < 10 ? 1 : 0);
   }

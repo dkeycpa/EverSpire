@@ -195,7 +195,7 @@ export function HomeScreen({
         </aside>
       </section>
 
-      {ASCENSION_PLAYTEST ? <p className="mx-4 text-sm text-primary">Ascension playtest · Separate ledger</p> : null}
+      {ASCENSION_PLAYTEST ? <p className="mx-4 text-sm text-primary">Fighter balance playtest · Separate ledger</p> : null}
       <Notice />
       {importError ? <p className="mt-3 text-sm text-danger" role="alert">{importError}</p> : null}
 
