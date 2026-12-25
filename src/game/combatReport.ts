@@ -1,3 +1,4 @@
+import { OATH, oathPhase } from "./eternalOath";
 import { cardActions, measurements, remainingMeasurements, type Measurement } from "./combatMeasurements";
 import { COLOSSUS, eliteAttackPower, elitePhase } from "./eliteBoss";
 import { fighterGearStats } from "./data";
@@ -20,6 +21,7 @@ export type CombatReport = {
   outcome: Outcome; partial: boolean; rounds: number; encounters: number; nextRound: number;
   fighters: Record<string, FighterReport>; foes: Record<string, Counts>; phases: Record<string, ReportSegment>;
   rooms: ReportSegment[]; series: number[][]; deck: Record<string, number>; enemyConfig: object[];
+  oathFirstDefeat?: { round: number; enemies: string[] };
   heroes?: RunStats; enemies?: EnemyLedger;
   legacyHeroes?: RunStats; legacyEnemies?: EnemyLedger;
 };
@@ -32,7 +34,7 @@ const low = (row: Counts, key: string, value: number) => { row[key] = Math.min(r
 const pools = ({ hp, maxHp, mana, maxMana, barrier }: Pools): Pools => ({ hp, maxHp, mana, maxMana, barrier });
 const members = (units: Combatant[]) => units.filter((unit) => unit.classId && !unit.raisedFromId);
 const combined = (units: Pools[]) => units.reduce((sum, unit) => [sum[0] + unit.hp, sum[1] + unit.maxHp, sum[2] + unit.mana, sum[3] + unit.maxMana], [0, 0, 0, 0]);
-const phaseNames = [...COLOSSUS.phases].reverse().map((phase) => phase.name);
+const phaseNames = [...[...COLOSSUS.phases].reverse().map((phase) => phase.name), "The Eternal Oath", "The Broken Oath", "Unbound Sorcery"];
 
 export function createCombatReport(name: string, mode: CombatReport["mode"], partial = false, ascension?: number): CombatReport {
   return { version: 1, name, mode, ascension, outcome: "ongoing", partial, rounds: 0, encounters: 0, nextRound: 1,
@@ -108,7 +110,7 @@ export function beginReportBattle(report: CombatReport, battle: BattleState, fig
     for (const card of deck) add(next.deck, `${card.kind} · rank ${card.rank}`, 1);
   }
   const configuration = battle.enemies.map((enemy) => ({
-    name: enemy.name, hp: enemy.maxHp, melee: enemy.melee, ranged: enemy.cast, armor: enemy.armor,
+    name: enemy.name, hp: enemy.maxHp, ...(enemy.oathRole ? { attacks: OATH[enemy.oathRole].cycle, values: Object.fromEntries([...new Set(OATH[enemy.oathRole].cycle)].map(key => [key, OATH.attacks[key].power])), survivorMultiplier: OATH.survivorMultiplier } : {}), melee: enemy.melee, ranged: enemy.cast, armor: enemy.armor,
     ...(enemy.eliteBossId ? { phases: COLOSSUS.phases.map((phase) => ({
       name: phase.name, multiplier: phase.multiplier, attacks: Object.fromEntries(Object.keys(COLOSSUS.attacks).map((key) =>
         [key, eliteAttackPower({ ...enemy, hp: enemy.maxHp * phase.threshold }, key as keyof typeof COLOSSUS.attacks)])),
@@ -135,7 +137,10 @@ export function beginReportBattle(report: CombatReport, battle: BattleState, fig
     if (unit.barrier) next.fighters[unit.id].barrierSources.opening = unit.barrier;
   }
   const opening = combined(members(battle.allies));
-  if (battle.eliteBossId) next.series.push([0, ...opening, battle.enemies[0].hp, battle.enemies[0].maxHp]);
+  if (battle.eliteBossId) {
+    next.series.push([0, ...opening, ...combined(battle.enemies).slice(0, 2)]);
+    for (const enemy of battle.enemies.filter((unit) => unit.oathRole)) next.foes[enemy.name] = { startingHp: enemy.hp, endingHp: enemy.hp };
+  }
   else {
     if (next.rooms.length >= 32) {
       const [first, second] = next.rooms.splice(0, 2);
@@ -164,10 +169,12 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
   let bossHp = boss?.hp ?? 0;
   const round = partialRound ? next.rounds + 1 : ++next.rounds;
   if (!partialRound) next.nextRound++;
-  const room = boss ? undefined : next.rooms.at(-1);
+  const oath = battle.eliteBossId === OATH.id;
+  const room = boss || oath ? undefined : next.rooms.at(-1);
   const phaseSegment = (hp: number) => {
-    if (!boss) return room;
-    const key = elitePhase({ ...boss, hp }).name;
+    if (!boss && !oath) return room;
+    const key = boss ? elitePhase({ ...boss, hp }).name : oathPhase([...board.values()]);
+    if (!key) return undefined;
     const current = combined(members([...board.values()]));
     return next.phases[key] ??= { name: key, start: round, end: round, metrics: {}, opening: current, closing: current };
   };
@@ -193,8 +200,9 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
     }
   }
 
-  for (const event of sim.events) {
-    if (!boss || bossHp > 0) segment = phaseSegment(bossHp);
+  let defeatBeat: string[] = [];
+  for (const [eventIndex, event] of sim.events.entries()) {
+    if ((!boss || bossHp > 0) && !event.withPreviousHit) segment = phaseSegment(bossHp) ?? segment;
     const action = cardActions.get(event);
     const provider = sourceOf(action?.fighter ?? event.sourceId);
     const card = cardRow(provider, action?.card, action?.rank);
@@ -216,6 +224,23 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
       used++;
     }
     const origins = event.enemyResults ?? [];
+    if (event.oathIntercept) {
+      const { intended, recipient, potential, actual } = event.oathIntercept;
+      const tally = next.foes[`Eternal Oath · ${intended} → ${recipient}`] ??= {};
+      add(tally, "interceptions", 1);
+      add(tally, "redirectedPotential", potential);
+      add(tally, "redirectedActual", actual);
+    }
+    if (event.oathRecovery) {
+      const tally = next.foes[`${OATH.lich.name} · Unholy Restoration`] ??= {};
+      add(tally, "healingPotential", event.oathRecovery.potential);
+      add(tally, "healingWasted", event.oathRecovery.potential - event.oathRecovery.actual);
+    }
+    if (event.oathMana) {
+      const tally = next.foes[`${OATH.lich.name} · Siphon Mana`] ??= {};
+      add(tally, "manaRemoved", event.oathMana.removed);
+      if (event.oathMana.fallback) add(tally, "zeroManaFallbacks", 1);
+    }
     for (const origin of origins) {
       const row = next.foes[`${origin.enemy} · ${origin.ability}`] ??= {};
       add(row, "uses", origin.uses ?? 0);
@@ -324,7 +349,10 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
           segmentAdd("enemyHp", -remainingHp);
         } else if (update.maxHp !== previous.maxHp) add(target.metrics, "adjustmentHp", remainingHp);
         else add(target.metrics, "unclassifiedHp", remainingHp);
-        if (remainingMp < 0 && origins.length) add(target.metrics, "enemyMp", -remainingMp);
+        if (remainingMp < 0 && origins.length) {
+          add(target.metrics, "enemyMp", -remainingMp);
+          segmentAdd("enemyMp", -remainingMp);
+        }
         else add(target.metrics, "unclassifiedMp", remainingMp);
         if (previous.alive && !update.alive) {
           add(target.metrics, "defeats", 1);
@@ -351,6 +379,16 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
           distributeBarrier(next, target, absorbed, unused);
         }
       }
+      if (previous.oathRole) {
+        const tally = next.foes[previous.name] ??= { startingHp: previous.hp };
+        tally.endingHp = update.hp;
+        add(tally, "damageReceived", Math.max(0, -hpDelta));
+        add(tally, "healingReceived", Math.max(0, hpDelta));
+        if (previous.alive && !update.alive) {
+          tally.deathRound = round;
+          defeatBeat.push(previous.name);
+        }
+      }
       const applied = { ...previous, ...update };
       board.set(update.id, applied);
       if (target) {
@@ -375,6 +413,10 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
         bossHp = update.hp;
         segment = bossHp > 0 ? phaseSegment(bossHp) : segment;
       }
+    }
+    if (oath && !sim.events[eventIndex + 1]?.withPreviousHit && defeatBeat.length) {
+      next.oathFirstDefeat ??= { round, enemies: defeatBeat };
+      defeatBeat = [];
     }
     if (segment) {
       segment.end = round;
@@ -405,8 +447,8 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
       }
     }
   }
-  if (boss && !partialRound) {
-    next.series.push([round, ...combined(members(sim.allies)), sim.enemies[0].hp, boss.maxHp]);
+  if ((boss || oath) && !partialRound) {
+    next.series.push([round, ...combined(members(sim.allies)), ...combined(sim.enemies).slice(0, 2)]);
     if (next.series.length > 256) next.series = next.series.filter((_, index) => index % 2 === 0 || index === next.series.length - 1);
   }
   return next;

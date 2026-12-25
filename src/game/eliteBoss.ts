@@ -1,3 +1,4 @@
+import { OATH } from "./eternalOath";
 import type { BattleState, Combatant, Profile } from "./types";
 
 const COLOSSUS_OFFENSE_MULTIPLIER = 1.10;
@@ -26,7 +27,7 @@ export const COLOSSUS = {
   ],
 } as const;
 
-export type EliteBossId = typeof COLOSSUS.id;
+export type EliteBossId = typeof COLOSSUS.id | typeof OATH.id;
 export type EliteBossAction = keyof typeof COLOSSUS.attacks;
 export type EliteOutcome = "victory" | "defeat" | "abandoned";
 export type EliteBossRecord = {
@@ -44,20 +45,20 @@ export const colossusUnlocked = (profile: Profile) => Boolean(profile.ascension?
   || profile.fightRecords?.some((record) => record.faction === "computer" && record.mode !== "ascension"
     && record.kind === "boss" && record.level === 10 && record.outcome === "victory"));
 export const elitePhase = (boss: Combatant) =>
-  ELITE_BOSSES[boss.eliteBossId!].phases.find((phase) => boss.hp <= boss.maxHp * phase.threshold) ?? COLOSSUS.phases[3];
-export function eliteAction(id: EliteBossId, round: number) {
-  const { cycle, attacks } = ELITE_BOSSES[id];
+  COLOSSUS.phases.find((phase) => boss.hp <= boss.maxHp * phase.threshold) ?? COLOSSUS.phases[3];
+export function eliteAction(_id: EliteBossId, round: number) {
+  const { cycle, attacks } = COLOSSUS;
   const key = cycle[(round - 1) % cycle.length];
   return { key, ...attacks[key] };
 }
 
 /** Ordinary damage before Enfeeble, armor and barriers. */
 export function eliteAttackPower(boss: Combatant, attack: EliteBossAction) {
-  return Math.round(ELITE_BOSSES[boss.eliteBossId!].attacks[attack].damage * elitePhase(boss).multiplier);
+  return Math.round(COLOSSUS.attacks[attack].damage * elitePhase(boss).multiplier);
 }
 
 export function makeEliteBoss(id: EliteBossId): Combatant {
-  const boss = ELITE_BOSSES[id];
+  const boss = COLOSSUS;
   return {
     id, eliteBossId: id, name: boss.name, side: "enemy", subtitle: "Elite Boss · Endurance", portrait: id,
     slot: 1, alive: true, hp: boss.maxHp, maxHp: boss.maxHp, mana: 0, maxMana: 0, barrier: 0,
@@ -69,11 +70,13 @@ export function makeEliteBoss(id: EliteBossId): Combatant {
 export function readEliteBattle(value: unknown): BattleState | undefined {
   if (!value || typeof value !== "object") return;
   const battle = value as BattleState;
-  if (battle.eliteBossId !== COLOSSUS.id || !["assign", "playback", "victory", "defeat"].includes(battle.phase)
+  if ((battle.eliteBossId !== COLOSSUS.id && battle.eliteBossId !== OATH.id) || !["assign", "playback", "victory", "defeat"].includes(battle.phase)
     || !Number.isInteger(battle.round) || battle.round < 1 || !Number.isInteger(battle.cursor)
     || !Array.isArray(battle.queue) || battle.cursor < 0 || battle.cursor > battle.queue.length
     || !Array.isArray(battle.allies) || !Array.isArray(battle.enemies)
-    || !battle.enemies.some((enemy) => enemy?.eliteBossId === battle.eliteBossId)
+    || !(battle.eliteBossId === OATH.id
+      ? battle.enemies.length === 2 && ["champion", "lich"].every((role) => battle.enemies.some((enemy) => enemy?.oathRole === role && Number.isSafeInteger(enemy.oathActions) && enemy.oathActions! >= 0))
+      : battle.enemies.some((enemy) => enemy?.eliteBossId === battle.eliteBossId))
     || ![battle.hand, battle.draw, battle.discard, battle.exhausted, battle.log].every(Array.isArray)
     || !battle.fightStats || !battle.statsAlive || !battle.assignments) return;
   return battle;
@@ -81,8 +84,11 @@ export function readEliteBattle(value: unknown): BattleState | undefined {
 
 export function readEliteRecords(value: unknown): Profile["eliteRecords"] {
   if (!value || typeof value !== "object") return;
-  const record = (value as Profile["eliteRecords"])?.[COLOSSUS.id];
-  if (!record || !Number.isSafeInteger(record.attempts) || !Number.isSafeInteger(record.victories)
-    || record.victories < 0 || record.victories > record.attempts) return;
-  return { [COLOSSUS.id]: record };
+  const records: NonNullable<Profile["eliteRecords"]> = {};
+  for (const id of [COLOSSUS.id, OATH.id]) {
+    const record = (value as Profile["eliteRecords"])?.[id];
+    if (record && Number.isSafeInteger(record.attempts) && Number.isSafeInteger(record.victories)
+      && record.victories >= 0 && record.victories <= record.attempts) records[id] = record;
+  }
+  return Object.keys(records).length ? records : undefined;
 }

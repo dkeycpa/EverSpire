@@ -1,3 +1,4 @@
+import { OATH } from "@/game/eternalOath";
 import { useState, type ReactNode } from "react";
 import { CLASSES } from "@/game/data";
 import { REPORT_PHASES, type CombatReport, type FighterReport, type ReportSegment } from "@/game/combatReport";
@@ -146,9 +147,10 @@ function Progression({ report }: { report: CombatReport }) {
       </svg>
       <figcaption className="text-xs"><span className="text-emerald-300">Company HP</span> · <span className="text-blue-300">Company MP</span> · <span className="text-primary">Boss HP</span> · opening to round {maxRound}</figcaption>
     </figure>}
+    {report.oathFirstDefeat && <p className="text-sm text-muted">First defeat · {report.oathFirstDefeat.enemies.join(" and ")} · Round {report.oathFirstDefeat.round}</p>}
     {report.mode === "Elite Boss"
       ? <><p className="text-xs text-muted">Phase round ranges can overlap when a threshold is crossed mid-round.</p>
-        {REPORT_PHASES.map((phase) => report.phases[phase] ? segment(report.phases[phase]) : <p key={phase} className="text-sm text-muted">{phase} · Unreached during tracking</p>)}</>
+        {(report.name === OATH.name ? REPORT_PHASES.filter(phase => report.phases[phase]) : REPORT_PHASES.slice(0, 4)).map((phase) => report.phases[phase] ? segment(report.phases[phase]) : <p key={phase} className="text-sm text-muted">{phase} · Unreached during tracking</p>)}</>
       : report.rooms.map(segment)}
   </div>;
 }

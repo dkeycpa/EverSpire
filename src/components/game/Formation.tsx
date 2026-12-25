@@ -1,3 +1,5 @@
+import { OATH } from "@/game/eternalOath";
+import { OathFigure, type OathPose } from "./OathFigure";
 import "./colossus-court.css";
 import { ColossusModel } from "./ColossusModel";
 import type { EliteBossAction } from "@/game/eliteBoss";
@@ -7,7 +9,7 @@ import { ASCENSION_RULES } from "@/game/ascensionModifiers";
 import { WornCard } from "./WornCard";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
-import { type CardInst, type CardKind, type Combatant } from "@/game/types";
+import { type CardInst, type CardKind, type Combatant, type CombatEvent } from "@/game/types";
 import { MedievalFigure, type FigureAction } from "./Figure";
 
 export type CombatPop = {
@@ -30,6 +32,7 @@ export type FormationUnit = Combatant & {
   agonyWielder?: boolean;
   agonyTarget?: number;
   damagePops?: { id: number; values: CombatPop[] };
+  oathPose?: OathPose;
   colossus?: { phase: number; action?: EliteBossAction; warning: boolean; hit: boolean; alternate: boolean; awakening?: boolean };
   motion?: { id: number; kind: FigureAction };
   estimate?: string;
@@ -107,11 +110,12 @@ function Standee({
   selected: boolean;
   flash: boolean;
   onClick?: () => void;
-  scene: "colossus" | "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
+  scene: "sepulcher" | "colossus" | "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
 }) {
   const enemy = side === "enemy";
   const spotMap = scene === "spire" ? (enemy ? SPIRE_ENEMY_SPOT : SPIRE_ALLY_SPOT) : enemy ? ENEMY_SPOT : ALLY_SPOT;
-  const spot = spotMap[slot] ?? ALLY_SPOT[1]!;
+  const spot = unit.oathRole ? unit.oathRole === "champion" ? { left: "51%", bottom: "12%", width: "23%", z: 51 }
+    : { left: "76%", bottom: "24%", width: "19%", z: 35 } : spotMap[slot] ?? ALLY_SPOT[1]!;
   const hp = enemy ? "#e24b4b" : "#3dce6e";
   const glow = flash ? "drop-shadow-[0_0_12px_rgba(212,101,74,0.95)]" : selected ? "drop-shadow-[0_0_12px_rgba(224,177,90,0.95)]" : "";
   const [arriving, setArriving] = useState(true);
@@ -139,9 +143,11 @@ function Standee({
           ) : null}
         </div>
       </div>
-      <div className={`absolute inset-0 ${unit.alive || unit.colossus ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy ? "-scale-x-100" : ""}`}>
-        {unit.colossus ? <ColossusModel {...unit.colossus} defeated={!unit.alive} /> : <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />}
+      <div className={`absolute inset-0 ${unit.alive || unit.colossus || unit.oathRole ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy && !unit.oathRole ? "-scale-x-100" : ""}`}>
+        {unit.oathRole ? <OathFigure role={unit.oathRole} pose={unit.oathPose} alive={unit.alive} /> : unit.colossus ? <ColossusModel {...unit.colossus} defeated={!unit.alive} /> : <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />}
       </div>
+      {unit.oathPose?.protected && <span title={OATH.protection} aria-label={OATH.protection}
+        className="absolute right-0 top-6 z-20 rounded bg-violet-950/90 px-1 text-[9px] text-violet-100">Protected</span>}
       {unit.agonyWielder && unit.alive ? (
         <span className="pointer-events-none absolute right-0 top-[20%] z-20 rounded-full bg-violet-950 px-1.5 text-sm leading-tight text-violet-200 ring-1 ring-violet-400"
           aria-label="Curse of Agony wielder" title="Curse of Agony wielder" role="img">✦</span>
@@ -168,7 +174,7 @@ function Standee({
   );
   const frame = "absolute aspect-[3/4] transition-all duration-700 ease-out";
   const enterClass = enemy ? "ever-arrive-right" : "ever-arrive-left";
-  const motionClass = !unit.colossus && unit.motion
+  const motionClass = !unit.colossus && !unit.oathRole && unit.motion
     ? unit.motion.kind === "strike"
       ? enemy ? "ever-strike-left" : "ever-strike-right"
       : unit.motion.kind === "react"
@@ -183,7 +189,7 @@ function Standee({
   // Slightly enlarge the combatants and cap their width to the scene height,
   // preserving the SVG's natural proportions in short viewports.
   const width = Number.parseFloat(spot.width) * 1.2;
-  const heightLimit = (96 - Number.parseFloat(spot.bottom)) * 0.75;
+  const heightLimit = ((unit.oathRole ? 87 : 96) - Number.parseFloat(spot.bottom)) * 0.75;
   const style = {
     left: spot.left,
     bottom: spot.bottom,
@@ -230,7 +236,7 @@ function Chip({
       <span className={`absolute -left-1 -top-1 z-10 grid size-4 place-items-center rounded-full font-display text-[10px] text-white ${enemy ? "bg-red-900" : "bg-emerald-900"} ring-1 ring-white/50`}>
         {unit.slot}
       </span>
-      <p className={`break-words text-center text-[9px] font-semibold leading-tight ${unit.alive || nameFallen ? "" : "opacity-50 line-through"}`}>{unit.alive || nameFallen ? unit.name : "Down"}</p>
+      <p className={`break-words text-center text-[9px] font-semibold leading-tight ${unit.alive || nameFallen ? "" : "opacity-50 line-through"}`}>{unit.alive || nameFallen ? unit.oathRole ? unit.name.replace(/^The /, "") : unit.name : "Down"}</p>
       {unit.badge ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-primary">{unit.badge}</p> : null}
       {unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
       {effects ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
@@ -295,6 +301,7 @@ export function Formation({
   agonyCards,
   relicTray,
   scene = "dungeon",
+  oathEvent,
   drawCount,
   discardCount,
   exhaustedCount,
@@ -306,6 +313,7 @@ export function Formation({
   onEnemy,
   selectFallenEnemies = false,
 }: {
+  oathEvent?: CombatEvent;
   allies: FormationUnit[];
   enemies: FormationUnit[];
   selectedId?: string | null;
@@ -314,7 +322,7 @@ export function Formation({
   relicTray?: ReactNode;
   agonyCards?: CardInst[];
   round?: number;
-  scene?: "colossus" | "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
+  scene?: "sepulcher" | "colossus" | "dungeon" | "camp" | "goblin" | "spire" | "undead-exterior" | "undead-halls" | "undead-boss";
   drawCount?: number;
   discardCount?: number;
   exhaustedCount?: number;
@@ -336,12 +344,14 @@ export function Formation({
     <div className="relative z-0 isolate mx-auto flex h-full min-h-0 w-full flex-col">
       <div className="battle-stage relative min-h-0 w-full flex-1 overflow-hidden rounded-xl border border-border shadow-[0_16px_48px_rgba(0,0,0,0.4)]" data-scene={scene}>
         <img
-          src={publicAsset(scene === "colossus" ? "/battle/forgotten-kingdom.webp" : scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg")}
+          src={publicAsset(scene === "sepulcher" ? "/battle/eternal-oath.webp" : scene === "colossus" ? "/battle/forgotten-kingdom.webp" : scene === "spire" ? "/battle/spire-hall.png" : scene === "undead-exterior" ? "/battle/undead-exterior.png" : scene === "undead-halls" ? "/battle/undead-halls.png" : scene === "undead-boss" ? "/battle/undead-pinnacle.png" : scene === "dungeon" ? "/battle/dungeon.jpg" : "/battle/camp.jpg")}
           alt=""
           className={`absolute inset-0 h-full w-full object-cover ${scene === "spire" ? "object-[center_63%]" : scene.startsWith("undead") ? "object-[center_62%]" : "object-[center_55%]"} ${scene === "goblin" ? "saturate-125 hue-rotate-15" : ""}`}
         />
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent_40%,rgba(0,0,0,0.35)_100%)]" />
         <div className={`pointer-events-none absolute inset-0 ${scene === "spire" ? "bg-[radial-gradient(ellipse_at_50%_66%,transparent_38%,rgba(4,8,7,0.48)_100%)]" : "bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(0,0,0,0.5)_100%)]"}`} />
+        {scene === "sepulcher" && <div className="oath-mist" aria-hidden="true" />}
+        {oathEvent && <OathProjectile event={oathEvent} allies={allies} beat={enemies.find(unit => unit.oathRole === "lich")?.oathPose?.beat} />}
         {colossus?.colossus && (
           <div className="colossus-court" aria-hidden="true"
             data-fury={colossus.colossus.phase} data-warning={colossus.colossus.warning}
@@ -470,4 +480,20 @@ export function Formation({
       </div>
     </div>
   );
+}
+
+
+function OathProjectile({ event, allies, beat }: { event: CombatEvent; allies: FormationUnit[]; beat?: number }) {
+  const kind = event.oathCue;
+  if (kind !== "bolt" && kind !== "siphon" && kind !== "restoration") return null;
+  const target = allies.find((unit) => unit.id === event.targetId);
+  if (!target && kind !== "restoration") return null;
+  const spot = target && ALLY_SPOT[target.slot];
+  const to = spot ? [parseFloat(spot.left) + 6, 68 - parseFloat(spot.bottom)] : [61, 59];
+  const lich = [81, 43];
+  const [fromPoint, toPoint] = kind === "siphon" ? [to, lich] : [lich, to];
+  const color = kind === "restoration" ? "#79fca2" : kind === "siphon" ? "#81a5ff" : "#d389ff";
+  return <svg key={`${beat}-${kind}-${event.targetId}-${event.kind}`} className="oath-projectile" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path d={`M${fromPoint.join(",")} Q50,19 ${toPoint.join(",")}`} fill="none" stroke={color} strokeWidth="1.2" pathLength="1" />
+  </svg>;
 }

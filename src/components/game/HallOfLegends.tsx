@@ -1,3 +1,4 @@
+import { OATH, oathUnlocked } from "@/game/eternalOath";
 import { COLOSSUS, colossusUnlocked, ELITE_UNLOCK } from "@/game/eliteBoss";
 import { ColossusModel } from "./ColossusModel";
 import { ColossusRecord } from "./EliteBossScreen";
@@ -101,7 +102,17 @@ export function HallOfLegends() {
                   <ColossusRecord profile={profile} />
                 </div>
               </div>
-              <GhostButton type="button" className="mt-3" onClick={inspectElite}>Inspect the Colossus</GhostButton>
+              <GhostButton type="button" className="mt-3" onClick={() => inspectElite()}>Inspect the Colossus</GhostButton>
+              <div className="mt-4 flex items-center gap-3 border-t border-border pt-4">
+                <img src={publicAsset("/battle/eternal-oath.webp")} alt="" className="size-20 shrink-0 rounded-lg object-cover" />
+                <div className="min-w-0">
+                  <h4 className="font-display text-lg">{OATH.name}</h4>
+                  <p className="text-sm text-muted">{oathUnlocked(profile) ? "Unlocked · Recommended Level 3 with equipment" : OATH.unlock}</p>
+                  <p className="text-xs text-muted">An undead guardian and his spellcasting master.</p>
+                  <ColossusRecord profile={profile} id={OATH.id} />
+                </div>
+              </div>
+              <GhostButton type="button" className="mt-3" onClick={() => inspectElite(OATH.id)}>Inspect the Eternal Oath</GhostButton>
             </section>
           </div>
         </Dialog.Content>

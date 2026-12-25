@@ -62,6 +62,8 @@ export function reportText(report: CombatReport): string {
     `EverSpire Combat Report — ${report.name}`,
     `${report.mode}${report.ascension ? ` ${report.ascension}` : ""} | ${report.outcome} | ${report.rounds} recorded rounds | ${report.encounters} recorded encounters`,
     ...(report.partial ? ["Partial report. Advanced measurement began during an existing run."] : []),
+    ...(report.oathFirstDefeat ? [`First defeat: ${report.oathFirstDefeat.enemies.join(" and ")} · Round ${report.oathFirstDefeat.round}`,
+      ...(report.oathFirstDefeat.enemies.length === 1 ? [`Complete rounds after first defeat: ${report.rounds - report.oathFirstDefeat.round}`] : [])] : []),
     "", "Company summary", values(metrics(report)),
     "", "Starting deck", ...Object.entries(report.deck).map(([card, count]) => `${count} × ${cardName(card)} (${card.split(" · ")[1]})`),
     "", "Enemy configuration", ...report.enemyConfig.map((row) => JSON.stringify(row)),

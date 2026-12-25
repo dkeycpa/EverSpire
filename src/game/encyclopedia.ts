@@ -1,4 +1,5 @@
-import { ELITE_BOSSES, eliteAttackPower, type EliteBossAction } from "./eliteBoss";
+import { OATH, makeOathEnemies, oathPower } from "./eternalOath";
+import { COLOSSUS, eliteAttackPower, type EliteBossAction } from "./eliteBoss";
 import { agonyDamage } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue } from "./ascensionModifiers";
 import { banditAttackDeck } from "./bandits";
@@ -13,7 +14,7 @@ type EnemyAbility = {
   name: string;
   detail: string;
   damage?: number;
-  type?: "Melee" | "Ranged" | "All exposed fighters" | "All living fighters";
+  type?: "Melee" | "Ranged" | "All exposed fighters" | "All living fighters" | "First two living fighters";
   healing?: number;
   barrier?: number;
   frequency?: string;
@@ -25,7 +26,7 @@ const hit = (name: string, damage: number, type: EnemyAbility["type"], detail = 
   ({ name, damage, type, detail, frequency });
 
 export function enemyClass(enemy: Combatant) {
-  if (enemy.eliteBossId) return "Elite Boss";
+  if (enemy.eliteBossId || enemy.oathRole) return "Elite Boss";
   const tier = enemy.bandit?.tier ?? enemy.goblin?.tier ?? enemy.undead?.tier;
   return tier === "boss" || enemy.ai === "boss" ? "Boss"
     : tier === "captain" || tier === "officer" ? "Officer / Captain"
@@ -37,11 +38,27 @@ export function enemyAvoidance(enemy: Combatant): number {
 }
 
 /** Describe actions per use. Frequencies are conditional on being able to act. */
-export function enemyAbilities(enemy: Combatant, faction: FactionId, level: number, current = false): EnemyAbility[] {
+export function enemyAbilities(enemy: Combatant, faction: FactionId, level: number, current = false, roster?: Combatant[]): EnemyAbility[] {
   const attack = (name: string, damage: number, type: EnemyAbility["type"], detail?: string, frequency?: string) =>
     hit(name, weakenedPower(enemy, damage), type, detail, frequency);
+  if (enemy.oathRole) {
+    const board = roster ?? makeOathEnemies();
+    const rotation = OATH[enemy.oathRole].cycle;
+    return [...new Set(rotation)].map((key): EnemyAbility => {
+      const definition = OATH.attacks[key];
+      const frequency = `Cycle actions ${rotation.flatMap((action, index) => key === action ? [index + 1] : []).join(", ")} of 5`;
+      if (key === "siphon") return { name: definition.name, frequency, detail: "Removes 15% of the greatest current MP reserve, rounded to the nearest point. Ties are random. Shadow Bolt replaces it when no mana is available." };
+      if (key === "restoration") {
+        if (!board.some((unit) => unit.oathRole === "champion" && unit.alive)) {
+          return attack("Shadow Bolt (replaces Restoration)", oathPower("bolt", board), "Ranged", OATH.attacks.bolt.target, frequency);
+        }
+        return { name: definition.name, frequency, healing: definition.power, detail: "Heals the living Champion only. Excess is wasted." };
+      }
+      return attack(definition.name, oathPower(key, board), key === "cleave" ? "First two living fighters" : key === "decay" ? "All living fighters" : key === "bolt" ? "Ranged" : "Melee", definition.target, frequency);
+    });
+  }
   if (enemy.eliteBossId) {
-    const boss = ELITE_BOSSES[enemy.eliteBossId];
+    const boss = COLOSSUS;
     return Object.entries(boss.attacks).map(([key, action]) => attack(
       action.name, eliteAttackPower(enemy, key as EliteBossAction), action.area ? "All living fighters" : "Melee",
       action.area ? "Taunt does not redirect Earthshatter. Defenses apply separately to each fighter." : nearest,

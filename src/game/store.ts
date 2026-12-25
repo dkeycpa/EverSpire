@@ -1,7 +1,8 @@
+import { OATH, makeOathEnemies, oathUnlocked } from "./eternalOath";
 import { FIGHTER_BALANCE } from "./fighterBalance";
 import { beginReportBattle, createCombatReport, endReportEncounter, foldCombatReport, readCombatReport, reportTransition } from "./combatReport";
 import { FACTION_NAMES } from "./encounter";
-import { colossusUnlocked, makeEliteBoss, type EliteBossId, type EliteOutcome } from "./eliteBoss";
+import { COLOSSUS, colossusUnlocked, makeEliteBoss, type EliteBossId, type EliteOutcome } from "./eliteBoss";
 import { checkpointResources, currentMana, expeditionCommitted, readyExpeditionParty, restExpeditionParty, tonicRecovery, TONIC_NAMES, TONIC_PRICE, TONIC_SHARE, type TonicResource } from "./expeditionResources";
 import { emptyEnemyLedger, foldEnemyLedger } from "./enemyLedger";
 import { DEALER_COST, RELIC_REVIEW_ID, dealerOwned, preserveDealerOwnership, relicRanks } from "./relics";
@@ -195,9 +196,10 @@ type GameState = {
   packPotion: (fighterId: string, id: PotionId) => void;
   unpackPotion: (fighterId: string, slot: 0 | 1) => void;
   startBattle: (eliteBossId?: EliteBossId) => void;
-  openElitePrep: () => void;
+  eliteSelection: EliteBossId;
+  openElitePrep: (id?: EliteBossId) => void;
   closeElitePrep: () => void;
-  startEliteReview: (advanced?: boolean) => void;
+  startEliteReview: (advanced?: boolean, encounter?: EliteBossId) => void;
   setAscensionSelection: (change: Partial<AscensionSelection>) => void;
   openRunMap: () => void;
   startAscension: (optional?: CardKind[]) => void;
@@ -361,7 +363,7 @@ export const useGame = create<GameState>((set, get) => {
     if (!id || profile.eliteBattle?.outcome) return;
     const record = profile.eliteRecords?.[id] ?? { attempts: 1, victories: 0 };
     const victory = result === "victory";
-    const hp = battle.enemies.find((unit) => unit.eliteBossId === id)?.hp ?? 0;
+    const hp = battle.enemies.reduce((total, unit) => total + unit.hp, 0);
     const updated = {
       ...record, latest: result,
       victories: record.victories + Number(victory),
@@ -552,6 +554,7 @@ export const useGame = create<GameState>((set, get) => {
     notice: null,
     task: "none",
     selectedFighterId: null,
+    eliteSelection: COLOSSUS.id,
     muted: false,
     musicOn: false,
     faction: "computer",
@@ -1728,21 +1731,22 @@ export const useGame = create<GameState>((set, get) => {
       set({ notice: `${item.name} equipped by ${fighter.name} for ${cost} credits.` });
     },
 
-    openElitePrep: () => {
+    openElitePrep: (id = COLOSSUS.id) => {
       const profile = activeProfile(get());
       if (get().screen !== "camp" || get().task !== "legends" || !profile || profile.eliteBattle
         || expeditionCommitted(profile.runTree) || profile.bossReward && !profile.bossReward.claimed) return;
-      set({ screen: "elite-prep", notice: null });
+      set({ screen: "elite-prep", eliteSelection: id, notice: null });
     },
     closeElitePrep: () => {
       if (get().screen === "elite-prep") set({ screen: "camp", task: "legends", notice: null });
     },
-    startEliteReview: (advanced = false) => {
+    startEliteReview: (advanced = false, encounter = COLOSSUS.id) => {
       if (!ASCENSION_PLAYTEST || get().screen !== "home") return;
-      const id = advanced ? "private-colossus-veterans" : "private-colossus-review";
+      const oath = encounter === OATH.id;
+      const id = oath ? "private-oath-review" : advanced ? "private-colossus-veterans" : "private-colossus-review";
       const saved = get().profiles.find((entry) => entry.id === id);
       if (!saved) {
-        const level = advanced ? 5 : 2;
+        const level = oath ? 3 : advanced ? 5 : 2;
         const equipment = [
           { weapon: "ironwatch-broadsword", chest: "ironwatch-plate" },
           { weapon: "everglade-shortbow" },
@@ -1762,8 +1766,8 @@ export const useGame = create<GameState>((set, get) => {
         const kinds: CardInst["kind"][] = ["melee", "melee", "ranged", "ranged", "ranged", "block", "block", "taunt", "mend", "mend", "old-toby", "scorching-wave"];
         const deck = kinds.map((kind, index) => ({ uid: crypto.randomUUID(), kind, rank: canUpgradeCard(kind) ? level : 1, no: index + 1 }));
         const profile = normalizeProfile({
-          id, name: advanced ? "Colossus Veterans" : "Colossus Review", setup: "ready", credits: 350, fighters, deck,
-          ascension: { progress: { computer: { standardCleared: true, highestCompleted: 0 } } },
+          id, name: oath ? "Eternal Oath Review" : advanced ? "Colossus Veterans" : "Colossus Review", setup: "ready", credits: 350, fighters, deck,
+          ascension: { progress: { [oath ? "bandit" : "computer"]: { standardCleared: true, highestCompleted: 0 } } },
         }, "computer");
         if (!profile) return;
         persist(set, get, [profile, ...get().profiles], id);
@@ -1771,13 +1775,13 @@ export const useGame = create<GameState>((set, get) => {
       get().openProfile(id);
       if (get().screen === "camp") {
         set({ task: "legends" });
-        get().openElitePrep();
+        get().openElitePrep(encounter);
       }
     },
     startBattle: (eliteBossId) => {
       const profile = activeProfile(get());
       if (!profile || profile.setup !== "ready" || get().battle) return;
-      if (eliteBossId && (get().screen !== "elite-prep" || !colossusUnlocked(profile)
+      if (eliteBossId && (get().screen !== "elite-prep" || !(eliteBossId === OATH.id ? oathUnlocked(profile) : colossusUnlocked(profile))
         || expeditionCommitted(profile.runTree) || profile.eliteBattle)) return;
       const tree = eliteBossId ? undefined : profile.runTree;
       const activeRunNode = tree?.nodes.find((node) => node.id === tree.currentNodeId);
@@ -1807,7 +1811,7 @@ export const useGame = create<GameState>((set, get) => {
         enemyAttackMultiplier,
         enemyHpMultiplier,
         allies: field.map((fighter) => ({ ...allyFromFighter(fighter, profile.campaignLevel), relicRanks: activeRelics })),
-        enemies: eliteBossId ? [makeEliteBoss(eliteBossId)] : dealBanditDecks(makeEncounter(context.level, context.room, context.faction)
+        enemies: eliteBossId ? eliteBossId === OATH.id ? makeOathEnemies() : [makeEliteBoss(COLOSSUS.id)] : dealBanditDecks(makeEncounter(context.level, context.room, context.faction)
           .map((enemy) => tuneEncounterEnemy(enemy, context))),
         draw: piled.draw,
         discard: piled.discard,
@@ -1837,13 +1841,14 @@ export const useGame = create<GameState>((set, get) => {
       if (ascensionModifiers(battle.ascensionLevel).agony) battle.agony = designateAgonyWielder(battle.enemies);
       if (eliteBossId) {
         const previous = profile.eliteRecords?.[eliteBossId] ?? { attempts: 0, victories: 0 };
-        battle.combatReport = beginReportBattle(createCombatReport(battle.enemies[0].name, "Elite Boss"), battle, field, profile.deck, battle.enemies[0].name);
+        const name = eliteBossId === OATH.id ? OATH.name : COLOSSUS.name;
+        battle.combatReport = beginReportBattle(createCombatReport(name, "Elite Boss"), battle, field, profile.deck, name);
         const started = checkpointElite(profile, {
           ...battle, room: 1, enemyAttackMultiplier: 1, enemyHpMultiplier: 1,
           eliteCardStats: {}, eliteEnemyLedger: foldEnemyLedger(emptyEnemyLedger(), battle.enemies, []),
         }, { eliteRecords: { ...profile.eliteRecords, [eliteBossId]: { ...previous, attempts: previous.attempts + 1 } } }, "battle");
         if (started) {
-          if (previous.attempts === 0) sfxEliteStone("awaken");
+          if (eliteBossId === COLOSSUS.id && previous.attempts === 0) sfxEliteStone("awaken");
           dealHand(piled.drawn.length);
         }
         return;
@@ -1974,7 +1979,8 @@ export const useGame = create<GameState>((set, get) => {
       const enfeeble = card?.kind === "enfeeble" && actor.classId === "shamon";
       const root = card?.kind === "root" && (isCaster(actor.classId) || isHealer(actor.classId));
       const directStrike = card?.kind === "ranged" || card?.kind === "take-blood";
-      if (!card || (!grappling && !enfeeble && !root && (!directStrike || !canAim(actor.classId)))) return;
+      const oathMelee = battle.eliteBossId === OATH.id && (card?.kind === "melee" || card?.kind === "backstab");
+      if (!card || (!oathMelee && !grappling && !enfeeble && !root && (!directStrike || !canAim(actor.classId)))) return;
       if (aim !== "auto" && aim !== "closest" && !battle.enemies.some((unit) => unit.id === aim && unit.alive)) return;
       const aims = { ...(battle.aims ?? {}) };
       if (aim === "auto") delete aims[actorId];
@@ -2221,6 +2227,7 @@ export const useGame = create<GameState>((set, get) => {
             result = {
               ...result,
               hp: update.hp,
+              oathActions: update.oathActions ?? result.oathActions,
               barrier: update.barrier,
               mana: update.mana,
               alive: update.alive,

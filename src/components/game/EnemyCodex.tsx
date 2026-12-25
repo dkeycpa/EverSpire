@@ -1,3 +1,6 @@
+import { OATH, makeOathEnemies, oathInterceptor, oathPhase, oathUnlocked } from "@/game/eternalOath";
+import { OathFigure } from "./OathFigure";
+import { OathReference } from "./EliteBossScreen";
 import { COLOSSUS, colossusUnlocked, ELITE_UNLOCK, makeEliteBoss } from "@/game/eliteBoss";
 import { ColossusReference, ColossusRecord } from "./EliteBossScreen";
 import { ColossusModel } from "./ColossusModel";
@@ -67,6 +70,7 @@ export function EnemyCodex() {
   const [referenceFaction, setReferenceFaction] = useState<FactionId>(tree?.faction ?? faction);
   const [floor, setFloor] = useState<number | null>(null);
   const [elite, setElite] = useState(false);
+  const [oathReference, setOathReference] = useState(false);
   const [enemyId, setEnemyId] = useState("");
   const [fighterId, setFighterId] = useState("");
   const [cardId, setCardId] = useState("");
@@ -82,7 +86,7 @@ export function EnemyCodex() {
   const context = encounterContext(catalogsFaction, level, { level: pickedFloor, kind }, 1, true);
   const ascension = eliteView ? undefined : live ? battle!.ascensionLevel : tree?.ascensionLevel;
   const mode = { level: ascension, rank: eliteView ? undefined : tree?.ascensionDeck?.rank };
-  const roster = live ? battle!.enemies : eliteView ? [makeEliteBoss(COLOSSUS.id)] : ENEMY_CATALOG[catalogsFaction](level, context.room).map((unit) => tuneEncounterEnemy(unit, context));
+  const roster = live ? battle!.enemies : eliteView ? oathReference ? makeOathEnemies() : [makeEliteBoss(COLOSSUS.id)] : ENEMY_CATALOG[catalogsFaction](level, context.room).map((unit) => tuneEncounterEnemy(unit, context));
   const enemy = roster.find((unit) => unit.id === enemyId) ?? roster[0];
   const fighters = live ? battle!.allies.filter((unit) => unit.classId && !unit.raisedFromId)
     : profile?.fighters.filter((fighter) => fighter.slot != null).map((fighter) => ({
@@ -90,7 +94,7 @@ export function EnemyCodex() {
     })) ?? [];
   const fighter = fighters.find((unit) => unit.id === fighterId) ?? fighters[0];
   const deck = (eliteView ? profile?.deck : tree?.ascensionDeck?.cards ?? profile?.deck) ?? [];
-  const abilities = enemy ? enemyAbilities(enemy, catalogsFaction, level, live) : [];
+  const abilities = enemy ? enemyAbilities(enemy, catalogsFaction, level, live, roster) : [];
   const wielder = live && enemy?.alive && battle?.agony?.wielderId === enemy.id;
   const switchView = (next: typeof view) => {
     setView(next);
@@ -109,9 +113,15 @@ export function EnemyCodex() {
       </nav>
 
       {eliteView && <section className={panel} aria-label="Elite Bosses">
-        <ColossusReference profile={profile} />
-        <p className="mt-2 text-sm text-primary">{profile && colossusUnlocked(profile) ? "Unlocked" : ELITE_UNLOCK}</p>
-        {profile && <ColossusRecord profile={profile} />}
+        {!live && <label className="block text-sm">Elite encounter
+          <select className={selectStyle} value={oathReference ? OATH.id : COLOSSUS.id} onChange={(event) => {
+            setOathReference(event.target.value === OATH.id);
+            setEnemyId("");
+          }}><option value={COLOSSUS.id}>{COLOSSUS.name}</option><option value={OATH.id}>{OATH.name}</option></select>
+        </label>}
+        {enemy?.oathRole ? <OathReference /> : <ColossusReference profile={profile} />}
+        <p className="mt-2 text-sm text-primary">{enemy?.oathRole ? profile && oathUnlocked(profile) ? "Unlocked" : OATH.unlock : profile && colossusUnlocked(profile) ? "Unlocked" : ELITE_UNLOCK}</p>
+        {profile && <ColossusRecord profile={profile} id={enemy?.oathRole ? OATH.id : COLOSSUS.id} />}
       </section>}
       {!eliteView && <section className={panel} aria-label="Enemy selection">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -162,15 +172,23 @@ export function EnemyCodex() {
         ) : null}
       </section>}
 
+      {eliteView && roster.length > 1 && <label className="block text-sm">Enemy
+        <select className={selectStyle} value={enemy?.id ?? ""} onChange={(event) => setEnemyId(event.target.value)}>
+          {roster.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+        </select>
+      </label>}
       {enemy && (
         <>
           <section className={`${panel} space-y-3`} aria-labelledby="enemy-profile">
             <div className="flex min-w-0 items-center gap-4">
-              <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2">{eliteView ? <ColossusModel defeated={!enemy.alive} /> : <MedievalFigure id={enemy.portrait} name={enemy.name} moving={false} />}</div>
+              <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2">{enemy.oathRole ? <OathFigure role={enemy.oathRole} alive={enemy.alive} /> : eliteView ? <ColossusModel defeated={!enemy.alive} /> : <MedievalFigure id={enemy.portrait} name={enemy.name} moving={false} />}</div>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-primary">{eliteView ? live ? `Elite Boss · Round ${battle!.round}` : "Elite Boss" : `${FACTION_NAMES[catalogsFaction]} · ${enemyClass(enemy)} · Faction level ${FACTION_LEVEL[catalogsFaction]}`}</p>
                 <h2 id="enemy-profile" className="break-words font-display text-2xl">{enemy.name}</h2>
                 <p className="text-sm text-muted">{enemy.subtitle}</p>
+                {enemy.oathRole && <p className="text-sm text-violet-200">
+                  {enemy.alive ? `${oathPhase(roster)} · ${oathPhase(roster) === "The Eternal Oath" ? 1 : OATH.survivorMultiplier}× damage` : "Defeated"}
+                </p>}
               </div>
             </div>
             <Metrics values={[
@@ -219,7 +237,7 @@ export function EnemyCodex() {
                   {fighters.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · {CLASSES[unit.classId!].name}</option>)}
                 </select>
               </label>
-              <FighterComparison fighter={fighter} enemy={enemy} live={live} mode={mode} deck={deck} cardId={cardId} setCardId={setCardId} />
+              <FighterComparison fighter={fighter} enemy={enemy} roster={roster} live={live} mode={mode} deck={deck} cardId={cardId} setCardId={setCardId} />
               <details className="rounded-lg border border-border px-3">
                 <summary className="min-h-11 cursor-pointer py-2 font-medium">Enemy attacking {fighter.name}</summary>
                 <div className="space-y-2 pb-3 text-sm">
@@ -244,22 +262,23 @@ export function EnemyCodex() {
   );
 }
 
-function FighterComparison({ fighter, enemy, live, mode, deck, cardId, setCardId }: {
-  fighter: Combatant; enemy: Combatant; live: boolean;
+function FighterComparison({ fighter, enemy, roster, live, mode, deck, cardId, setCardId }: {
+  fighter: Combatant; enemy: Combatant; roster: Combatant[]; live: boolean;
   mode: NonNullable<Parameters<typeof compareCard>[3]>; deck: Parameters<typeof compareCard>[1][];
   cardId: string; setCardId: (key: string) => void;
 }) {
   const unique = [...new Map(deck.map((card) => [`${card.kind}:${card.rank}`, card])).values()];
   const choices = unique.flatMap((card) => {
-    const result = compareCard(fighter, card, enemy, mode, false, live);
-    return result ? [{ card, result }] : [];
+    const recipient = oathInterceptor(enemy, roster, card.kind) ?? enemy;
+    const result = compareCard(fighter, card, recipient, mode, false, live);
+    return result ? [{ card, result, recipient }] : [];
   });
   const selected = choices.find(({ card }) => card.uid === cardId) ?? choices[0];
   const hpRecovery = recoveryEstimate(fighter, "hp", mode.level);
   const manaRecovery = recoveryEstimate(fighter, "mana", mode.level);
   const resources = (base: number, average: number) => average === base ? format(base) : `${format(base)} · avg ${format(average)}`;
   if (!selected) return <p className="text-sm text-muted">This fighter has no comparable attacks, direct heals or barriers in the current deck.</p>;
-  const { card, result } = selected;
+  const { card, result, recipient } = selected;
   const spill = card.kind === "scorching-wave" ? compareCard(fighter, card, enemy, mode, true, live)?.damage : null;
 
   return (
@@ -279,7 +298,8 @@ function FighterComparison({ fighter, enemy, live, mode, deck, cardId, setCardId
       {result.damage || result.healing ? (
         <DexterityOdds dexterity={fighter.dexterity} />
       ) : null}
-      {result.damage && <DamageMetrics damage={result.damage} mana={result.mana} hp={enemy.maxHp} label={spill ? "Front target (if struck first)" : result.damage.type} activeBarrier={result.activeBarrier} />}
+      {recipient.id !== enemy.id && <p className="text-sm text-violet-200">{recipient.name} intercepts this attack and receives the damage shown below.</p>}
+      {result.damage && <DamageMetrics damage={result.damage} mana={result.mana} hp={recipient.maxHp} label={spill ? "Front target (if struck first)" : result.damage.type} activeBarrier={result.activeBarrier} />}
       {spill && <DamageMetrics damage={spill} mana={result.mana} hp={enemy.maxHp} label="Each other target" activeBarrier={result.activeBarrier} />}
       {result.healing && <Metrics values={[
         [result.healing.min === result.healing.max ? "Dependable direct heal" : "Ordinary heal range", span(result.healing.min, result.healing.max)],

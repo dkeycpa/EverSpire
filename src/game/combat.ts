@@ -1,3 +1,4 @@
+import { OATH, oathAttack, oathInterceptor, oathPhase, oathPower } from "./eternalOath";
 import { cardActions, flushMeasurements, measure, measurements, observeSnapshot } from "./combatMeasurements";
 import { exceptionalChance } from "./combatOutcomes";
 import { eliteAction, eliteAttackPower, elitePhase } from "./eliteBoss";
@@ -79,6 +80,7 @@ function attackMissesInSmoke(actor: Combatant, target: Combatant, label: string,
 function snap(unit: Combatant): CombatUpdate {
   return observeSnapshot(unit, {
     id: unit.id,
+    oathActions: unit.oathActions,
     hp: unit.hp,
     barrier: unit.barrier,
     mana: unit.mana,
@@ -439,13 +441,13 @@ function resolveAlly(
       events.push({ kind: "info", text: `${actor.name} cannot use Grappling.`, sourceId: actor.id, updates: [snap(actor)] });
       return 0;
     }
-    const target = chosenFoe(enemies, aims[actor.id]);
-    if (!target) return 0;
+    const intended = chosenFoe(enemies, aims[actor.id]);
+    if (!intended) return 0;
     const start = events.length;
-    const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, "grappling", rank), "grappling", "melee");
+    const { stolen, target } = oathMelee(events, actor, intended, enemies, "grappling", rank);
     if (events.slice(start).some((event) => event.missed) || !target.alive) return stolen;
-    if (target.eliteBossId) {
-      events.push({ kind: "info", text: "Ancient Stone resists Grappling.", targetId: target.id, updates: [] });
+    if (target.eliteBossId || target.oathRole) {
+      events.push({ kind: "info", text: `${target.oathRole ? target.name : "Ancient Stone"} resists Grappling.`, targetId: target.id, updates: [] });
       return stolen;
     }
     target.stunned = true;
@@ -493,8 +495,8 @@ function resolveAlly(
     }
     const target = rangedAim(actor, enemies, aims[actor.id]).target;
     if (!target) return 0;
-    if (target.eliteBossId) {
-      events.push({ kind: "info", text: "Ancient Stone resists Root.", targetId: target.id, updates: [snap(actor)] });
+    if (target.eliteBossId || target.oathRole) {
+      events.push({ kind: "info", text: `${target.oathRole ? target.name : "Ancient Stone"} resists Root.`, targetId: target.id, updates: [snap(actor)] });
       return 0;
     }
     target.rooted = true;
@@ -634,7 +636,7 @@ function resolveAlly(
     const target = chosenFoe(enemies, aims[actor.id]);
     if (!target) return 0;
     if (!payMana(actor, scaledMana(MANA_COST.backstab, rank), events, "Backstab")) return 0;
-    const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, "backstab", rank), "backstab", "fixed");
+    const { stolen } = oathMelee(events, actor, target, enemies, "backstab", rank);
     if (actor.melee > 0) noteMana(events, scaledMana(MANA_COST.backstab, rank));
     return stolen;
   }
@@ -900,7 +902,7 @@ function resolveAlly(
   if (card.kind === "melee") {
     const target = chosenFoe(enemies, aims[actor.id]);
     if (!target) return 0;
-    const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, "melee", rank), "melee", "melee");
+    const { stolen } = oathMelee(events, actor, target, enemies, "melee", rank);
     if (actor.classId === "paladin" && actor.alive && actor.healPower > 0) {
       const healingOutcome = resolveDirectHeal(actor, actor, actor.healPower, modifiers.healing, "centered");
       const healed = healingOutcome.ordinary + healingOutcome.additional;
@@ -937,6 +939,71 @@ function resolveAlly(
   const stolen = pushStrike(events, actor, target, "melee", power, label, "fixed");
   if (power > 0) noteMana(events, manaCost);
   return stolen;
+}
+
+function oathMelee(events: CombatEvent[], actor: Combatant, intended: Combatant, enemies: Combatant[],
+  card: "melee" | "backstab" | "grappling", rank: number) {
+  const interceptor = oathInterceptor(intended, enemies, card);
+  const target = interceptor ?? intended;
+  const start = events.length;
+  const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, card, rank), card,
+    card === "backstab" ? "fixed" : "melee");
+  const hit = events[start];
+  if (interceptor && hit?.damageOutcome) {
+    hit.text = `INTERCEPTED · ${hit.text}`;
+    hit.oathCue = "intercept";
+    hit.oathIntercept = { intended: intended.name, recipient: target.name, potential: hit.damageOutcome.totalPotential, actual: hit.amount ?? 0 };
+  }
+  return { stolen, target };
+}
+
+function resolveOathEnemy(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[], taunters: ReadonlySet<string>) {
+  let key = oathAttack(enemy, enemies);
+  const scheduled = key;
+  const available = living(allies);
+  const pick = (pool: Combatant[]) => pool[Math.floor(Math.random() * pool.length)];
+  const largestMana = Math.max(...available.map((unit) => unit.mana));
+  if (key === "siphon" && largestMana <= 0) key = "bolt";
+  const attack = OATH.attacks[key];
+  const front = closestFighter(allies, taunters);
+  const targets = key === "restoration" ? enemies.filter((unit) => unit.oathRole === "champion" && unit.alive)
+    : key === "siphon" ? [pick(available.filter((unit) => unit.mana === largestMana))]
+    : key === "bolt" ? [pick(exposed(allies))] : key === "decay" ? available
+    : key === "cleave" ? available.slice(0, 2) : front ? [front] : [];
+  enemy.oathActions = (enemy.oathActions ?? 0) + 1;
+  events.push({ kind: "info", sourceId: enemy.id, targetId: targets.length === 1 ? targets[0]?.id : undefined,
+    oathCue: key, text: `${enemy.name} prepares ${attack.name}.`, updates: [snap(enemy)] });
+  for (const [index, target] of targets.entries()) {
+    if (!target) continue;
+    if (key === "restoration") {
+      const actual = Math.min(OATH.attacks.restoration.power, target.maxHp - target.hp);
+      target.hp += actual;
+      events.push({ kind: "heal", sourceId: enemy.id, targetId: target.id, amount: actual, oathCue: key,
+        oathRecovery: { potential: OATH.attacks.restoration.power, actual },
+        text: `Unholy Restoration heals ${target.name} for ${actual} HP.`,
+        enemyResults: enemyResult(enemy, attack.name, { healing: actual }), updates: [snap(target)] });
+    } else if (key === "siphon") {
+      const removed = Math.min(target.mana, Math.round(target.mana * OATH.attacks.siphon.power));
+      target.mana -= removed;
+      events.push({ kind: "recover", sourceId: enemy.id, targetId: target.id, amount: removed, oathCue: key,
+        oathMana: { removed }, text: `Siphon Mana removes ${removed} MP from ${target.name}.`,
+        enemyResults: enemyResult(enemy, attack.name), updates: [snap(target)] });
+    } else {
+      pushStrike(events, enemy, target, key === "bolt" || key === "decay" ? "magic" : "melee", oathPower(key, enemies), attack.name);
+      const hit = events.at(-1)!;
+      hit.oathCue = key;
+      if (scheduled === "siphon") hit.oathMana = { removed: 0, fallback: true };
+      if (index > 0) {
+        hit.withPreviousHit = true;
+        for (const origin of hit.enemyResults ?? []) origin.uses = 0;
+      }
+    }
+  }
+  const upcoming = oathAttack(enemy, enemies);
+  if ((upcoming === "execution" || upcoming === "decay") && living(allies).length) {
+    events.push({ kind: "info", sourceId: enemy.id, oathCue: "warning",
+      text: `${enemy.name} telegraphs ${OATH.attacks[upcoming].name} for the next round.`, updates: [] });
+  }
 }
 
 function knifeTarget(allies: Combatant[]): Combatant | undefined {
@@ -1070,8 +1137,8 @@ function drinkPotion(
     return false;
   }
   if (!payMana(actor, cost, events, "Sleep")) return false;
-  if (target.eliteBossId) {
-    events.push({ kind: "magic", text: "Ancient Stone resists Sleep.", sourceId: actor.id, targetId: target.id, updates: [snap(actor)] });
+  if (target.eliteBossId || target.oathRole) {
+    events.push({ kind: "magic", text: `${target.oathRole ? target.name : "Ancient Stone"} resists Sleep.`, sourceId: actor.id, targetId: target.id, updates: [snap(actor)] });
     return true;
   }
   target.asleep = 2;
@@ -1903,7 +1970,25 @@ function carryBarrier(allies: Combatant[], events: CombatEvent[]) {
 /** Insert phase announcements after complete presentation beats, without changing card resolution. */
 function withElitePhaseCues(events: CombatEvent[], enemies: Combatant[]): CombatEvent[] {
   const boss = enemies.find((enemy) => enemy.eliteBossId);
-  if (!boss) return events;
+  if (!boss) {
+    if (!enemies.some((enemy) => enemy.oathRole)) return events;
+    const board = enemies.map((enemy) => ({ ...enemy }));
+    let phase = oathPhase(board);
+    return events.flatMap((event, index) => {
+      for (const update of event.updates) {
+        const enemy = board.find((unit) => unit.id === update.id);
+        if (enemy) enemy.alive = update.alive;
+      }
+      if (events[index + 1]?.withPreviousHit) return [event];
+      const current = oathPhase(board);
+      if (!current || current === phase) return [event];
+      phase = current;
+      const survivor = board.find((enemy) => enemy.alive)!;
+      const text = current === "The Broken Oath" ? "The Lich has fallen. His Champion is consumed by fury!"
+        : "The Eternal Oath is broken. The Lich unleashes his forbidden power!";
+      return [event, { kind: "info", oathCue: "transition", targetId: survivor.id, text, updates: [] }];
+    });
+  }
   let phase = elitePhase(boss);
   let nextPhase = phase;
   const playback: CombatEvent[] = [];
@@ -1965,7 +2050,8 @@ export function simulateRound(
     if (!actor) continue;
     const kind = action.card.kind;
     if (kind === "melee" || kind === "backstab") {
-      const target = pickFoe(enemies);
+      const explicit = enemies.find((enemy) => enemy.oathRole === "lich" && enemy.alive && enemy.id === aims[actor.id]);
+      const target = explicit ?? pickFoe(enemies);
       if (target) roundAims[actor.id] = target.id;
     } else if (["ranged", "take-blood", "enfeeble", "root"].includes(kind)) {
       const target = rangedAim(actor, enemies, aims[actor.id]).target;
@@ -2050,7 +2136,7 @@ export function simulateRound(
     const emitted = events.slice(start);
     const used = emitted.some((event) => event.kind !== "info" || event.missed || event.exhaustedCardUid
       || event.updates.some((unit) => unit.rooted || measurements(unit).some((entry) => entry.key === "spent"))
-      || event.text.includes("Ancient Stone resists Root")
+      || event.text.includes("resists Root")
       || event.text.includes("mana is spent") || event.text.includes("mana is still spent"));
     for (const event of emitted) {
       cardActions.set(event, { fighter: actor.id, card: card.kind,
@@ -2185,6 +2271,11 @@ export function simulateRound(
 
   for (const enemy of living(enemies)) {
     if (living(allies).length === 0) break;
+    if (enemy.oathRole) {
+      resolveOathEnemy(enemy, allies, enemies, events, taunters);
+      stripFallenMends(allies, events);
+      continue;
+    }
     if (enemy.eliteBossId) {
       const attack = eliteAction(enemy.eliteBossId, round);
       const target = closestFighter(allies, taunters);

@@ -1,3 +1,4 @@
+import { OATH } from "@/game/eternalOath";
 import { ASCENSION_PLAYTEST } from "@/game/ascension";
 import { publicAsset } from "@/lib/public-asset";
 import { Download, Trash2, Upload, BookOpen, Music2, Sparkles, Volume2, VolumeX } from "lucide-react";
@@ -171,6 +172,7 @@ export function HomeScreen({
               <PrimaryButton type="button" className="mt-2" onClick={startRelicReview}>Try Relics and Dealer</PrimaryButton>
               <PrimaryButton type="button" className="mt-2" onClick={() => startEliteReview()}>Try the Ancient Colossus</PrimaryButton>
               <GhostButton type="button" className="mt-2" onClick={() => startEliteReview(true)}>Try with Level 5 veterans</GhostButton>
+              <PrimaryButton type="button" className="mt-2" onClick={() => startEliteReview(false, OATH.id)}>Try the Lich and His Champion</PrimaryButton>
             </div>
           ) : null}
           <div className="ever-home-hero-footnote"><span /> A party of four. A tower without end.</div>

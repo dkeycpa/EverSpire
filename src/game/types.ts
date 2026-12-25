@@ -1,3 +1,4 @@
+import type { OathAttack, OathRole } from "./eternalOath";
 import type { CombatReport } from "./combatReport";
 import type { EliteBossId, EliteBossAction, EliteBossRecord, EliteOutcome } from "./eliteBoss";
 import type { AilmentOrigins, EnemyLedger, EnemyOrigin, EnemyResult } from "./enemyLedger";
@@ -281,6 +282,8 @@ export type Fortitude = {
 
 export type Combatant = {
   eliteBossId?: EliteBossId;
+  oathRole?: OathRole;
+  oathActions?: number;
   enemyAilments?: AilmentOrigins;
   id: string;
   /** Set when an enemy corpse is temporarily raised as a friendly combatant. */
@@ -354,6 +357,7 @@ export type Combatant = {
 };
 
 export type CombatUpdate = {
+  oathActions?: number;
   id: string;
   hp: number;
   barrier: number;
@@ -385,6 +389,10 @@ export type CombatUpdate = {
 };
 
 export type CombatEvent = {
+  oathCue?: OathAttack | "intercept" | "transition" | "warning";
+  oathIntercept?: { intended: string; recipient: string; potential: number; actual: number };
+  oathRecovery?: { potential: number; actual: number };
+  oathMana?: { removed: number; fallback?: boolean };
   eliteAction?: EliteBossAction;
   eliteCue?: "windup" | "fracture" | "tremor";
   enemyResults?: EnemyResult[];
