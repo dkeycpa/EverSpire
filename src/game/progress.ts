@@ -1,3 +1,4 @@
+import { signatureUnlocked } from "./bodyguard";
 import { currentMana } from "./expeditionResources";
 import { ascensionCardOffers } from "./ascensionDeck";
 import { ASCENSION_PLAYTEST, recordAscensionVictory, recordStandardVictory } from "./ascension";
@@ -121,7 +122,7 @@ export function applyVictory(
   const bossReward = isBoss && !ascensionLevel ? bossRewardFor(profile, allies, faction, lootLevel) : undefined;
   const summitGear = isBoss && ascensionLevel ? pickRewardGear(factionGear, lootLevel, 1, 2) : undefined;
   const equipmentChoices = isRewardFight ? gearChoices(factionGear, lootLevel, isElite ? 1 : 2) : [];
-  const eliteCards = ascensionLevel && isElite ? ascensionCardOffers(profile.fighters, 3) : [];
+  const eliteCards = ascensionLevel && isElite ? ascensionCardOffers(profile.fighters, 3, signatureUnlocked(profile, "bodyguard")) : [];
   const credits = reward.credits + Math.max(0, stolen);
   const finished = profile.runTree
     ? currentRunNode?.level === 10 && currentRunNode.kind === "boss"

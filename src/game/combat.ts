@@ -1,4 +1,5 @@
-import { OATH, oathAttack, oathInterceptor, oathPhase, oathPower } from "./eternalOath";
+import { activeBodyguard, BODYGUARD, canGuard, establishGuard, type AttackDelivery } from "./bodyguard";
+import { OATH, oathAttack, oathPhase, oathPower } from "./eternalOath";
 import { cardActions, flushMeasurements, measure, measurements, observeSnapshot } from "./combatMeasurements";
 import { exceptionalChance } from "./combatOutcomes";
 import { eliteAction, eliteAttackPower, elitePhase } from "./eliteBoss";
@@ -7,7 +8,7 @@ import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from
 import { passiveRelicRecovery } from "./relics";
 import { countAgonyAttack, type AgonyState } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue, type AscensionModifiers } from "./ascensionModifiers";
-import { isPlayableCard, CARD_INFO, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, oldTobyRecovery, scaledMana, underlyingRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
+import { isPlayableCard, CARD_INFO, cardUsableBy, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, oldTobyRecovery, scaledMana, underlyingRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
 import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_INVOKE_INFECTION_CHANCE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
@@ -77,10 +78,48 @@ function attackMissesInSmoke(actor: Combatant, target: Combatant, label: string,
   return true;
 }
 
+// A round owns its cloned combatants. The lookup is ephemeral; only Guard itself is saved.
+const guardBoard = new WeakMap<Combatant, { units: Combatant[]; round: number }>();
+
+function directRecipient(intended: Combatant, delivery: AttackDelivery, power: number) {
+  const board = guardBoard.get(intended);
+  const protector = board && delivery === "direct" && power > 0 ? activeBodyguard(intended, board.units, board.round) : undefined;
+  const target = protector ?? intended;
+  const openingBarrier = target.barrier;
+  const openingHp = target.hp;
+  return {
+    target,
+    annotate(event: CombatEvent | undefined, attempted: number) {
+      if (!event) return;
+      if (!protector) {
+        if (delivery === "area" && intended.oathRole === "lich" && board && activeBodyguard(intended, board.units, board.round))
+          event.guardAreaDamage = event.amount ?? 0;
+        return;
+      }
+      const armored = damageAfterArmor(attempted, target.armor);
+      event.guardRedirect = { intended: intended.name, recipient: target.name, intendedId: intended.id, protectorId: target.id,
+        potential: attempted, actual: openingHp - target.hp, armor: attempted - armored, barrier: Math.min(openingBarrier, armored) };
+      event.oathCue = "intercept";
+      event.text = `INTERCEPTED · ${event.text}`;
+    },
+  };
+}
+
+function clearGuardOnDeath(unit: Combatant) {
+  if (unit.alive) return;
+  delete unit.guard;
+  for (const other of guardBoard.get(unit)?.units ?? []) {
+    if (other.guard?.protectorId === unit.id) delete other.guard;
+  }
+}
+
 function snap(unit: Combatant): CombatUpdate {
+  clearGuardOnDeath(unit);
   return observeSnapshot(unit, {
     id: unit.id,
     oathActions: unit.oathActions,
+    ...(guardBoard.has(unit) ? { guard: unit.guard ?? null } : {}),
+    oathInvoked: unit.oathInvoked,
     hp: unit.hp,
     barrier: unit.barrier,
     mana: unit.mana,
@@ -133,6 +172,7 @@ function applyDamage(target: Combatant, amount: number, bypassArmor = false): { 
   if (target.hp <= 0) {
     target.hp = 0;
     target.alive = false;
+    clearGuardOnDeath(target);
     target.barrier = 0;
     target.mendEchoes = [];
     target.windEchoes = [];
@@ -234,13 +274,19 @@ function rangedAim(
 function pushStrike(
   events: CombatEvent[],
   actor: Combatant,
-  target: Combatant,
+  intended: Combatant,
   kind: "melee" | "magic",
   power: number,
   label: string,
   variation?: "melee" | "fixed",
+  delivery: AttackDelivery = "direct",
+  routed = directRecipient(intended, delivery, power),
 ): number {
-  if (attackMissesInSmoke(actor, target, label, events)) return 0;
+  const { target } = routed;
+  if (attackMissesInSmoke(actor, target, label, events)) {
+    routed.annotate(events.at(-1), 0);
+    return 0;
+  }
   if (power <= 0) {
     events.push({
       kind: "info",
@@ -308,6 +354,7 @@ function pushStrike(
     stolen,
     updates: actor.id === target.id ? [snap(actor)] : [snap(target), snap(actor)],
   });
+  routed.annotate(events.at(-1), Math.max(0, Math.round(total)));
   return stolen;
 }
 
@@ -444,7 +491,7 @@ function resolveAlly(
     const intended = chosenFoe(enemies, aims[actor.id]);
     if (!intended) return 0;
     const start = events.length;
-    const { stolen, target } = oathMelee(events, actor, intended, enemies, "grappling", rank);
+    const { stolen, target } = directMelee(events, actor, intended, "grappling", rank);
     if (events.slice(start).some((event) => event.missed) || !target.alive) return stolen;
     if (target.eliteBossId || target.oathRole) {
       events.push({ kind: "info", text: `${target.oathRole ? target.name : "Ancient Stone"} resists Grappling.`, targetId: target.id, updates: [] });
@@ -636,7 +683,7 @@ function resolveAlly(
     const target = chosenFoe(enemies, aims[actor.id]);
     if (!target) return 0;
     if (!payMana(actor, scaledMana(MANA_COST.backstab, rank), events, "Backstab")) return 0;
-    const { stolen } = oathMelee(events, actor, target, enemies, "backstab", rank);
+    const { stolen } = directMelee(events, actor, target, "backstab", rank);
     if (actor.melee > 0) noteMana(events, scaledMana(MANA_COST.backstab, rank));
     return stolen;
   }
@@ -735,7 +782,7 @@ function resolveAlly(
     foes.forEach((foe, index) => {
       if (!foe.alive) return;
       const power = index === 0 ? primary : spill;
-      stolen += pushStrike(events, actor, foe, "magic", power, index === 0 ? "scorching wave" : "scorching wave, wash", "fixed");
+      stolen += pushStrike(events, actor, foe, "magic", power, index === 0 ? "scorching wave" : "scorching wave, wash", "fixed", "area");
       if (index === 0) noteMana(events, scaledMana(MANA_COST["scorching-wave"], rank));
       else events[events.length - 1]!.withPreviousHit = true;
     });
@@ -902,7 +949,7 @@ function resolveAlly(
   if (card.kind === "melee") {
     const target = chosenFoe(enemies, aims[actor.id]);
     if (!target) return 0;
-    const { stolen } = oathMelee(events, actor, target, enemies, "melee", rank);
+    const { stolen } = directMelee(events, actor, target, "melee", rank);
     if (actor.classId === "paladin" && actor.alive && actor.healPower > 0) {
       const healingOutcome = resolveDirectHeal(actor, actor, actor.healPower, modifiers.healing, "centered");
       const healed = healingOutcome.ordinary + healingOutcome.additional;
@@ -941,20 +988,12 @@ function resolveAlly(
   return stolen;
 }
 
-function oathMelee(events: CombatEvent[], actor: Combatant, intended: Combatant, enemies: Combatant[],
+function directMelee(events: CombatEvent[], actor: Combatant, intended: Combatant,
   card: "melee" | "backstab" | "grappling", rank: number) {
-  const interceptor = oathInterceptor(intended, enemies, card);
-  const target = interceptor ?? intended;
-  const start = events.length;
-  const stolen = pushStrike(events, actor, target, "melee", cardDamagePower(actor, card, rank), card,
-    card === "backstab" ? "fixed" : "melee");
-  const hit = events[start];
-  if (interceptor && hit?.damageOutcome) {
-    hit.text = `INTERCEPTED · ${hit.text}`;
-    hit.oathCue = "intercept";
-    hit.oathIntercept = { intended: intended.name, recipient: target.name, potential: hit.damageOutcome.totalPotential, actual: hit.amount ?? 0 };
-  }
-  return { stolen, target };
+  const power = cardDamagePower(actor, card, rank);
+  const routed = directRecipient(intended, "direct", power);
+  const stolen = pushStrike(events, actor, intended, "melee", power, card, card === "backstab" ? "fixed" : "melee", "direct", routed);
+  return { stolen, target: routed.target };
 }
 
 function resolveOathEnemy(enemy: Combatant, allies: Combatant[], enemies: Combatant[], events: CombatEvent[], taunters: ReadonlySet<string>) {
@@ -989,9 +1028,9 @@ function resolveOathEnemy(enemy: Combatant, allies: Combatant[], enemies: Combat
         oathMana: { removed }, text: `Siphon Mana removes ${removed} MP from ${target.name}.`,
         enemyResults: enemyResult(enemy, attack.name), updates: [snap(target)] });
     } else {
-      pushStrike(events, enemy, target, key === "bolt" || key === "decay" ? "magic" : "melee", oathPower(key, enemies), attack.name);
+      pushStrike(events, enemy, target, key === "bolt" || key === "decay" ? "magic" : "melee", oathPower(key, enemies), attack.name, undefined, key === "cleave" || key === "decay" ? "area" : "direct");
       const hit = events.at(-1)!;
-      hit.oathCue = key;
+      hit.oathCue ??= key;
       if (scheduled === "siphon") hit.oathMana = { removed: 0, fallback: true };
       if (index > 0) {
         hit.withPreviousHit = true;
@@ -1204,8 +1243,8 @@ function banditStrike(
     events.push({ kind: "info", text: `${enemy.name} strains against Root and cannot make a melee attack.`, sourceId: enemy.id, updates: [snap(enemy)] });
     return;
   }
-  const target = knife ? knifeTarget(allies) : closestFighter(allies, taunters);
-  if (!target) {
+  const intended = knife ? knifeTarget(allies) : closestFighter(allies, taunters);
+  if (!intended) {
     if (living(allies).some((unit) => unit.sheltered)) {
       events.push({
         kind: "info",
@@ -1217,7 +1256,12 @@ function banditStrike(
     return;
   }
   if (blow.power <= 0) return;
-  if (attackMissesInSmoke(enemy, target, blow.label, events)) return;
+  const routed = directRecipient(intended, "direct", blow.power);
+  const { target } = routed;
+  if (attackMissesInSmoke(enemy, target, blow.label, events)) {
+    routed.annotate(events.at(-1), 0);
+    return;
+  }
   const result = applyEnemyDamage(enemy, target, blow.power);
   const avatarAction = blow.label === "dirt bomb" ? "dirtBomb"
     : blow.label === "thrown knife" ? "knife"
@@ -1263,6 +1307,7 @@ function banditStrike(
     absorbed: result.absorbed,
     updates: [snap(target), snap(enemy)],
   });
+  routed.annotate(events.at(-1), weakenedPower(enemy, blow.power));
 }
 
 function goblinTarget(enemy: Combatant, allies: Combatant[], taunters: ReadonlySet<string>): Combatant | undefined {
@@ -1350,8 +1395,8 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     events.push({ kind: "block", avatarAction: "unholyGround", enemyResults: enemyResult(enemy, "Unholy Ground", { barrier: Math.max(0, enemy.barrier - oldBarrier) }), text: `${enemy.name} anchors itself in Unholy Ground and gains ${enemy.barrier} barrier.`, sourceId: enemy.id, targetId: enemy.id, amount: enemy.barrier, updates: [snap(enemy)] });
     return;
   }
-  const target = closestFighter(allies, taunters);
-  if (!target) return;
+  const intended = closestFighter(allies, taunters);
+  if (!intended) return;
   if (enemy.rooted && mark.id === "rotting-zombie") {
     events.push({ kind: "info", text: `${enemy.name} strains against Root and cannot lunge.`, sourceId: enemy.id, updates: [snap(enemy)] });
     return;
@@ -1372,6 +1417,8 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (action === "boneVolley" || action === "markGrave") mark.graveMarked = !mark.graveMarked;
   if (action === "soulHarvest") mark.soulCharges = Math.min(5, (mark.soulCharges ?? 0) + 1);
   if (enemy.rooted && kind === "melee") return;
+  const routed = directRecipient(intended, "direct", power);
+  const { target } = routed;
   const result = applyEnemyDamage(enemy, target, power);
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
@@ -1397,6 +1444,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   }
   if (!target.alive) parts.push(`— ${target.name} falls`);
   events.push({ kind, avatarAction: action, enemyResults: enemyResult(enemy, label, { damage: result.dealt, healing }), targetAction: !target.alive ? "fall" : result.absorbed && !result.dealt ? "block" : "hit", attackSound: kind === "magic" ? "spell" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+  routed.annotate(events.at(-1), weakenedPower(enemy, power));
 }
 
 function throwGoblinNets(enemies: Combatant[], allies: Combatant[], events: CombatEvent[]) {
@@ -1508,8 +1556,10 @@ function goblinSmoke(enemy: Combatant, enemies: Combatant[], events: CombatEvent
   events.push({ kind: "info", avatarAction: "smokeScreen", enemyResults: enemyResult(enemy, "Smoke Screen"), attackSound: "smoke", text: `${enemy.name} casts Smoke Screen! The battlefield fills with choking green-gray smoke; ${subject} have a ${Math.round(GOBLIN_SMOKE_MISS_CHANCE * 100)}% chance to miss until the next turn.`, sourceId: enemy.id, updates: living(enemies).map(snap) });
 }
 
-function goblinFire(enemy: Combatant, target: Combatant, events: CombatEvent[]) {
-  pushStrike(events, enemy, target, "magic", enemy.cast, "fireball");
+function goblinFire(enemy: Combatant, intended: Combatant, events: CombatEvent[]) {
+  const routed = directRecipient(intended, "direct", enemy.cast);
+  const { target } = routed;
+  pushStrike(events, enemy, intended, "magic", enemy.cast, "fireball", undefined, "direct", routed);
   trackAilment(target, "burnTurns", enemy, "fireball", 0, 1);
   target.burnTurns = 3;
   const last = events[events.length - 1];
@@ -1558,15 +1608,20 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     }
     return;
   }
-  const target = goblinTarget(enemy, allies, taunters);
-  if (!target) return;
+  const intended = goblinTarget(enemy, allies, taunters);
+  if (!intended) return;
   const ranged = Math.random() < 0.5;
   const power = ranged ? enemy.cast : enemy.melee;
   if (enemy.rooted && !ranged) {
     events.push({ kind: "info", text: `${enemy.name} strains against Root and cannot make a melee attack.`, sourceId: enemy.id, updates: [snap(enemy)] });
     return;
   }
-  if (attackMissesInSmoke(enemy, target, ranged ? "ranged attack" : "melee attack", events)) return;
+  const routed = directRecipient(intended, "direct", power);
+  const { target } = routed;
+  if (attackMissesInSmoke(enemy, target, ranged ? "ranged attack" : "melee attack", events)) {
+    routed.annotate(events.at(-1), 0);
+    return;
+  }
   const result = applyEnemyDamage(enemy, target, power);
   const label = ranged ? "ranged attack" : "melee attack";
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
@@ -1578,6 +1633,7 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   }
   if (!target.alive) parts.push(`— ${target.name} falls`);
   events.push({ kind: ranged ? "magic" : "melee", enemyResults: enemyResult(enemy, label, { damage: result.dealt }), avatarAction: ranged ? id === "scrapper" || id === "skirmisher" ? "bow" : "magic" : "melee", attackSound: ranged ? "arrow" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
+  routed.annotate(events.at(-1), weakenedPower(enemy, power));
 }
 
 function reformRanks(enemies: Combatant[], events: CombatEvent[]) {
@@ -1945,6 +2001,7 @@ export type RoundResult = {
   pilfered: number;
   allies: Combatant[];
   enemies: Combatant[];
+  retainedCards?: string[];
   consumed: { fighterId: string; slot: 0 | 1 }[];
   plays: CardPlay[];
   /** Party state after automatic start-of-turn recovery, before any actions resolve. */
@@ -1977,12 +2034,13 @@ function withElitePhaseCues(events: CombatEvent[], enemies: Combatant[]): Combat
     return events.flatMap((event, index) => {
       for (const update of event.updates) {
         const enemy = board.find((unit) => unit.id === update.id);
-        if (enemy) enemy.alive = update.alive;
+        if (enemy) { enemy.alive = update.alive; enemy.oathInvoked = update.oathInvoked ?? enemy.oathInvoked; }
       }
       if (events[index + 1]?.withPreviousHit) return [event];
       const current = oathPhase(board);
       if (!current || current === phase) return [event];
       phase = current;
+      if (current === "The Eternal Oath" || current === "The Unprotected Lich") return [event];
       const survivor = board.find((enemy) => enemy.alive)!;
       const text = current === "The Broken Oath" ? "The Lich has fallen. His Champion is consumed by fury!"
         : "The Eternal Oath is broken. The Lich unleashes his forbidden power!";
@@ -2061,10 +2119,44 @@ export function simulateRound(
       if (target) roundAims[actor.id] = target.id;
     }
   }
+  const units = [...allies, ...enemies];
+  for (const unit of units) guardBoard.set(unit, { units, round });
+  for (const unit of units) if (unit.guard && !activeBodyguard(unit, units, round)) delete unit.guard;
   const smokeAtStart = new Set([...enemies, ...allies].filter((unit) => (unit.goblin?.smokeTurns ?? 0) > 0).map((unit) => unit.id));
   const burnAtStart = new Set(allies.filter((unit) => (unit.burnTurns ?? 0) > 0).map((unit) => unit.id));
   const events: CombatEvent[] = [];
   const plays: CardPlay[] = [];
+  const retainedCards: string[] = [];
+  const seenGuardPairs = new Set<string>();
+  function recordGuardRounds() {
+    for (const target of units) {
+      const guard = activeBodyguard(target, units, round);
+      if (!guard) continue;
+      const key = JSON.stringify([guard.id, target.id]);
+      if (seenGuardPairs.has(key)) continue;
+      seenGuardPairs.add(key);
+      events.push({ kind: "info", text: "", silent: true, guardRound: { protectorId: guard.id, targetId: target.id }, updates: [] });
+    }
+  }
+  function invokeOath(trigger: "scheduled" | "health") {
+    const champion = enemies.find(unit => unit.oathRole === "champion" && unit.alive);
+    const lich = enemies.find(unit => unit.oathRole === "lich" && unit.alive);
+    if (!champion || !lich || champion.oathInvoked) return;
+    if (trigger === "scheduled" ? round < OATH.invocationRound : lich.hp > lich.maxHp * OATH.invocationHpFraction) return;
+    const affected = establishGuard(champion, lich, units, round, "encounter");
+    if (!affected.length) return;
+    champion.oathInvoked = true;
+    events.push({ kind: "info", oathCue: "invocation", sourceId: champion.id, targetId: lich.id,
+      text: "The Champion invokes the Eternal Oath!", enemyResults: enemyResult(champion, "The Eternal Oath"),
+      guardApplication: { protectorId: champion.id, targetId: lich.id },
+      oathInvocation: { round, trigger, lichHp: lich.hp, championHp: champion.hp },
+      updates: [snap(champion), ...affected.map(snap)] });
+    if (trigger === "health") recordGuardRounds();
+  }
+  recordGuardRounds();
+  if (round > OATH.invocationRound) invokeOath("scheduled");
+  else if (enemies.some(unit => unit.oathRole === "champion" && unit.oathInvoked === undefined)) invokeOath("health");
+
   const invokeAgony = (enemy: Combatant, start: number) => {
     if (!modifiers.agony || agony?.wielderId !== enemy.id) return;
     const result = countAgonyAttack(agony, enemy, events.slice(start), maximumEnemyMelee(enemy));
@@ -2096,7 +2188,12 @@ export function simulateRound(
       ally.stunned = false;
     }
     for (const ally of allies) delete ally.gustBonus;
-    return { agony, events: withElitePhaseCues(events, enemiesIn), stolen, pilfered: purse.taken, allies, enemies, consumed, plays, startAllies };
+    if (!living(allies).length || !living(enemies).length) {
+      for (const unit of units) delete unit.guard;
+    } else {
+      for (const unit of units) if (unit.guard && !activeBodyguard(unit, units, round + 1)) delete unit.guard;
+    }
+    return { agony, retainedCards, events: withElitePhaseCues(events, enemiesIn), stolen, pilfered: purse.taken, allies, enemies, consumed, plays, startAllies };
   };
 
   restoreMana(allies, events, modifiers.mpRecovery);
@@ -2132,6 +2229,23 @@ export function simulateRound(
 
   const resolveCard = (actor: Combatant, card: CardInst) => {
     const start = events.length;
+    if (card.kind === "bodyguard") {
+      const target = allies.find(unit => unit.id === gifts[actor.id] && !unit.raisedFromId);
+      if (!actor.classId || !cardUsableBy(card.kind, actor.classId) || !canGuard(actor, target, units, round) || actor.mana < BODYGUARD.mana || !living(enemies).length) {
+        retainedCards.push(card.uid);
+        events.push({ kind: "info", text: "Bodyguard needs a valid living ally and 50 mana. The card was kept.", sourceId: actor.id, updates: [] });
+        return 0;
+      }
+      payMana(actor, BODYGUARD.mana, events, BODYGUARD.name);
+      const affected = establishGuard(actor, target, units, round, "timed");
+      const event: CombatEvent = { kind: "info", oathCue: "guard", sourceId: actor.id, targetId: target.id,
+        avatarAction: "block", text: `${actor.name} protects ${target.name} for four rounds.`, guardApplication: { protectorId: actor.id, targetId: target.id },
+        updates: [snap(actor), ...affected.map(snap)] };
+      events.push(event);
+      cardActions.set(event, { fighter: actor.id, card: card.kind, rank: 1, used: true });
+      recordGuardRounds();
+      return 0;
+    }
     const result = resolveAlly(actor, card, allies, enemies, events, wards, roundAims, gifts, taunters, gains, raisedCorpses, ascensionCardRank, modifiers);
     const emitted = events.slice(start);
     const used = emitted.some((event) => event.kind !== "info" || event.missed || event.exhaustedCardUid
@@ -2142,6 +2256,7 @@ export function simulateRound(
       cardActions.set(event, { fighter: actor.id, card: card.kind,
         rank: combatCardRank(card, actor.characterLevel ?? 1, ascensionCardRank), used: used && event === emitted[0] });
     }
+    invokeOath("health");
     return result;
   };
 
@@ -2185,7 +2300,8 @@ export function simulateRound(
   for (const action of ordered.filter((entry) => entry.card.kind === "grappling")) {
     const actor = allies.find((unit) => unit.id === action.fighterId);
     if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
-    const target = chosenFoe(enemies, roundAims[actor.id]);
+    const intended = chosenFoe(enemies, roundAims[actor.id]);
+    const target = intended ? directRecipient(intended, "direct", actor.melee).target : undefined;
     const start = events.length;
     stolen += resolveCard(actor, action.card);
     if (target?.alive && target.stunned && events.slice(start).some((event) => event.targetId === target.id && event.kind === "info")) grappledTargets.add(target.id);
@@ -2219,7 +2335,7 @@ export function simulateRound(
       events.push({ kind: "info", text: `${actor.name}'s turn with ${CARD_INFO[action.card.kind].name} passes; ${reason}.`, sourceId: actor.id, updates: [snap(actor)] });
     }
     stripFallenMends(allies, events);
-    if (actor.classId && action.card.kind !== "fear") {
+    if (actor.classId && action.card.kind !== "fear" && !retainedCards.includes(action.card.uid)) {
       plays.push({
         classId: actor.classId,
         kind: action.card.kind,
@@ -2290,7 +2406,7 @@ export function simulateRound(
       }
       for (const [index, fighter] of targets.entries()) {
         const start = events.length;
-        pushStrike(events, enemy, fighter, "melee", eliteAttackPower(enemy, attack.key), attack.name);
+        pushStrike(events, enemy, fighter, "melee", eliteAttackPower(enemy, attack.key), attack.name, undefined, attack.area ? "area" : "direct");
         for (const event of events.slice(start)) {
           event.eliteAction = attack.key;
           if (index > 0) {
@@ -2453,5 +2569,6 @@ export function simulateRound(
 
   tickFortitude(allies, events);
   carryBarrier(allies, events);
+  invokeOath("scheduled");
   return done();
 }

@@ -1,4 +1,5 @@
-import { OATH, makeOathEnemies, oathInterceptor, oathPhase, oathUnlocked } from "@/game/eternalOath";
+import { activeBodyguard, cardAttackDelivery } from "@/game/bodyguard";
+import { OATH, makeOathEnemies, oathPhase, oathUnlocked } from "@/game/eternalOath";
 import { OathFigure } from "./OathFigure";
 import { OathReference } from "./EliteBossScreen";
 import { COLOSSUS, colossusUnlocked, ELITE_UNLOCK, makeEliteBoss } from "@/game/eliteBoss";
@@ -187,7 +188,7 @@ export function EnemyCodex() {
                 <h2 id="enemy-profile" className="break-words font-display text-2xl">{enemy.name}</h2>
                 <p className="text-sm text-muted">{enemy.subtitle}</p>
                 {enemy.oathRole && <p className="text-sm text-violet-200">
-                  {enemy.alive ? `${oathPhase(roster)} · ${oathPhase(roster) === "The Eternal Oath" ? 1 : OATH.survivorMultiplier}× damage` : "Defeated"}
+                  {enemy.alive ? `${oathPhase(roster)} · ${["The Broken Oath", "Unbound Sorcery"].includes(oathPhase(roster) ?? "") ? OATH.survivorMultiplier : 1}× damage` : "Defeated"}
                 </p>}
               </div>
             </div>
@@ -237,7 +238,7 @@ export function EnemyCodex() {
                   {fighters.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · {CLASSES[unit.classId!].name}</option>)}
                 </select>
               </label>
-              <FighterComparison fighter={fighter} enemy={enemy} roster={roster} live={live} mode={mode} deck={deck} cardId={cardId} setCardId={setCardId} />
+              <FighterComparison fighter={fighter} enemy={enemy} roster={roster} round={battle?.round ?? 1} live={live} mode={mode} deck={deck} cardId={cardId} setCardId={setCardId} />
               <details className="rounded-lg border border-border px-3">
                 <summary className="min-h-11 cursor-pointer py-2 font-medium">Enemy attacking {fighter.name}</summary>
                 <div className="space-y-2 pb-3 text-sm">
@@ -262,14 +263,14 @@ export function EnemyCodex() {
   );
 }
 
-function FighterComparison({ fighter, enemy, roster, live, mode, deck, cardId, setCardId }: {
-  fighter: Combatant; enemy: Combatant; roster: Combatant[]; live: boolean;
+function FighterComparison({ fighter, enemy, roster, round, live, mode, deck, cardId, setCardId }: {
+  fighter: Combatant; enemy: Combatant; roster: Combatant[]; round: number; live: boolean;
   mode: NonNullable<Parameters<typeof compareCard>[3]>; deck: Parameters<typeof compareCard>[1][];
   cardId: string; setCardId: (key: string) => void;
 }) {
   const unique = [...new Map(deck.map((card) => [`${card.kind}:${card.rank}`, card])).values()];
   const choices = unique.flatMap((card) => {
-    const recipient = oathInterceptor(enemy, roster, card.kind) ?? enemy;
+    const recipient = (cardAttackDelivery(card.kind) === "direct" && activeBodyguard(enemy, roster, round)) || enemy;
     const result = compareCard(fighter, card, recipient, mode, false, live);
     return result ? [{ card, result, recipient }] : [];
   });

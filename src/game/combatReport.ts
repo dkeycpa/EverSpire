@@ -6,7 +6,7 @@ import { currentMana } from "./expeditionResources";
 import { foldStats } from "./stats";
 import { emptyEnemyLedger, foldEnemyLedger, type EnemyLedger } from "./enemyLedger";
 import type { RoundResult } from "./combat";
-import type { BattleState, CardInst, Combatant, Fighter, RunStats } from "./types";
+import type { BattleState, CardInst, Combatant, CombatEvent, Fighter, RunStats } from "./types";
 
 type Counts = Record<string, number>;
 type Pools = { hp: number; maxHp: number; mana: number; maxMana: number; barrier: number };
@@ -21,6 +21,8 @@ export type CombatReport = {
   outcome: Outcome; partial: boolean; rounds: number; encounters: number; nextRound: number;
   fighters: Record<string, FighterReport>; foes: Record<string, Counts>; phases: Record<string, ReportSegment>;
   rooms: ReportSegment[]; series: number[][]; deck: Record<string, number>; enemyConfig: object[];
+  oathInvocation?: NonNullable<CombatEvent["oathInvocation"]>;
+  guardRecipients?: Record<string, string[]>;
   oathFirstDefeat?: { round: number; enemies: string[] };
   heroes?: RunStats; enemies?: EnemyLedger;
   legacyHeroes?: RunStats; legacyEnemies?: EnemyLedger;
@@ -34,7 +36,7 @@ const low = (row: Counts, key: string, value: number) => { row[key] = Math.min(r
 const pools = ({ hp, maxHp, mana, maxMana, barrier }: Pools): Pools => ({ hp, maxHp, mana, maxMana, barrier });
 const members = (units: Combatant[]) => units.filter((unit) => unit.classId && !unit.raisedFromId);
 const combined = (units: Pools[]) => units.reduce((sum, unit) => [sum[0] + unit.hp, sum[1] + unit.maxHp, sum[2] + unit.mana, sum[3] + unit.maxMana], [0, 0, 0, 0]);
-const phaseNames = [...[...COLOSSUS.phases].reverse().map((phase) => phase.name), "The Eternal Oath", "The Broken Oath", "Unbound Sorcery"];
+const phaseNames = [...[...COLOSSUS.phases].reverse().map((phase) => phase.name), "The Unprotected Lich", "The Eternal Oath", "The Broken Oath", "Unbound Sorcery"];
 
 export function createCombatReport(name: string, mode: CombatReport["mode"], partial = false, ascension?: number): CombatReport {
   return { version: 1, name, mode, ascension, outcome: "ongoing", partial, rounds: 0, encounters: 0, nextRound: 1,
@@ -215,7 +217,7 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
           update.id === action.fighter && measurements(update).some((entry) => entry.key === "spent" && entry.amount > 0));
       });
       add(provider.metrics, paid ? "paidPlays" : "freePlays", 1);
-      const role = action.card === "block" || action.card === "taunt" ? "defensiveUses"
+      const role = action.card === "block" || action.card === "taunt" || action.card === "bodyguard" ? "defensiveUses"
         : ["mend", "give-blood", "resurrect"].includes(action.card) ? "healingUses"
         : ["melee", "ranged", "take-blood", "backstab", "scorching-wave", "grappling"].includes(action.card) ? "offensiveUses" : "utilityUses";
       add(provider.metrics, role, 1);
@@ -224,6 +226,51 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
       used++;
     }
     const origins = event.enemyResults ?? [];
+    const guardMetrics = (id: string) => {
+      const unit = board.get(id);
+      return next.fighters[id]?.metrics ?? (unit ? next.foes[unit.name] ??= {} : undefined);
+    };
+    if (event.oathInvocation) next.oathInvocation ??= event.oathInvocation;
+    if (event.guardApplication) {
+      const { protectorId, targetId } = event.guardApplication;
+      const protector = guardMetrics(protectorId);
+      const recipient = guardMetrics(targetId);
+      if (protector) {
+        add(protector, "guardApplications", 1);
+        const recipients = (next.guardRecipients ??= {})[protectorId] ??= [];
+        if (!recipients.includes(targetId)) recipients.push(targetId);
+        protector.guardDistinct = recipients.length;
+      }
+      if (recipient) add(recipient, "guardReceived", 1);
+      if (card) add(card, "guardApplications", 1);
+    }
+    if (event.guardRound) {
+      const protector = guardMetrics(event.guardRound.protectorId);
+      if (protector) add(protector, "guardRounds", 1);
+    }
+    if (event.guardRedirect) {
+      const hit = event.guardRedirect;
+      const protector = guardMetrics(hit.protectorId);
+      const recipient = guardMetrics(hit.intendedId);
+      if (protector) {
+        add(protector, "guardIntercepts", 1);
+        add(protector, "guardAttempted", hit.potential);
+        add(protector, "guardHpHit", hit.actual);
+        add(protector, "guardArmor", hit.armor);
+        add(protector, "guardBarrier", hit.barrier);
+      }
+      if (recipient) {
+        add(recipient, "guardRedirectedAway", 1);
+        add(recipient, "guardIntended", hit.potential);
+      }
+      if (board.get(hit.protectorId)?.oathRole === "champion") {
+        const line = next.foes[`Eternal Oath · ${hit.intended} → ${hit.recipient}`] ??= {};
+        add(line, "interceptions", 1);
+        add(line, "redirectedPotential", hit.potential);
+        add(line, "redirectedActual", hit.actual);
+      }
+    }
+    if (event.guardAreaDamage) add(next.foes[OATH.lich.name] ??= {}, "guardAreaDamage", event.guardAreaDamage);
     if (event.oathIntercept) {
       const { intended, recipient, potential, actual } = event.oathIntercept;
       const tally = next.foes[`Eternal Oath · ${intended} → ${recipient}`] ??= {};
@@ -250,7 +297,7 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
       add(row, "restored", origin.mana ?? 0);
       peak(row, "largestHit", origin.damage ?? 0);
       if (event.missed) add(row, "avoided", 1);
-      segmentAdd("enemyActions", origin.uses ?? 0);
+      if (!event.oathInvocation) segmentAdd("enemyActions", origin.uses ?? 0);
     }
     for (const update of event.updates) {
       const previous = board.get(update.id);
@@ -389,7 +436,7 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
           defeatBeat.push(previous.name);
         }
       }
-      const applied = { ...previous, ...update };
+      const applied = { ...previous, ...update, guard: update.guard === null ? undefined : update.guard ?? previous.guard };
       board.set(update.id, applied);
       if (target) {
         target.end = pools(applied);

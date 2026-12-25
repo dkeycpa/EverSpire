@@ -1,3 +1,4 @@
+import { activeBodyguard, signatureUnlocked, BODYGUARD, canGuard } from "./bodyguard";
 import { OATH, makeOathEnemies, oathUnlocked } from "./eternalOath";
 import { FIGHTER_BALANCE } from "./fighterBalance";
 import { beginReportBattle, createCombatReport, endReportEncounter, foldCombatReport, readCombatReport, reportTransition } from "./combatReport";
@@ -244,7 +245,7 @@ let bound = false;
 
 function runStoreCardPool(profile: Profile): CardKind[] {
   const classes = new Set(profile.fighters.map((fighter) => fighter.classId));
-  return SHOP.filter((item) => item.cost === 250)
+  return SHOP.filter((item) => item.cost === 250 && item.id !== "bodyguard")
     .filter((item) => {
       switch (item.id) {
         case "backstab": return classes.has("rogue");
@@ -375,6 +376,7 @@ export const useGame = create<GameState>((set, get) => {
     const report = endReportEncounter(battle.combatReport, result);
     const done = checkpointElite(profile, {
       ...battle, combatReport: report, phase, eliteOutcome: result, dealerActive: false,
+      signatureReward: id === OATH.id && victory && record.victories === 0 ? "bodyguard" : undefined,
       outcome: { kind: phase, credits: 0, tonic: false, ascended: false, penalty: 0, stolen: 0, pilfered: 0, prize: "", xp: "" },
     }, { eliteRecords: { ...profile.eliteRecords, [id]: updated }, lastEliteReport: report ?? profile.lastEliteReport });
     if (done && result !== "abandoned") sfx(victory ? "win" : "lose");
@@ -408,8 +410,10 @@ export const useGame = create<GameState>((set, get) => {
         set({ battle: { ...battle, phase: "assign", resolvingDrawCurses: false, queue: [], cursor: 0, flashId: null } });
         return;
       }
+      const retained = battle.hand.filter(card => battle.retainedCards?.includes(card.uid));
       const cursesSpent = battle.hand.filter((card) => card.kind === "curse-of-agony");
-      const folded = drawCards(battle.draw, [...battle.discard, ...battle.hand.filter((card) => card.kind !== "curse-of-agony")], (ascensionModifiers(battle.ascensionLevel).draw ?? DRAW_COUNT) + (battle.dealerActive ? 1 : 0));
+      const folded = drawCards(battle.draw, [...battle.discard, ...battle.hand.filter((card) => card.kind !== "curse-of-agony" && !battle.retainedCards?.includes(card.uid))], Math.max(0, (ascensionModifiers(battle.ascensionLevel).draw ?? DRAW_COUNT) + (battle.dealerActive ? 1 : 0) - retained.length));
+      folded.drawn.unshift(...retained);
       const curses = folded.drawn.some((card) => card.kind === "curse-of-agony") ? resolveDrawnAgony(battle.allies, folded.drawn) : undefined;
       const curseTally = curses?.events.length ? tallyRound(battle, curses.events) : undefined;
       if (curseTally) curseTally.stats.rounds = 0;
@@ -442,6 +446,7 @@ export const useGame = create<GameState>((set, get) => {
           draw: folded.draw,
           discard: folded.discard,
           hand: folded.drawn,
+          retainedCards: undefined,
           assignments: {},
           wards: {},
           aims: {},
@@ -1074,6 +1079,10 @@ export const useGame = create<GameState>((set, get) => {
       if (!profile) return;
       const item = SHOP.find((entry) => entry.id === id);
       if (!item) return;
+      if (id === "bodyguard" && !signatureUnlocked(profile, "bodyguard")) {
+        set({ notice: BODYGUARD.unlock });
+        return;
+      }
       if (profile.credits < item.cost) {
         set({ notice: "Not enough credits." });
         return;
@@ -1259,9 +1268,9 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       if (profile.fighters.filter((fighter) => fighter.slot != null).length !== PARTY_SIZE) return;
-      const eligible = eligibleAscensionCards(profile.fighters, true);
+      const eligible = eligibleAscensionCards(profile.fighters, true, signatureUnlocked(profile, "bodyguard"));
       if (optional.length > 2 || new Set(optional).size !== optional.length || optional.some((kind) => !eligible.includes(kind))) return;
-      const runTree = { ...createRunTree(faction), ascensionLevel: selection.level, ascensionDeck: applyBurden(makeAscensionDeck(profile.fighters, optional), selection.level) };
+      const runTree = { ...createRunTree(faction), ascensionLevel: selection.level, ascensionDeck: applyBurden(makeAscensionDeck(profile.fighters, optional, signatureUnlocked(profile, "bodyguard")), selection.level) };
       const profiles = state.profiles.map((entry) => entry.id === profile.id ? touch(entry, {
         runTree, room: 1, fighters: readyExpeditionParty(entry.fighters), tended: false,
         expeditionReport: reportTransition(createCombatReport(FACTION_NAMES[faction], "Ascension", false, selection.level), readyExpeditionParty(entry.fighters), "adjustment", true), enemyLedger: emptyEnemyLedger(), fightRecords: [], fightLog: [], lastFightStats: undefined,
@@ -1323,7 +1332,7 @@ export const useGame = create<GameState>((set, get) => {
       const deck = tree?.ascensionDeck;
       const reward = tree?.ascensionReward;
       if (state.screen !== "ascension-reward" || !profile || !tree || !deck || reward?.kind !== "gear" || !reward.cards?.length) return;
-      if (kind !== null && (!reward.cards.includes(kind) || !eligibleAscensionCards(profile.fighters).includes(kind))) return;
+      if (kind !== null && (!reward.cards.includes(kind) || !eligibleAscensionCards(profile.fighters, false, signatureUnlocked(profile, "bodyguard")).includes(kind))) return;
       const nextReward = reward.choices.length ? { ...reward, cards: undefined } : undefined;
       const runTree = { ...tree, ascensionDeck: kind ? addAscensionCard(deck, kind) : deck, ascensionReward: nextReward };
       persist(set, get, state.profiles.map((entry) => entry.id === profile.id ? touch(entry, { runTree }) : entry));
@@ -1376,10 +1385,10 @@ export const useGame = create<GameState>((set, get) => {
         ? node.storeCardId ?? storeCards[Math.floor(Math.random() * storeCards.length)]
         : node.storeCardId;
       const ascensionStoreCards = tree.ascensionDeck && node.kind === "store"
-        ? node.ascensionStoreCards ?? ascensionCardOffers(profile.fighters, 3).map((kind) => ({ kind, bought: false }))
+        ? node.ascensionStoreCards ?? ascensionCardOffers(profile.fighters, 3, signatureUnlocked(profile, "bodyguard")).map((kind) => ({ kind, bought: false }))
         : node.ascensionStoreCards;
       const ascensionTreasureCard = tree.ascensionDeck && node.kind === "treasure"
-        ? node.ascensionTreasureCard ?? ascensionCardOffers(profile.fighters, 1)[0]
+        ? node.ascensionTreasureCard ?? ascensionCardOffers(profile.fighters, 1, signatureUnlocked(profile, "bodyguard"))[0]
         : node.ascensionTreasureCard;
       const offeredStoreGear = node.kind === "store"
         ? node.storeGearId ?? pickTreasureGear(eligibleStoreGear, node.level)?.id
@@ -1447,7 +1456,7 @@ export const useGame = create<GameState>((set, get) => {
       let ascensionDeck = tree.ascensionDeck;
       if (choice === "card") {
         const kind = node.ascensionTreasureCard;
-        if (!ascensionDeck || !kind || !eligibleAscensionCards(profile.fighters).includes(kind)) return;
+        if (!ascensionDeck || !kind || !eligibleAscensionCards(profile.fighters, false, signatureUnlocked(profile, "bodyguard")).includes(kind)) return;
         ascensionDeck = addAscensionCard(ascensionDeck, kind);
         notice = `${CARD_INFO[kind].name} added to the Ascension deck.`;
       } else if (choice === "item") {
@@ -1617,7 +1626,7 @@ export const useGame = create<GameState>((set, get) => {
       const storeCardId = tree.ascensionLevel ? undefined : node.storeCardId ?? cardPool[Math.floor(Math.random() * cardPool.length)];
       const storeGearId = node.storeGearId ?? pickTreasureGear(gearPool, node.level)?.id;
       const ascensionStoreCards = tree.ascensionDeck
-        ? node.ascensionStoreCards ?? ascensionCardOffers(profile.fighters, 3).map((kind) => ({ kind, bought: false }))
+        ? node.ascensionStoreCards ?? ascensionCardOffers(profile.fighters, 3, signatureUnlocked(profile, "bodyguard")).map((kind) => ({ kind, bought: false }))
         : undefined;
       const runTree = {
         ...tree,
@@ -1634,7 +1643,7 @@ export const useGame = create<GameState>((set, get) => {
       const deck = tree?.ascensionDeck;
       const node = tree?.nodes.find((entry) => entry.id === tree.currentNodeId);
       if (!profile || !tree || !deck || state.screen !== "map" || node?.kind !== "store"
-        || profile.credits < ASCENSION_STORE_CARD_PRICE || !eligibleAscensionCards(profile.fighters).includes(kind)) return;
+        || profile.credits < ASCENSION_STORE_CARD_PRICE || !eligibleAscensionCards(profile.fighters, false, signatureUnlocked(profile, "bodyguard")).includes(kind)) return;
       const offer = node.ascensionStoreCards?.find((entry) => entry.kind === kind && !entry.bought);
       if (!offer) return;
       const runTree = {
@@ -1993,11 +2002,15 @@ export const useGame = create<GameState>((set, get) => {
       if (!battle || battle.phase !== "assign") return;
       const actor = battle.allies.find((unit) => unit.id === actorId);
       const target = battle.allies.find((unit) => unit.id === targetId);
-      if (!actor || actor.classId !== "necromancer" || !target?.alive || target.id === actor.id) return;
-      const uid = battle.assignments[actorId];
-      const card = battle.hand.find((entry) => entry.uid === uid);
-      if (!card || card.kind !== "give-blood") return;
-      set({ battle: { ...battle, gifts: { ...battle.gifts, [actorId]: targetId }, confirmEnd: false } });
+      const card = battle.hand.find((entry) => entry.uid === battle.assignments[actorId]);
+      if (!actor || !card) return;
+      if (card.kind === "bodyguard") {
+        if (!actor.classId || !cardUsableBy(card.kind, actor.classId) || target?.raisedFromId || !canGuard(actor, target, battle.allies, battle.round)) {
+          set({ notice: "Choose another living fighter who is not already guarding someone." });
+          return;
+        }
+      } else if (card.kind !== "give-blood" || actor.classId !== "necromancer" || !target?.alive || target.id === actor.id) return;
+      set({ notice: null, battle: { ...battle, gifts: { ...battle.gifts, [actorId]: targetId }, confirmEnd: false } });
     },
 
     setRite: (actorId, targetId) => {
@@ -2100,6 +2113,14 @@ export const useGame = create<GameState>((set, get) => {
     commit: () => {
       const battle = get().battle;
       if (!battle || battle.phase !== "assign") return;
+      for (const actor of battle.allies) {
+        if (battle.hand.find(card => card.uid === battle.assignments[actor.id])?.kind !== "bodyguard") continue;
+        const target = battle.allies.find(unit => unit.id === battle.gifts?.[actor.id]);
+        if (!canGuard(actor, target, battle.allies, battle.round)) {
+          set({ notice: "Select a valid Bodyguard recipient or return the card to your hand." });
+          return;
+        }
+      }
       const open = battle.allies.some((ally) => ally.alive && !ally.raisedFromId && !ally.stunned && !battle.assignments[ally.id]);
       const roomForAnother = !battle.ascensionLevel || (
         Object.keys(battle.assignments).length < (ascensionModifiers(battle.ascensionLevel).plays ?? Infinity)
@@ -2154,7 +2175,7 @@ export const useGame = create<GameState>((set, get) => {
         }
         const combatReport = foldCombatReport(report, battle, sim);
         const started = checkpointElite(profile, {
-          ...battle, combatReport, allies: sim.startAllies, confirmEnd: false, phase: "playback",
+          ...battle, combatReport, retainedCards: sim.retainedCards, allies: sim.startAllies, confirmEnd: false, phase: "playback",
           queue, cursor: 0, flashId: null, resolvedAllies: sim.allies, resolvedEnemies: sim.enemies,
           log, fightStats, statsAlive: tally.alive,
           eliteCardStats: foldStats(battle.eliteCardStats ?? {}, sim.plays),
@@ -2195,6 +2216,7 @@ export const useGame = create<GameState>((set, get) => {
           cursor: 0,
           flashId: null,
           agony: sim.agony,
+          retainedCards: sim.retainedCards,
           resolvedAllies: sim.allies,
           resolvedEnemies: sim.enemies,
           log,
@@ -2228,6 +2250,8 @@ export const useGame = create<GameState>((set, get) => {
               ...result,
               hp: update.hp,
               oathActions: update.oathActions ?? result.oathActions,
+              oathInvoked: update.oathInvoked ?? result.oathInvoked,
+              guard: update.guard === null ? undefined : update.guard ?? result.guard,
               barrier: update.barrier,
               mana: update.mana,
               alive: update.alive,
@@ -2258,6 +2282,8 @@ export const useGame = create<GameState>((set, get) => {
           }
           return result;
         });
+      const cleanGuards = (units: Combatant[]) => units.map(unit =>
+        unit.guard && !activeBodyguard(unit, units, battle.round) ? { ...unit, guard: undefined } : unit);
       const added = batch.flatMap((queued) => queued.agony?.kind === "discard" ? queued.agony.cards : queued.fearCard ?? []);
       const spent = new Set(batch.flatMap((queued) => queued.exhaustedCardUid ?? []));
       const next: BattleState = {
@@ -2265,8 +2291,8 @@ export const useGame = create<GameState>((set, get) => {
         discard: added.length ? [...battle.discard, ...added] : battle.discard,
         hand: spent.size ? battle.hand.filter((card) => !spent.has(card.uid)) : battle.hand,
         exhausted: spent.size ? [...battle.exhausted, ...battle.hand.filter((card) => spent.has(card.uid))] : battle.exhausted,
-        allies: apply(battle.allies),
-        enemies: apply(battle.enemies),
+        allies: cleanGuards(apply(battle.allies)),
+        enemies: cleanGuards(apply(battle.enemies)),
         cursor: end,
         log: [...battle.log, ...batch.map((queued) => queued.text)],
         flashId: event.kind === "recover" ? null : event.targetId ?? event.sourceId ?? null,

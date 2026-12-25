@@ -1,3 +1,4 @@
+import { signatureUnlocked } from "@/game/bodyguard";
 import { expeditionCommitted } from "@/game/expeditionResources";
 import { ASCENSION_CHALLENGES, ASCENSION_PLAYTEST, DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension } from "@/game/ascension";
 import { useGame } from "@/game/store";
@@ -73,7 +74,7 @@ export function ExpeditionSelect({ profile }: { profile: Profile }) {
             ))}
           </ol>
           {unlocked > 0 ? (
-            <AscensionPreparation fighters={profile.fighters} level={level} disabled={expeditionCommitted(profile.runTree)} />
+            <AscensionPreparation bodyguardUnlocked={signatureUnlocked(profile, "bodyguard")} fighters={profile.fighters} level={level} disabled={expeditionCommitted(profile.runTree)} />
           ) : null}
         </section>
       ) : null}

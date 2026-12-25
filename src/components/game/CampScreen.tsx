@@ -1,3 +1,4 @@
+import { BODYGUARD, signatureUnlocked } from "@/game/bodyguard";
 import { PotionBackpack } from "./PotionBackpack";
 import { DexterityOdds } from "./DexterityOdds";
 import { ExpeditionSelect } from "./ExpeditionSelect";
@@ -63,7 +64,7 @@ export function CampScreen() {
   const nextPointNumber = (profile.pointPurchases ?? 0) + 1;
   const nextPointCost = pointCost(nextPointNumber);
   const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
-  const purchasableCards = SHOP.filter(isDeckCard).filter((item) => item.cost <= 100);
+  const purchasableCards = SHOP.filter(isDeckCard).filter((item) => item.cost <= 100 || item.id === "bodyguard");
   const upgradeableCards = [...profile.deck]
     .filter((card) => canUpgradeCard(card.kind) && cardRank(card) < highestHeroLevel)
     .sort((a, b) => CARD_KINDS.indexOf(a.kind) - CARD_KINDS.indexOf(b.kind) || cardRank(a) - cardRank(b));
@@ -390,7 +391,7 @@ export function CampScreen() {
               {cardCounter === "purchase" ? (
                 <>
                   <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                    <div><h3 className="font-display text-xl">Cards for the road</h3><p className="mt-1 text-xs text-[#c4b79e]">Common cards cost 100 credits or less. Rare cards are found during the climb.</p></div>
+                    <div><h3 className="font-display text-xl">Cards for the road</h3><p className="mt-1 text-xs text-[#c4b79e]">Common cards cost 100 credits or less. Signature cards require their Elite Boss victory.</p></div>
                     <span className="card-vendor-level-note">Card level limit follows your highest Hero · Lv {highestHeroLevel}</span>
                   </div>
                   <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -399,7 +400,9 @@ export function CampScreen() {
                         <div className="card-vendor-card-art"><WornCard kind={item.id} rank={1} fan /></div>
                         <p className="font-display text-sm text-[#f1e3c7]">{item.name}</p>
                         <p className="min-h-12 text-[11px] leading-relaxed text-[#bdaf94]">{item.detail}</p>
-                        <GhostButton type="button" className="w-full justify-center" onClick={() => buy(item.id)} disabled={profile.credits < item.cost}>{item.cost} credits</GhostButton>
+                        {item.id === "bodyguard" && <p className="mb-1 text-xs text-muted">{BODYGUARD.eligibility}</p>}
+                        {item.id === "bodyguard" && !signatureUnlocked(profile, item.id) && <p className="mb-1 text-xs text-muted">{BODYGUARD.unlock}</p>}
+                        <GhostButton type="button" className="w-full justify-center" onClick={() => buy(item.id)} disabled={profile.credits < item.cost || item.id === "bodyguard" && !signatureUnlocked(profile, item.id)}>{item.cost} credits</GhostButton>
                       </li>
                     ))}
                   </ul>

@@ -1,4 +1,5 @@
-import { OATH, oathAttack, oathInterceptor, oathPhase } from "@/game/eternalOath";
+import { activeBodyguard, BODYGUARD, cardAttackDelivery } from "@/game/bodyguard";
+import { OATH, oathAttack, oathPhase } from "@/game/eternalOath";
 import { FIGHTER_BALANCE } from "@/game/fighterBalance";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { COLOSSUS, eliteAction, elitePhase } from "@/game/eliteBoss";
@@ -30,6 +31,7 @@ function playedEvents(battle: BattleState) {
 }
 
 const SHORT_CARD: Record<CardKind, string> = {
+  bodyguard: "Bodyguard",
   debris: "Debris",
   "curse-of-agony": "Curse of Agony",
   fear: "Face Fear",
@@ -50,7 +52,7 @@ const SHORT_CARD: Record<CardKind, string> = {
   root: "Root",
 };
 
-type SteerKind = "aim" | "ward" | "blood" | "rite" | "toby" | "mend" | "sleep";
+type SteerKind = "guard" | "aim" | "ward" | "blood" | "rite" | "toby" | "mend" | "sleep";
 
 type Steer = {
   actorId: string;
@@ -77,7 +79,7 @@ function collectSteers(battle: BattleState): Steer[] {
       const aim = battle.aims?.[ally.id];
       const fixedTarget = Boolean(aim && aim !== "auto" && aim !== "closest");
       const foe = oathMelee && !aim ? battle.enemies.find((enemy) => enemy.alive) : aimedFoe(ally.classId, battle.enemies, aim);
-      const interceptor = foe && oathInterceptor(foe, battle.enemies, card.kind);
+      const interceptor = foe && cardAttackDelivery(card.kind) === "direct" && activeBodyguard(foe, battle.enemies, battle.round);
       const who = foe?.name ?? "no one";
       const how =
         fixedTarget
@@ -119,6 +121,11 @@ function collectSteers(battle: BattleState): Steer[] {
           ? `${ally.name}'s barrier is on ${ally.name}. Tap a fighter to move it. Tap ${ally.name} again to take the card back.`
           : `${ally.name}'s barrier is on ${named(battle, targetId)}. Tap a fighter to move it. Tap ${ally.name} to bring it back.`,
       });
+    } else if (card?.kind === "bodyguard") {
+      const targetId = battle.gifts?.[ally.id];
+      steers.push({ actorId: ally.id, kind: "guard", targetId, hint: targetId
+        ? `${ally.name} will guard ${named(battle, targetId)}. Tap another ally to change the target.`
+        : "Choose another living fighter for Bodyguard. Tap the caster again to cancel." });
     } else if (card?.kind === "give-blood" && ally.classId === "necromancer") {
       const targetId = battle.gifts?.[ally.id];
       steers.push({
@@ -190,6 +197,7 @@ function collectSteers(battle: BattleState): Steer[] {
 
 function acceptsAlly(steer: Steer, actorId: string, alive: boolean, id: string): boolean {
   if (steer.kind === "ward" || steer.kind === "toby" || steer.kind === "mend") return alive;
+  if (steer.kind === "guard") return id !== actorId;
   if (steer.kind === "blood") return alive && id !== actorId;
   if (steer.kind === "rite") return !alive;
   return false;
@@ -304,7 +312,7 @@ export function BattleScreen() {
     const eliteBeat = displayed[0]?.eliteAction;
     const windup = displayed[0]?.eliteCue === "windup";
     const collapsed = battle.eliteBossId && displayed.some((event) => event.updates.some((unit) => unit.id === battle.eliteBossId && !unit.alive));
-    const delay = !reduced && collapsed ? 1050 : !reduced && windup ? eliteBeat === "fist" ? 275 : 545 : !reduced && eliteBeat && eliteBeat !== "fist" ? 680 : agonyEvent?.kind === "invoke" ? ASCENSION_RULES.agony.materializeMs + ASCENSION_RULES.agony.flightMs
+    const delay = !reduced && displayed[0]?.oathInvocation ? 3000 : !reduced && collapsed ? 1050 : !reduced && windup ? eliteBeat === "fist" ? 275 : 545 : !reduced && eliteBeat && eliteBeat !== "fist" ? 680 : agonyEvent?.kind === "invoke" ? ASCENSION_RULES.agony.materializeMs + ASCENSION_RULES.agony.flightMs
       : agonyEvent?.kind === "target" || agonyEvent?.kind === "impact" ? 650
       : showingExceptional ? 620 : reduced ? 100 : 506;
     const id = window.setTimeout(() => advance(), delay);
@@ -320,6 +328,16 @@ export function BattleScreen() {
   const boss = battle.enemies.find((unit) => unit.eliteBossId);
   const oath = battle.eliteBossId === OATH.id;
   const oathState = oath ? oathPhase(battle.enemies) : undefined;
+  const guardVisual = (unit: FormationUnit) => {
+    const protector = activeBodyguard(unit, unit.side === "ally" ? battle.allies : battle.enemies, battle.round);
+    return {
+      guardLabel: protector ? unit.guard?.duration === "timed" ? `Guard-${unit.guard.throughRound - battle.round + 1}` : "Guard" : undefined,
+      guardBy: protector?.name,
+      guardFlash: events.some(event => event.guardApplication?.targetId === unit.id || event.guardRedirect?.intendedId === unit.id) ? battle.cursor : undefined,
+      guardIntervene: events.some(event => event.guardRedirect?.protectorId === unit.id) ? battle.cursor : undefined,
+      guardBreak: events.some(event => event.oathCue === "transition" && event.targetId === unit.id) && unit.oathRole === "lich" && battle.enemies.some(foe => foe.oathInvoked),
+    };
+  };
   const phase = boss ? elitePhase(boss) : undefined;
   const upcoming = boss?.eliteBossId ? eliteAction(boss.eliteBossId, battle.round) : undefined;
   const untilQuake = (COLOSSUS.cycle.length - (battle.round % COLOSSUS.cycle.length)) % COLOSSUS.cycle.length;
@@ -394,7 +412,7 @@ export function BattleScreen() {
 
   function retargetAlly(steer: Steer, id: string) {
     if (steer.kind === "ward") setWard(steer.actorId, id);
-    if (steer.kind === "blood") setGift(steer.actorId, id);
+    if (steer.kind === "blood" || steer.kind === "guard") setGift(steer.actorId, id);
     if (steer.kind === "rite") setRite(steer.actorId, id);
     if (steer.kind === "toby") setToby(steer.actorId, id);
     if (steer.kind === "mend") setMend(steer.actorId, id);
@@ -435,6 +453,7 @@ export function BattleScreen() {
           </span>;
         }) : playbackEvent?.oathCue ? <span>{playbackEvent.text}</span> : null}
       </div>}
+      {!oath && playbackEvent?.guardRedirect && <p className="text-xs font-semibold text-sky-200" role="status">Intercepted by {playbackEvent.guardRedirect.recipient}</p>}
       {boss?.alive && <p className={`truncate text-xs ${upcoming?.area || tremor ? "font-bold text-amber-300" : "text-muted"}`} role="status">
         {tremor ? "The earth begins to tremble…" : playbackEvent?.text === phase?.message && phase?.message ? phase.message
           : playbackEvent?.eliteCue === "windup" ? playbackEvent.text
@@ -459,15 +478,15 @@ export function BattleScreen() {
       <div className="battle-formation mt-1 flex min-h-0 flex-1 items-center">
         <Formation
           allies={allies.map((unit) => ({
-            ...unit, damagePops: popsFor(unit.id),
+            ...unit, ...guardVisual(unit), damagePops: popsFor(unit.id),
             agonyTarget: playbackEvent?.agony?.kind === "target" && playbackEvent.targetId === unit.id ? battle.cursor : undefined,
           }))}
           enemies={battle.enemies.filter((unit) => !battle.allies.some((ally) => ally.raisedFromId === unit.id)).map((unit) => {
-            return { ...unit, oathPose: unit.oathRole ? {
+            return { ...unit, ...guardVisual(unit), oathPose: unit.oathRole ? {
               cue: events.find(event => (event.sourceId === unit.id || event.targetId === unit.id) && event.oathCue)?.oathCue,
               hit: events.some(event => event.targetId === unit.id && (event.kind === "melee" || event.kind === "magic")),
               warning: unit.alive && (oathAttack(unit, battle.enemies) === (unit.oathRole === "lich" ? "decay" : "execution")),
-              survivor: Boolean(unit.alive && oathState && oathState !== "The Eternal Oath"),
+              survivor: Boolean(unit.alive && (oathState === "The Broken Oath" || oathState === "Unbound Sorcery")),
               protected: unit.oathRole === "lich" && oathState === "The Eternal Oath",
               beat: battle.cursor,
             } : undefined, damagePops: popsFor(unit.id), motion: motionFor(unit.id),
@@ -478,7 +497,7 @@ export function BattleScreen() {
                 alternate: battle.round % 2 === 0,
               } : undefined, agonyWielder: battle.agony?.wielderId === unit.id };
           })}
-          oathEvent={oath ? playbackEvent : undefined}
+          oathEvent={oath || playbackEvent?.guardApplication ? playbackEvent : undefined}
           relicTray={<CombatRelics profile={profile} battle={battle} activateDealer={activateDealer} />}
           agonyCards={playbackEvent?.agony?.kind === "invoke" ? playbackEvent.agony.cards : undefined}
           flashId={battle.flashId}
@@ -496,6 +515,11 @@ export function BattleScreen() {
           onAlly={
             assigning
               ? (id) => {
+                  if (active?.kind === "guard" && (!active.targetId || !battle.selectedUid)) {
+                    if (id === active.actorId) clearAssign(id);
+                    else setGift(active.actorId, id);
+                    return;
+                  }
                   if (battle.selectedUid) {
                     assignTo(id);
                     setSteerId(id);
@@ -756,6 +780,15 @@ export function BattleScreen() {
             </h2>
             {battle.eliteBossId ? (
               <div className="mt-3 space-y-2 text-sm">
+                {battle.signatureReward === "bodyguard" && <section className="grid gap-2 rounded-lg border border-sky-300/50 p-3">
+                  <p className="text-xs font-bold tracking-wider text-sky-200">NEW CARD UNLOCKED</p>
+                  <div className="w-20"><WornCard kind="bodyguard" fan /></div>
+                  <p className="font-display text-xl">Bodyguard</p>
+                  <p>{BODYGUARD.description}</p>
+                  <p>{BODYGUARD.eligibility}</p>
+                  <p>{BODYGUARD.mana} MP · {BODYGUARD.rounds} rounds · {BODYGUARD.price} credits</p>
+                  <p>Available for purchase at the Village Card Vendor. Your deck is unchanged.</p>
+                </section>}
                 <p>{battle.eliteOutcome === "victory" ? oath ? "Victory recorded in the Hall of Legends." : "The Ancient Colossus trophy is recorded in the Hall of Legends." : `${battle.enemies.reduce((sum, enemy) => sum + enemy.hp, 0).toLocaleString()} boss HP remaining.`}</p>
                 <p>{battle.fightStats.rounds} rounds resolved.</p>
                 <GhostButton type="button" onClick={openCodex}>This Encounter</GhostButton>

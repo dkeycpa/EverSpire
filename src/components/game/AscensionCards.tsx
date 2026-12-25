@@ -1,3 +1,4 @@
+import { BODYGUARD } from "@/game/bodyguard";
 import { ASCENSION_PLAYTEST } from "@/game/ascension";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
@@ -15,7 +16,7 @@ export function AscensionCardDetails({ kind, rank: deckRank, children, example, 
       <WornCard kind={kind} rank={rank} />
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-semibold">{CARD_INFO[kind].name}</p>
-        <p className="text-xs text-primary">Lv {rank} · {cardManaCost(kind, rank) ?? 0} MP · {cardOnly(kind) ?? "Any class"}</p>
+        <p className="text-xs text-primary">Lv {rank} · {cardManaCost(kind, rank) ?? 0} MP · {kind === BODYGUARD.card ? BODYGUARD.eligibility : cardOnly(kind) ?? "Any class"}</p>
         <p className="text-xs text-muted">{rank > 1 ? <span className="font-semibold">Level 1 rules. </span> : null}{CARD_INFO[kind].rule}</p>
         {example && <p className="text-xs text-primary">{example.name} · {cardPreview(allyFromFighter(example), kind, rank, ascensionLevel)}</p>}
         {children}
@@ -24,10 +25,10 @@ export function AscensionCardDetails({ kind, rank: deckRank, children, example, 
   );
 }
 
-export function AscensionPreparation({ fighters, level, disabled }: { fighters: Fighter[]; level: number; disabled: boolean }) {
+export function AscensionPreparation({ fighters, level, disabled, bodyguardUnlocked }: { fighters: Fighter[]; level: number; disabled: boolean; bodyguardUnlocked?: boolean }) {
   const start = useGame((state) => state.startAscension);
   const [selected, setSelected] = useState<CardKind[]>([]);
-  const options = eligibleAscensionCards(fighters, true);
+  const options = eligibleAscensionCards(fighters, true, bodyguardUnlocked);
   const chosen = selected.filter((kind) => options.includes(kind));
   const rank = ascensionCardLevel(fighters);
   const ready = !disabled && fighters.filter((fighter) => fighter.slot != null).length === 4;

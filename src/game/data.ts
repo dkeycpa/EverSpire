@@ -1,3 +1,4 @@
+import { BODYGUARD } from "./bodyguard";
 import { FIGHTER_BALANCE, NON_FIGHTER_RECOVERY_DIVISOR } from "./fighterBalance";
 import { ordinaryBounds } from "./combatOutcomes";
 import { ascensionModifiers, scaleCombatValue } from "./ascensionModifiers";
@@ -68,6 +69,7 @@ export function experienceAward(level: number, factionLevel: number, full: numbe
   return Math.max(0, Math.round(full));
 }
 export const MANA_COST = {
+  bodyguard: BODYGUARD.mana,
   ranged: 50,
   mend: 50,
   taunt: 50,
@@ -98,7 +100,7 @@ export function pointCost(purchaseNumber: number): number {
   return Math.round(POINT_COST * Math.pow(1.04, n - 1));
 }
 export function canUpgradeCard(kind: CardKind): boolean {
-  return !["enfeeble", "root", "resurrect", "piercing-wind", "old-toby", "fear"].includes(kind) && isPlayableCard(kind);
+  return !["bodyguard", "enfeeble", "root", "resurrect", "piercing-wind", "old-toby", "fear"].includes(kind) && isPlayableCard(kind);
 }
 
 /** Upgrade cost is 100 for rank 1 → 2, then rises by 25 for each rank already held. */
@@ -472,6 +474,7 @@ export function fearAdjusted(unit: Combatant, power: number): number {
 }
 
 export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
+  bodyguard: { name: BODYGUARD.name, rule: BODYGUARD.description },
   "curse-of-agony": { name: "Curse of Agony", rule: "Damages a random living fighter when drawn. Unplayable. Exhausts when discarded." },
   debris: { name: "Debris", rule: "Unplayable. Takes a hand slot and cycles into discard." },
   fear: { name: "Fear", rule: "Face your fear. Fear reduces damage and block by 15%. Only the afflicted fighter can play this card to clear Fear and move it to Exhausted." },
@@ -537,7 +540,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
 };
 
-export const CARD_KINDS: CardKind[] = ["melee", "ranged", "block", "mend", "taunt", "give-blood", "take-blood", "resurrect", "backstab", "piercing-wind", "old-toby", "scorching-wave", "grappling", "enfeeble", "root"];
+export const CARD_KINDS: CardKind[] = ["bodyguard", "melee", "ranged", "block", "mend", "taunt", "give-blood", "take-blood", "resurrect", "backstab", "piercing-wind", "old-toby", "scorching-wave", "grappling", "enfeeble", "root"];
 
 export function startingDeck(): CardInst[] {
   const kinds: CardKind[] = ["melee", "melee", "melee", "ranged", "ranged", "ranged", "block", "block", "block", "block"];
@@ -628,6 +631,7 @@ export function potionName(id: PotionId): string {
 }
 
 export const SHOP = [
+  { id: "bodyguard", name: BODYGUARD.name, cost: BODYGUARD.price, detail: BODYGUARD.description },
   { id: "tonic", name: "Field Tonic", cost: TONIC_PRICE, detail: `Between encounters, restore up to ${TONIC_SHARE * 100}% of one standing fighter’s maximum HP.` },
   { id: "melee", name: "Melee Attack", cost: 30, detail: "Add a Melee Attack to the deck." },
   { id: "ranged", name: "Ranged Attack", cost: 30, detail: "Add a Ranged Attack to the deck." },
@@ -980,6 +984,7 @@ export function oldTobyRecovery(unit: Combatant) {
 
 export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascensionLevel?: number): string {
   if (kind === "fear") return CARD_INFO.fear.rule;
+  if (kind === "bodyguard") return `Guard · ${BODYGUARD.rounds} rounds · Mana ${BODYGUARD.mana} · ${BODYGUARD.eligibility}`;
   const adjusted = (power: number) => fearAdjusted(unit, power);
   const level = cardRankForKind(kind, rank);
   const healingFactor = ascensionModifiers(ascensionLevel).healing;

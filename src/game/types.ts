@@ -1,3 +1,4 @@
+import type { Guard, GuardRedirect } from "./bodyguard";
 import type { OathAttack, OathRole } from "./eternalOath";
 import type { CombatReport } from "./combatReport";
 import type { EliteBossId, EliteBossAction, EliteBossRecord, EliteOutcome } from "./eliteBoss";
@@ -62,7 +63,7 @@ export type GoblinMark = {
 export type UndeadId = "specter" | "banshee" | "rotting-zombie" | "skeleton-soldier" | "grave-abomination" | "skeletal-archer" | "wraith" | "undead-necromancer" | "plaguebearer" | "gravebound" | "soul-eater" | "ancient" | "soul-tyrant" | "deathless" | "unhallowed";
 export type UndeadTier = "rank" | "professional" | "officer" | "boss";
 export type UndeadMark = { id: UndeadId; tier: UndeadTier; soulCharges?: number; graveMarked?: boolean; ephemeral?: boolean; raised?: boolean };
-export type CardKind = "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear" | "debris" | "curse-of-agony";
+export type CardKind = "bodyguard" | "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear" | "debris" | "curse-of-agony";
 export type CardInst = { uid: string; kind: CardKind; rank: number; curseDamage?: number; retiredRank?: number; enemyOrigin?: EnemyOrigin; /** Assigned once, in the order the card was acquired. */ no: number };
 export type PotionId = "heal" | "fortitude" | "mana-juice" | "sleep";
 export type Backpack = [PotionId | null, PotionId | null];
@@ -284,6 +285,8 @@ export type Combatant = {
   eliteBossId?: EliteBossId;
   oathRole?: OathRole;
   oathActions?: number;
+  oathInvoked?: boolean;
+  guard?: Guard;
   enemyAilments?: AilmentOrigins;
   id: string;
   /** Set when an enemy corpse is temporarily raised as a friendly combatant. */
@@ -357,6 +360,8 @@ export type Combatant = {
 };
 
 export type CombatUpdate = {
+  guard?: Guard | null;
+  oathInvoked?: boolean;
   oathActions?: number;
   id: string;
   hp: number;
@@ -389,7 +394,12 @@ export type CombatUpdate = {
 };
 
 export type CombatEvent = {
-  oathCue?: OathAttack | "intercept" | "transition" | "warning";
+  guardRedirect?: GuardRedirect;
+  guardApplication?: { protectorId: string; targetId: string };
+  guardRound?: { protectorId: string; targetId: string };
+  guardAreaDamage?: number;
+  oathInvocation?: { round: number; trigger: "scheduled" | "health"; lichHp: number; championHp: number };
+  oathCue?: OathAttack | "invocation" | "guard" | "intercept" | "transition" | "warning";
   oathIntercept?: { intended: string; recipient: string; potential: number; actual: number };
   oathRecovery?: { potential: number; actual: number };
   oathMana?: { removed: number; fallback?: boolean };
@@ -452,6 +462,8 @@ export type BattleOutcome = {
 export type BattleState = {
   combatReport?: CombatReport;
   eliteBossId?: EliteBossId;
+  signatureReward?: "bodyguard";
+  retainedCards?: string[];
   eliteOutcome?: EliteOutcome;
   eliteCardStats?: RunStats;
   eliteEnemyLedger?: EnemyLedger;

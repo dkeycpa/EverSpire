@@ -1,3 +1,4 @@
+import { BODYGUARD } from "@/game/bodyguard";
 import { FIGHTER_BALANCE } from "@/game/fighterBalance";
 import { CombatReportPanel, ReportSection } from "./CombatReportPanel";
 import { readCombatReport } from "@/game/combatReport";
@@ -339,7 +340,7 @@ export function CodexScreen() {
                   <p className="mt-1 text-sm text-muted">
                     Level 1
                     {mana != null ? ` · Mana ${mana}` : " · No mana"}
-                    {only ? ` · ${only} only` : " · Any fighter"}
+                    {kind === BODYGUARD.card ? ` · ${BODYGUARD.eligibility}` : only ? ` · ${only} only` : " · Any fighter"}
                     {cost != null ? ` · ${cost} credits` : ""}
                   </p>
                   <p className="mt-2 max-w-2xl text-muted">{CARD_INFO[kind].rule}</p>

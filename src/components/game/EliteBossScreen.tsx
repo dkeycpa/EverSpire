@@ -1,3 +1,4 @@
+import { signatureUnlocked } from "@/game/bodyguard";
 import { OATH, oathUnlocked } from "@/game/eternalOath";
 import { publicAsset } from "@/lib/public-asset";
 import type { EliteBossId } from "@/game/eliteBoss";
@@ -13,7 +14,7 @@ import { GhostButton, Notice, PrimaryButton, TopBar } from "./ui";
 export function ColossusRecord({ profile, id = COLOSSUS.id }: { profile: Profile; id?: EliteBossId }) {
   const record = profile.eliteRecords?.[id];
   return <div className="text-sm text-muted">
-    {record?.firstVictory ? <p className="font-semibold text-primary">{id === OATH.id ? "Eternal Oath broken" : "Colossus Slayer · Trophy earned"}</p> : null}
+    {record?.firstVictory || id === OATH.id && signatureUnlocked(profile, "bodyguard") ? <p className="font-semibold text-primary">{id === OATH.id ? "Eternal Oath broken · Bodyguard unlocked" : "Colossus Slayer · Trophy earned"}</p> : null}
     <p>{record?.attempts ?? 0} attempts · {record?.victories ?? 0} victories</p>
     {record?.firstVictory ? <p>First victory {new Date(record.firstVictory).toLocaleDateString()}</p> : null}
     {record?.fewestRounds !== undefined ? <p>Fastest victory in {record.fewestRounds} rounds</p> : null}
@@ -52,6 +53,7 @@ export function OathReference() {
     <p className="text-sm text-primary">Elite Boss · The Sepulcher of the Eternal Oath</p>
     <h2 className="font-display text-3xl">{OATH.name}</h2>
     <p className="my-2 text-sm text-muted">{OATH.story}</p>
+    <p className="text-sm">The Lich starts unprotected. The Champion invokes the Eternal Oath after round {OATH.invocationRound} or when the Lich reaches {OATH.invocationHpFraction * 100}% HP, whichever comes first, while both live.</p>
     <p className="text-sm">{OATH.protection}</p>
     <details className="mt-3">
       <summary className="cursor-pointer font-semibold">Enemies, rotations and survivor phases</summary>

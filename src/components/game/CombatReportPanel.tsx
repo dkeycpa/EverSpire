@@ -147,6 +147,9 @@ function Progression({ report }: { report: CombatReport }) {
       </svg>
       <figcaption className="text-xs"><span className="text-emerald-300">Company HP</span> · <span className="text-blue-300">Company MP</span> · <span className="text-primary">Boss HP</span> · opening to round {maxRound}</figcaption>
     </figure>}
+    {report.name === OATH.name && <p className="text-sm text-sky-200">{report.oathInvocation
+      ? `Eternal Oath invoked in round ${report.oathInvocation.round} (${report.oathInvocation.trigger}) · Lich ${report.oathInvocation.lichHp} HP · Champion ${report.oathInvocation.championHp} HP`
+      : report.foes[OATH.lich.name]?.deathRound ? "The Lich fell before invocation." : "The Eternal Oath has not been invoked."}</p>}
     {report.oathFirstDefeat && <p className="text-sm text-muted">First defeat · {report.oathFirstDefeat.enemies.join(" and ")} · Round {report.oathFirstDefeat.round}</p>}
     {report.mode === "Elite Boss"
       ? <><p className="text-xs text-muted">Phase round ranges can overlap when a threshold is crossed mid-round.</p>
@@ -243,6 +246,9 @@ export function CombatReportPanel({ report, heroTable, enemyTable }: { report: C
       ["Active barrier", n(fighter.end.barrier)],
       ["Utilization of protection received", ratio(value(fighter.metrics, "absorbed"), fighter.start.barrier + value(fighter.metrics, "received"), true)],
     ]} />} /><p className="mt-2 text-xs text-muted">Shared barrier consumption and expiration are attributed proportionally to the sources still in the pool.</p></ReportSection>
+    {report.guardRecipients && <ReportSection title="Bodyguard protection"><FighterPicker fighters={fighters} render={fighter =>
+      <Grid rows={pairs(fighter.metrics, ["guardApplications", "guardRounds", "guardDistinct", "guardIntercepts", "guardAttempted", "guardHpHit", "guardArmor", "guardBarrier", "guardReceived", "guardRedirectedAway", "guardIntended"])} />
+    } /></ReportSection>}
     <ReportSection title="Offensive and Healing Efficiency">
       <Grid rows={[["Available action slots", n(report.foes.company?.actionSlots)], ["Unused action slots", n(report.foes.company?.unusedSlots)]]} />
       <FighterPicker fighters={fighters} render={(fighter) => {

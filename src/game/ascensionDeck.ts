@@ -13,14 +13,15 @@ export function ascensionCardLevel(fighters: Fighter[]): number {
   return Math.max(1, ...fighters.filter((fighter) => fighter.slot != null).map(characterLevel));
 }
 
-export function eligibleAscensionCards(fighters: Fighter[], optional = false): CardKind[] {
+export function eligibleAscensionCards(fighters: Fighter[], optional = false, bodyguardUnlocked = false): CardKind[] {
   return CARD_KINDS.filter((kind) =>
-    (!optional || !ASCENSION_BASE_CARDS.some((base) => base === kind))
+    (kind !== "bodyguard" || bodyguardUnlocked)
+    && (!optional || !ASCENSION_BASE_CARDS.some((base) => base === kind))
     && fighters.some((fighter) => fighter.slot != null && cardUsableBy(kind, fighter.classId)));
 }
 
-export function ascensionCardOffers(fighters: Fighter[], count: number): CardKind[] {
-  const pool = eligibleAscensionCards(fighters);
+export function ascensionCardOffers(fighters: Fighter[], count: number, bodyguardUnlocked = false): CardKind[] {
+  const pool = eligibleAscensionCards(fighters, false, bodyguardUnlocked);
   const offered: CardKind[] = [];
   while (pool.length && offered.length < count) {
     offered.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!);
@@ -28,9 +29,9 @@ export function ascensionCardOffers(fighters: Fighter[], count: number): CardKin
   return offered;
 }
 
-export function makeAscensionDeck(fighters: Fighter[], optional: CardKind[] = []): AscensionDeck {
+export function makeAscensionDeck(fighters: Fighter[], optional: CardKind[] = [], bodyguardUnlocked = false): AscensionDeck {
   const rank = ascensionCardLevel(fighters);
-  const cards = [...ASCENSION_BASE_CARDS, ...optional].map((kind, index) => makeCard(kind, rank, index + 1));
+  const cards = [...ASCENSION_BASE_CARDS, ...optional.filter(kind => kind !== "bodyguard" || bodyguardUnlocked && eligibleAscensionCards(fighters, true, true).includes(kind))].map((kind, index) => makeCard(kind, rank, index + 1));
   return { cards, rank, removals: 0, nextCard: cards.length + 1 };
 }
 
@@ -72,13 +73,14 @@ export function applyBurden(deck: AscensionDeck, ascensionLevel: number): Ascens
   return { ...deck, burdenApplied: true, cards: [...deck.cards, ...cards], nextCard: deck.nextCard + count };
 }
 
-export function normalizeAscensionDeck(value: unknown, fighters: Fighter[], ascensionLevel: number): AscensionDeck {
+export function normalizeAscensionDeck(value: unknown, fighters: Fighter[], ascensionLevel: number, bodyguardUnlocked = false): AscensionDeck {
   const fallback = () => applyBurden(makeAscensionDeck(fighters), ascensionLevel);
   if (!value || typeof value !== "object") return fallback();
   const raw = value as Partial<AscensionDeck>;
   const rank = typeof raw.rank === "number" && Number.isSafeInteger(raw.rank) && raw.rank > 0 ? raw.rank : ascensionCardLevel(fighters);
   const used = new Set<number>();
   const cards = Array.isArray(raw.cards) ? raw.cards.flatMap((card) => {
+    if (card?.kind === "bodyguard" && !bodyguardUnlocked) return [];
     if (!card || !(CARD_KINDS.includes(card.kind) || (card.kind === "debris" && ascensionModifiers(ascensionLevel).debris)) || !Number.isSafeInteger(card.no) || card.no < 1 || used.has(card.no)) return [];
     used.add(card.no);
     return [{ ...makeCard(card.kind, rank, card.no), uid: typeof card.uid === "string" ? card.uid : `ascension-card-${card.no}` }];

@@ -1,3 +1,4 @@
+import { signatureUnlocked } from "./bodyguard";
 import { readCombatReport } from "./combatReport";
 import { readEliteBattle, readEliteRecords } from "./eliteBoss";
 import { readEnemyLedger } from "./enemyLedger";
@@ -54,14 +55,14 @@ function asFightRecords(value: unknown): FightRecord[] {
   }).slice(-100);
 }
 
-function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[]): RunTree | undefined {
+function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[], bodyguardUnlocked: boolean): RunTree | undefined {
   if (!value || typeof value !== "object") return undefined;
   const raw = value as Record<string, unknown>;
   if (!Array.isArray(raw.nodes)) return undefined;
   const ascensionLevel = typeof raw.ascensionLevel === "number"
     && Number.isInteger(raw.ascensionLevel) && raw.ascensionLevel >= 1 && raw.ascensionLevel <= ASCENSION_MAX_LEVEL
     ? raw.ascensionLevel : undefined;
-  const eligible = ascensionLevel ? eligibleAscensionCards(fighters) : [];
+  const eligible = ascensionLevel ? eligibleAscensionCards(fighters, false, bodyguardUnlocked) : [];
   const validOffer = (value: unknown): value is CardKind => isCardKind(value) && eligible.includes(value);
   const kinds: RoomKind[] = ["fight", "elite", "rest", "store", "treasure", "boss"];
   const nodes = raw.nodes.flatMap((entry) => {
@@ -99,7 +100,7 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
   const validId = (id: unknown) => typeof id === "string" && ids.has(id) ? id : null;
   const tree: RunTree = {
     ascensionLevel,
-    ascensionDeck: ascensionLevel ? normalizeAscensionDeck(raw.ascensionDeck, fighters, ascensionLevel) : undefined,
+    ascensionDeck: ascensionLevel ? normalizeAscensionDeck(raw.ascensionDeck, fighters, ascensionLevel, bodyguardUnlocked) : undefined,
     faction: raw.faction === "computer" || raw.faction === "bandit" || raw.faction === "goblin" || raw.faction === "undead" ? raw.faction : savedFaction,
     nodes,
     currentLevel: Math.max(0, Math.min(10, typeof raw.currentLevel === "number" ? Math.floor(raw.currentLevel) : 0)),
@@ -116,7 +117,7 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
     if (choices.length) tree.standardGearReward = choices;
   }
   if (ascensionLevel && current?.kind === "treasure" && !current.rewardClaimed && !current.ascensionTreasureCard) {
-    current.ascensionTreasureCard = ascensionCardOffers(fighters, 1)[0];
+    current.ascensionTreasureCard = ascensionCardOffers(fighters, 1, bodyguardUnlocked)[0];
   }
   if (ascensionLevel && tree.currentNodeId && tree.completedNodeIds.includes(tree.currentNodeId)
     && raw.ascensionReward && typeof raw.ascensionReward === "object") {
@@ -125,7 +126,7 @@ function asRunTree(value: unknown, savedFaction: FactionId, fighters: Fighter[])
     const choices = Array.isArray(reward.choices) ? reward.choices.filter((id): id is GearItemId => Boolean(gearById(id))) : [];
     const cards = node?.kind === "elite"
       ? Array.isArray(reward.cards) ? [...new Set(reward.cards.filter(validOffer))].slice(0, 3)
-        : !raw.ascensionDeck ? ascensionCardOffers(fighters, 3) : []
+        : !raw.ascensionDeck ? ascensionCardOffers(fighters, 3, bodyguardUnlocked) : []
       : [];
     if (reward.kind === "summit" && node?.kind === "boss" && node.level === 10) {
       tree.ascensionReward = {
@@ -447,7 +448,7 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
         ? [{ level: Math.max(1, Math.min(10, Math.floor(room.level))), kind: room.kind as RunRoomStats["kind"], stats }]
         : [];
     }) : undefined,
-    runTree: asRunTree(raw.runTree, fightRecords.at(-1)?.faction ?? savedFaction, fitted),
+    runTree: asRunTree(raw.runTree, fightRecords.at(-1)?.faction ?? savedFaction, fitted, signatureUnlocked({ eliteRecords: readEliteRecords(raw.eliteRecords) }, "bodyguard")),
     bossReward: asBossReward(raw.bossReward),
     ascension: normalizeAscension(raw.ascension, fightRecords),
     dealer: raw.dealer?.owned === true ? { owned: true, charged: raw.dealer.charged === true } : undefined,

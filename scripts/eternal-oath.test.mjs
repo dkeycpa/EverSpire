@@ -64,21 +64,49 @@ test("scheduled actions are independent and area attacks target distinct fighter
   assert.deepEqual(enemies.map(unit => unit.oathActions), [5, 5]);
 });
 
-test("each direct melee card intercepts once while ranged, Take Blood, and area attacks bypass", () => {
+function guardedEnemies() {
+  const [champion, lich] = makeOathEnemies();
+  champion.oathInvoked = true;
+  lich.guard = { duration: "encounter", protectorId: champion.id };
+  return [champion, lich];
+}
+
+test("opening attacks hit the Lich, and all direct delivery redirects exactly once after invocation", () => {
   for (const [actor, kind] of [["warrior", "melee"], ["rogue", "backstab"], ["warrior", "grappling"], ["wizard", "ranged"], ["necromancer", "take-blood"]]) {
-    const result = run(allies(), makeOathEnemies(), [[actor, kind]], { [actor]: "oath-lich" });
-    const attack = result.events.filter(event => event.sourceId === actor && event.damageOutcome);
-    assert.equal(attack.length, 1);
-    const intercepted = ["melee", "backstab", "grappling"].includes(kind);
-    assert.equal(attack[0].targetId, intercepted ? "oath-champion" : "oath-lich");
-    assert.equal(Boolean(attack[0].oathIntercept), intercepted);
-    assert.equal(result.enemies[intercepted ? 1 : 0].hp, result.enemies[intercepted ? 1 : 0].maxHp);
-    if (kind === "backstab") assert.equal(result.allies[1].mana, 500);
-    if (kind === "grappling") assert.equal(result.enemies[0].stunned, undefined);
+    for (const active of [false, true]) {
+      const result = run(allies(), active ? guardedEnemies() : makeOathEnemies(), [[actor, kind]], { [actor]: "oath-lich" });
+      const attack = result.events.filter(event => event.sourceId === actor && event.damageOutcome);
+      assert.equal(attack.length, 1);
+      assert.equal(attack[0].targetId, active ? "oath-champion" : "oath-lich");
+      assert.equal(Boolean(attack[0].guardRedirect), active);
+      assert.equal(result.enemies[active ? 1 : 0].hp, result.enemies[active ? 1 : 0].maxHp);
+      if (kind === "backstab") assert.equal(result.allies[1].mana, 500);
+      if (kind === "grappling") assert.equal(result.enemies[0].stunned, undefined);
+    }
   }
-  const area = run(allies(), makeOathEnemies(), [["wizard", "scorching-wave"]]);
+  const area = run(allies(), guardedEnemies(), [["wizard", "scorching-wave"]]);
   assert.deepEqual(area.events.filter(event => event.sourceId === "wizard" && event.damageOutcome).map(event => event.targetId), ["oath-champion", "oath-lich"]);
-  assert.ok(!area.events.some(event => event.oathIntercept));
+  assert.ok(!area.events.some(event => event.guardRedirect));
+  assert.ok(area.events.some(event => event.guardAreaDamage > 0));
+});
+
+test("health and scheduled invocation resolve after complete actions without resetting rotations", () => {
+  const opening = makeOathEnemies();
+  assert.equal(oathPhase(opening), "The Unprotected Lich");
+  assert.ok(!run(allies(), opening, [], {}, 9).events.some(event => event.oathInvocation));
+  const scheduled = run(allies(), opening, [], {}, 10);
+  const transition = scheduled.events.findIndex(event => event.oathInvocation);
+  assert.equal(scheduled.events[transition].oathInvocation.trigger, "scheduled");
+  assert.ok(scheduled.events.slice(0, transition).filter(event => event.enemyResults).length === 2);
+  const another = run(allies(), scheduled.enemies, [["wizard", "ranged"]], { wizard: "oath-lich" }, 15);
+  assert.ok(!another.events.some(event => event.oathInvocation));
+  assert.equal(another.events.find(event => event.guardRedirect).targetId, "oath-champion");
+  opening[1].hp = 4010;
+  const threshold = run(allies(), opening, [["wizard", "scorching-wave"], ["necromancer", "take-blood"]], { necromancer: "oath-lich" });
+  const index = threshold.events.findIndex(event => event.oathInvocation);
+  assert.equal(threshold.events[index].oathInvocation.trigger, "health");
+  assert.equal(threshold.events.slice(0, index).filter(event => event.sourceId === "wizard" && event.damageOutcome).length, 2);
+  assert.equal(threshold.events.find(event => event.sourceId === "necromancer" && event.guardRedirect).targetId, "oath-champion");
 });
 
 test("Siphon uses current maximum mana with nearest rounding; Restoration caps and never revives", () => {
@@ -102,10 +130,10 @@ test("Siphon uses current maximum mana with nearest rounding; Restoration caps a
 });
 
 test("single deaths transition once and dual death in one wave remains a single beat", () => {
-  const enemies = makeOathEnemies();
+  const enemies = guardedEnemies();
   enemies[0].hp = 1;
   const championFirst = run(allies(), enemies, [["warrior", "melee"], ["rogue", "backstab"]], { warrior: "oath-lich", rogue: "oath-lich" });
-  assert.equal(championFirst.events.filter(event => event.oathIntercept).length, 1);
+  assert.equal(championFirst.events.filter(event => event.guardRedirect).length, 1);
   assert.ok(championFirst.events.some(event => event.sourceId === "rogue" && event.targetId === "oath-lich" && event.damageOutcome));
   assert.equal(championFirst.events.filter(event => event.oathCue === "transition").length, 1);
   assert.equal(championFirst.enemies[0].oathActions, 0);
@@ -124,7 +152,7 @@ test("single deaths transition once and dual death in one wave remains a single 
 });
 
 test("elite reports reconcile enemy healing and fighter mana and export the interception", () => {
-  const enemies = makeOathEnemies(), party = allies();
+  const enemies = guardedEnemies(), party = allies();
   enemies[1].oathActions = 1;
   const battle = { eliteBossId: OATH.id, round: 1, enemies, allies: party };
   const report = beginReportBattle(createCombatReport(OATH.name, "Elite Boss"), battle, company(), startingDeck(), OATH.name);
@@ -170,6 +198,8 @@ test("checkpoints preserve both counters, all phases and one-time independent ou
     store().skip();
     assert.equal(store().battle.outcome.kind, "victory");
     assert.equal(store().profiles[0].eliteRecords[OATH.id].victories, 1);
+    assert.equal(store().battle.signatureReward, "bodyguard");
+    assert.ok(!store().profiles[0].deck.some(card => card.kind === "bodyguard"));
     assert.equal(store().profiles[0].eliteRecords[COLOSSUS.id].victories, 1);
     store().skip();
     assert.equal(store().profiles[0].eliteRecords[OATH.id].victories, 1);

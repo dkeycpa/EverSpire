@@ -1,4 +1,4 @@
-import { OATH } from "@/game/eternalOath";
+import { GuardMark } from "./GuardMark";
 import { OathFigure, type OathPose } from "./OathFigure";
 import "./colossus-court.css";
 import { ColossusModel } from "./ColossusModel";
@@ -33,6 +33,11 @@ export type FormationUnit = Combatant & {
   agonyTarget?: number;
   damagePops?: { id: number; values: CombatPop[] };
   oathPose?: OathPose;
+  guardLabel?: string;
+  guardBy?: string;
+  guardFlash?: number;
+  guardIntervene?: number;
+  guardBreak?: boolean;
   colossus?: { phase: number; action?: EliteBossAction; warning: boolean; hit: boolean; alternate: boolean; awakening?: boolean };
   motion?: { id: number; kind: FigureAction };
   estimate?: string;
@@ -146,8 +151,9 @@ function Standee({
       <div className={`absolute inset-0 ${unit.alive || unit.colossus || unit.oathRole ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy && !unit.oathRole ? "-scale-x-100" : ""}`}>
         {unit.oathRole ? <OathFigure role={unit.oathRole} pose={unit.oathPose} alive={unit.alive} /> : unit.colossus ? <ColossusModel {...unit.colossus} defeated={!unit.alive} /> : <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />}
       </div>
-      {unit.oathPose?.protected && <span title={OATH.protection} aria-label={OATH.protection}
-        className="absolute right-0 top-6 z-20 rounded bg-violet-950/90 px-1 text-[9px] text-violet-100">Protected</span>}
+      {(unit.guardLabel || unit.guardBreak) && <div key={unit.guardFlash ?? "guard"} className="guard-shell"
+        data-flash={unit.guardFlash !== undefined} data-shatter={unit.guardBreak}
+        data-invoke={unit.oathPose?.cue === "invocation"}><GuardMark /></div>}
       {unit.agonyWielder && unit.alive ? (
         <span className="pointer-events-none absolute right-0 top-[20%] z-20 rounded-full bg-violet-950 px-1.5 text-sm leading-tight text-violet-200 ring-1 ring-violet-400"
           aria-label="Curse of Agony wielder" title="Curse of Agony wielder" role="img">✦</span>
@@ -197,7 +203,7 @@ function Standee({
     zIndex: marked || selected ? 70 : spot.z,
   };
   return (
-    <div className={unit.colossus ? `${frame} colossus-standee` : frame} style={style}>
+    <div className={unit.colossus ? `${frame} colossus-standee` : `${frame} ${unit.guardIntervene !== undefined && !unit.oathRole ? "guard-intervene" : ""}`} style={style}>
       {inner}
       {onClick ? (
         <button
@@ -239,6 +245,7 @@ function Chip({
       <p className={`break-words text-center text-[9px] font-semibold leading-tight ${unit.alive || nameFallen ? "" : "opacity-50 line-through"}`}>{unit.alive || nameFallen ? unit.oathRole ? unit.name.replace(/^The /, "") : unit.name : "Down"}</p>
       {unit.badge ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-primary">{unit.badge}</p> : null}
       {unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
+      {unit.guardLabel && <p className="text-center text-[9px] font-bold text-sky-200" title={`Protected by ${unit.guardBy}`} aria-label={`${unit.guardLabel}. Protected by ${unit.guardBy}`}>{unit.guardLabel}</p>}
       {effects ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
     </>
   );
@@ -351,7 +358,7 @@ export function Formation({
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent_40%,rgba(0,0,0,0.35)_100%)]" />
         <div className={`pointer-events-none absolute inset-0 ${scene === "spire" ? "bg-[radial-gradient(ellipse_at_50%_66%,transparent_38%,rgba(4,8,7,0.48)_100%)]" : "bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(0,0,0,0.5)_100%)]"}`} />
         {scene === "sepulcher" && <div className="oath-mist" aria-hidden="true" />}
-        {oathEvent && <OathProjectile event={oathEvent} allies={allies} beat={enemies.find(unit => unit.oathRole === "lich")?.oathPose?.beat} />}
+        {oathEvent && <OathProjectile event={oathEvent} allies={allies} enemies={enemies} beat={enemies.find(unit => unit.oathRole === "lich")?.oathPose?.beat} />}
         {colossus?.colossus && (
           <div className="colossus-court" aria-hidden="true"
             data-fury={colossus.colossus.phase} data-warning={colossus.colossus.warning}
@@ -483,7 +490,18 @@ export function Formation({
 }
 
 
-function OathProjectile({ event, allies, beat }: { event: CombatEvent; allies: FormationUnit[]; beat?: number }) {
+function OathProjectile({ event, allies, enemies, beat }: { event: CombatEvent; allies: FormationUnit[]; enemies: FormationUnit[]; beat?: number }) {
+  if (event.guardApplication) {
+    const point = (id?: string) => {
+      const hero = allies.find(unit => unit.id === id);
+      const spot = hero && ALLY_SPOT[hero.slot];
+      return spot ? `${parseFloat(spot.left) + 6},${68 - parseFloat(spot.bottom)}` : enemies.find(unit => unit.id === id)?.oathRole === "lich" ? "83,52" : "61,60";
+    };
+    return <svg key={`guard-${beat ?? event.sourceId}`} className="oath-projectile" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path d={`M${point(event.sourceId)} Q54,24 ${point(event.targetId)}`} fill="none" stroke="#bdedff" strokeWidth="1.5"
+        style={event.oathInvocation ? { animationDelay: ".65s", animationDuration: "1.2s" } : undefined} pathLength="1" />
+    </svg>;
+  }
   const kind = event.oathCue;
   if (kind !== "bolt" && kind !== "siphon" && kind !== "restoration") return null;
   const target = allies.find((unit) => unit.id === event.targetId);

@@ -1,7 +1,10 @@
+import { BODYGUARD } from "@/game/bodyguard";
+import { GuardMark } from "./GuardMark";
 import { CARD_INFO, cardManaCost, cardOnly, cardRankForKind } from "@/game/data";
 import type { CardKind } from "@/game/types";
 
 const MARK: Record<CardKind, string> = {
+  bodyguard: "G",
   debris: "✦",
   "curse-of-agony": "✦",
   fear: "!",
@@ -39,7 +42,7 @@ export function WornCard({
 }) {
   const level = cardRankForKind(kind, rank);
   const mana = cardManaCost(kind, level);
-  const only = cardOnly(kind);
+  const only = kind === BODYGUARD.card ? fan ? "All classes" : BODYGUARD.eligibility : cardOnly(kind);
   const name = CARD_INFO[kind].name;
 
   if (kind === "curse-of-agony") {
@@ -77,6 +80,7 @@ export function WornCard({
           <p className="font-display text-[10px] leading-none">
             {kind === "fear" ? MARK.fear : `${MARK[kind]} · Lv ${level}`}
           </p>
+          {kind === "bodyguard" && <GuardMark className="mt-1 h-5 w-5 drop-shadow-[0_0_3px_#357fbb]" />}
           <p className="mt-1.5 font-display text-[11px] leading-tight [overflow-wrap:anywhere]">{name}</p>
           <p className="mt-1 text-[9px] leading-tight text-[#1e4f86]">{kind === "fear" ? "Face your fear." : mana != null ? `Mana ${mana}` : "No mana"}</p>
           {only ? <p className="mt-1 text-[8px] leading-tight text-[#6a3b24] [overflow-wrap:anywhere]">{only}</p> : null}
