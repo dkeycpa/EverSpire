@@ -17,7 +17,7 @@ import { foldStats } from "./stats";
 import { drawCards, shuffle, simulateRound } from "./combat";
 import { banditAttackDeck } from "./bandits";
 import { encounterContext, tuneEncounterEnemy } from "./encounter";
-import { GEAR, canEquipGear, eligibleGearForFaction, gearById, gearPurchasePrice, pickTreasureGear, preferUnownedGear } from "./items";
+import { GEAR, canEquipGear, eligibleGearForFaction, gearById, gearPurchasePrice, pickRewardGear, pickTreasureGear, preferUnownedGear } from "./items";
 import { fighterWithEquipment, installGear, receiveGear, removeEquippedGear } from "./equipment";
 import {
   allyFromFighter,
@@ -1364,7 +1364,7 @@ export const useGame = create<GameState>((set, get) => {
         heldGearIds,
       );
       const eligibleStoreGear = preferUnownedGear(
-        eligibleGearForFaction(get().faction, profile.fighters.map((fighter) => fighter.classId), node.level),
+        eligibleGearForFaction(get().faction, profile.fighters.map((fighter) => fighter.classId), node.level, "merchant"),
         profile.itemStash,
         heldGearIds,
       );
@@ -1382,7 +1382,7 @@ export const useGame = create<GameState>((set, get) => {
         ? node.storeGearId ?? pickTreasureGear(eligibleStoreGear, node.level)?.id
         : node.storeGearId;
       const offeredItem = node.kind === "treasure"
-        ? node.rewardItemId ?? pickTreasureGear(eligibleItems, node.level)?.id ?? GEAR[0]!.id
+        ? node.rewardItemId ?? pickRewardGear(eligibleItems, node.level)?.id ?? GEAR[0]!.id
         : node.rewardItemId;
       const offeredPotion = node.kind === "treasure"
         ? node.rewardPotionId ?? (["heal", "fortitude", "mana-juice", "sleep"] as PotionId[])[Math.floor(Math.random() * 4)]
@@ -1607,7 +1607,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!profile || get().screen !== "map" || !tree || node?.kind !== "store" || ((tree.ascensionLevel ? node.ascensionStoreCards : node.storeCardId) && node.storeGearId)) return;
       const cardPool = runStoreCardPool(profile);
       const gearPool = preferUnownedGear(
-        eligibleGearForFaction(get().faction, profile.fighters.map((fighter) => fighter.classId), node.level),
+        eligibleGearForFaction(get().faction, profile.fighters.map((fighter) => fighter.classId), node.level, "merchant"),
         profile.itemStash,
         profile.fighters.flatMap((fighter) => Object.values(fighter.equipment ?? {})),
       );

@@ -3,7 +3,7 @@ import { ascensionCardOffers } from "./ascensionDeck";
 import { ASCENSION_PLAYTEST, recordAscensionVictory, recordStandardVictory } from "./ascension";
 import { characterLevel, experienceAward, FACTION_LEVEL, fighterGearStats, pointsOnLevel, ROOMS_PER_LEVEL, VICTORY_XP, xpRequired } from "./data";
 import type { BossReward, CardKind, ClassId, Combatant, FactionId, Fighter, GearItemId, PotionId, Profile } from "./types";
-import { eligibleGearForFaction, GEAR, pickTreasureGear, preferUnownedGear } from "./items";
+import { eligibleGearForFaction, GEAR, pickRewardGear, preferUnownedGear } from "./items";
 
 function freshGearFor(profile: Profile, items: ReturnType<typeof eligibleGearForFaction>) {
   return preferUnownedGear(items, profile.itemStash, profile.fighters.flatMap((fighter) => Object.values(fighter.equipment ?? {})));
@@ -34,7 +34,7 @@ function bossRewardFor(profile: Profile, allies: Combatant[], faction: FactionId
   const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!;
   const potionIds: PotionId[] = ["heal", "fortitude", "mana-juice", "sleep"];
   const card = pick(cards);
-  const bossGear = pickTreasureGear(eligibleGear, lootLevel, 1, 2);
+  const bossGear = pickRewardGear(eligibleGear, lootLevel, 1, 2);
   if (!bossGear) return undefined;
   return { itemId: bossGear.id, potionId: pick(potionIds), cardKind: card.kind, cardClassId: pick(card.classOptions) };
 }
@@ -43,7 +43,7 @@ function gearChoices(items: ReturnType<typeof eligibleGearForFaction>, lootLevel
   const remaining = [...items];
   const choices: GearItemId[] = [];
   while (remaining.length && choices.length < count) {
-    const picked = pickTreasureGear(remaining, lootLevel, commonWeight);
+    const picked = pickRewardGear(remaining, lootLevel, commonWeight);
     if (!picked) break;
     choices.push(picked.id);
     remaining.splice(remaining.findIndex((item) => item.id === picked.id), 1);
@@ -119,7 +119,7 @@ export function applyVictory(
   const lootLevel = currentRunNode?.level ?? Math.max(profile.campaignLevel, FACTION_LEVEL[faction]);
   const factionGear = freshGearFor(profile, eligibleGearForFaction(faction, partyClasses, lootLevel));
   const bossReward = isBoss && !ascensionLevel ? bossRewardFor(profile, allies, faction, lootLevel) : undefined;
-  const summitGear = isBoss && ascensionLevel ? pickTreasureGear(factionGear, lootLevel, 1, 2) : undefined;
+  const summitGear = isBoss && ascensionLevel ? pickRewardGear(factionGear, lootLevel, 1, 2) : undefined;
   const equipmentChoices = isRewardFight ? gearChoices(factionGear, lootLevel, isElite ? 1 : 2) : [];
   const eliteCards = ascensionLevel && isElite ? ascensionCardOffers(profile.fighters, 3) : [];
   const credits = reward.credits + Math.max(0, stolen);

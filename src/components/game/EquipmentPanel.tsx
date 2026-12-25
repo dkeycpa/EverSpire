@@ -3,19 +3,32 @@ import { currentMana } from "@/game/expeditionResources";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Shield } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { ATTR_LABEL, CLASSES, fighterGearStats, type Stats } from "@/game/data";
+import { allyFromFighter, ATTR_LABEL, cardDamagePower, CLASSES, fighterGearStats, underlyingRecovery } from "@/game/data";
+import { COMBAT_OUTCOME_RULES, exceptionalChance } from "@/game/combatOutcomes";
 import { fighterWithEquipment, installGear, removeEquippedGear } from "@/game/equipment";
-import { canEquipGear, gearArmor, gearById, gearDescription, gearPurchasePrice, gearSlotLabel, gearSlots, type GearItem } from "@/game/items";
+import { canEquipGear, gearById, gearDescription, gearPurchasePrice, gearSlotLabel, gearSlots, type GearItem } from "@/game/items";
 import { useGame } from "@/game/store";
 import { ATTRIBUTES, GEAR_SLOTS, type Fighter, type GearItemId, type Profile } from "@/game/types";
 import { GhostButton, Portrait, PrimaryButton } from "./ui";
 
 const SELECT_STYLE = "min-h-11 w-full min-w-0 rounded-lg border border-border bg-bg px-2 text-base text-fg";
-const STAT_NAMES: Record<keyof Stats, string> = {
-  hp: "Maximum HP", mana: "Maximum MP", recovery: "HP recovery bonus", manaRegen: "MP recovery bonus",
-  heal: "Healing power", melee: "Melee power", dexterity: "Dexterity power", block: "Block power", cast: "Wisdom power",
-};
-type Difference = { name: string; before: number; after: number };
+type Difference = { name: string; before: number; after: number; percent?: boolean };
+
+function comparisonStats(fighter: Fighter): number[] {
+  const unit = allyFromFighter(fighter);
+  const chance = exceptionalChance(unit.dexterity) * 100;
+  return [
+    unit.maxHp, unit.maxMana, underlyingRecovery(unit, "hp"), underlyingRecovery(unit, "mana"),
+    unit.healPower, unit.melee, cardDamagePower(unit, "ranged", 1), unit.dexterity, unit.blockPower, unit.armor ?? 0,
+    ...Object.values(COMBAT_OUTCOME_RULES.exceptional).map(({ share }) => Number((chance * share).toFixed(3))),
+  ];
+}
+
+const STAT_NAMES = [
+  "Maximum HP", "Maximum MP", "Base HP recovery", "Base MP recovery", "Healing power", "Melee power",
+  "Ranged Attack power", "Effective Dexterity", "Block power", "Total armor", "Bonus chance", "Critical chance", "Legendary chance",
+];
+
 type ClaimGear = (itemId: GearItemId, fighterId?: string) => void;
 
 function GearDetails({ item }: { item: GearItem }) {
@@ -69,13 +82,14 @@ function DifferenceTable({ label, rows, bonuses = false }: { label: string; rows
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ name, before, after }) => {
-          const delta = after - before;
+        {rows.map(({ name, before, after, percent }) => {
+          const delta = Number((after - before).toFixed(3));
+          const unit = percent ? "%" : "";
           return (
             <tr key={name} className="border-t border-border">
               <th scope="row" className="break-words py-1.5 pr-1 font-normal">{name}</th>
-              <td className="text-right">{value(before)}</td>
-              <td className="text-right">{value(after)}</td>
+              <td className="text-right">{value(before)}{unit}</td>
+              <td className="text-right">{value(after)}{unit}</td>
               <td className={`text-right font-semibold ${delta > 0 ? "text-emerald-300" : delta < 0 ? "text-red-300" : "text-muted"}`}>
                 {delta > 0 ? `+${delta}` : delta || "—"}
               </td>
@@ -99,8 +113,8 @@ function GearComparison({ fighter, item, onEquip, purchase, preserveCurrentHp }:
   const eligible = canEquipGear(item, fighter.classId, item.slot);
   const safe = fighterWithEquipment(fighter, equipment, preserveCurrentHp) !== null;
   const affordable = !purchase || purchase.credits >= purchase.price;
-  const before = fighterGearStats(fighter);
-  const after = fighterGearStats({ ...fighter, equipment });
+  const before = comparisonStats(fighter);
+  const after = comparisonStats({ ...fighter, equipment });
   const bonuses = ATTRIBUTES.map((attribute) => ({
     name: ATTR_LABEL[attribute],
     before: replaced.reduce((total, gear) => total + (gear.attributes?.[attribute] ?? 0), 0),
@@ -114,12 +128,9 @@ function GearComparison({ fighter, item, onEquip, purchase, preserveCurrentHp }:
       after: item.damageType === kind ? item.damage ?? 0 : 0,
     })),
   );
-  const derived = (Object.keys(STAT_NAMES) as (keyof Stats)[])
-    .filter((stat) => before[stat] !== after[stat])
-    .map((stat) => ({ name: STAT_NAMES[stat], before: before[stat], after: after[stat] }));
-  if (gearArmor(fighter) !== gearArmor({ equipment })) {
-    derived.push({ name: "Total armor", before: gearArmor(fighter), after: gearArmor({ equipment }) });
-  }
+  const derived = STAT_NAMES.map((name, index) => ({
+    name, before: before[index]!, after: after[index]!, percent: name.endsWith("chance"),
+  })).filter((row) => row.before !== row.after);
   return (
     <section className="grid min-w-0 gap-3" aria-label="Equipment comparison">
       <div className="grid grid-cols-2 gap-2">

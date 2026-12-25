@@ -3,6 +3,7 @@ import type { Attribute, ClassId, FactionId, GearItemId, GearSlot, Points } from
 export type GearRarity = "common" | "uncommon";
 type GearItemDefinition = {
   id: `${string}-${string}`;
+  expansionLine?: ExpansionGearLine;
   name: string;
   slot: GearSlot;
   occupiesSlots?: GearSlot[];
@@ -25,7 +26,30 @@ const FRONTIER_FACTIONS: FactionId[] = ["bandit", "goblin"];
 const GOBLIN_FACTION: FactionId[] = ["goblin"];
 const UNDEAD_FACTION: FactionId[] = ["undead"];
 
-/** Original worksheet gear and class-themed field equipment. */
+export type ExpansionGearLine =
+  | "bastion" | "everliving" | "wellspring" | "lightbringer"
+  | "bloodreaver" | "nightstalker" | "windrunner" | "spellthief";
+
+const SPIRE: FactionId[] = ["computer"];
+const BANDITS: FactionId[] = ["bandit"];
+const FRONTLINE: ClassId[] = ["warrior", "paladin"];
+const HEALERS: ClassId[] = ["cleric", "shamon"];
+const MARTIAL: ClassId[] = ["warrior", "paladin", "rogue", "ranger"];
+const SPELLCASTERS: ClassId[] = ["ranger", "wizard", "necromancer", "cleric", "shamon"];
+
+const EXPANSION_GEAR_TIERS = {
+  head: { dropLevel: 1, rarity: "common", sellPrice: 75 },
+  weapon: { dropLevel: 1, rarity: "common", sellPrice: 75 },
+  chest: { dropLevel: 2, rarity: "common", sellPrice: 75 },
+  legs: { dropLevel: 2, rarity: "common", sellPrice: 75 },
+  feet: { dropLevel: 2, rarity: "common", sellPrice: 75 },
+  finger: { dropLevel: 3, rarity: "uncommon", sellPrice: 150 },
+} as const;
+
+/** Share reward selection between expansion and legacy gear when both are available. */
+const EXPANSION_GEAR_WEIGHT = 0.5;
+
+/** Original worksheet gear, class-themed field equipment and faction expansion gear. */
 export const GEAR_CATALOG = [
   { id: "agate-ring", name: "Agate Ring", slot: "finger", allowedClasses: ALL_CLASSES, factions: GOBLIN_FACTION, rarity: "uncommon", sellPrice: 150, armor: 0, attributes: { intelligence: 8 }, damageType: "ranged", damage: 8 },
   { id: "bandit-dagger", name: "Bandit Dagger", slot: "weapon", allowedClasses: ALL_CLASSES, factions: COMPUTER_AND_FRONTIERS, rarity: "common", sellPrice: 75, armor: 0, attributes: { dexterity: 3 }, damageType: "melee", damage: 5 },
@@ -136,6 +160,62 @@ export const GEAR_CATALOG = [
   // Keep these retired items readable/equippable in older saves, but out of current reward pools.
   { id: "wayfarer-signet", name: "Wayfarer Signet", slot: "finger", allowedClasses: ALL_CLASSES, factions: [], rarity: "uncommon", sellPrice: 150, armor: 0, attributes: { focus: 5 } },
   { id: "wayfarer-mantle", name: "Wayfarer Mantle", slot: "chest", allowedClasses: ALL_CLASSES, factions: [], rarity: "uncommon", sellPrice: 150, armor: 5, attributes: { stamina: 4 } },
+  // Bastion
+  { id: "bastion-greathelm", name: "Bastion Greathelm", slot: "head", expansionLine: "bastion", allowedClasses: FRONTLINE, factions: SPIRE, ...EXPANSION_GEAR_TIERS.head, armor: 3, attributes: { stamina: 2 } },
+  { id: "bastion-warhammer", name: "Bastion Warhammer", slot: "weapon", expansionLine: "bastion", allowedClasses: FRONTLINE, factions: SPIRE, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { stamina: 2, strength: 1 }, damageType: "melee", damage: 5 },
+  { id: "bastion-breastplate", name: "Bastion Breastplate", slot: "chest", expansionLine: "bastion", allowedClasses: FRONTLINE, factions: SPIRE, ...EXPANSION_GEAR_TIERS.chest, armor: 5, attributes: { stamina: 3 } },
+  { id: "bastion-legplates", name: "Bastion Legplates", slot: "legs", expansionLine: "bastion", allowedClasses: FRONTLINE, factions: SPIRE, ...EXPANSION_GEAR_TIERS.legs, armor: 3, attributes: { stamina: 2 } },
+  { id: "bastion-sabatons", name: "Bastion Sabatons", slot: "feet", expansionLine: "bastion", allowedClasses: FRONTLINE, factions: SPIRE, ...EXPANSION_GEAR_TIERS.feet, armor: 2, attributes: { stamina: 2 } },
+  { id: "bastion-signet", name: "Bastion Signet", slot: "finger", expansionLine: "bastion", allowedClasses: FRONTLINE, factions: SPIRE, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { stamina: 4 } },
+  // Everliving
+  { id: "everliving-circlet", name: "Everliving Circlet", slot: "head", expansionLine: "everliving", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.head, armor: 1, attributes: { fortitude: 2 } },
+  { id: "everliving-oak-staff", name: "Everliving Oak Staff", slot: "weapon", expansionLine: "everliving", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { fortitude: 2, stamina: 1 } },
+  { id: "everliving-vestments", name: "Everliving Vestments", slot: "chest", expansionLine: "everliving", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.chest, armor: 2, attributes: { fortitude: 2, stamina: 1 } },
+  { id: "everliving-leggings", name: "Everliving Leggings", slot: "legs", expansionLine: "everliving", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.legs, armor: 1, attributes: { fortitude: 2 } },
+  { id: "everliving-boots", name: "Everliving Boots", slot: "feet", expansionLine: "everliving", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.feet, armor: 1, attributes: { fortitude: 2 } },
+  { id: "everliving-ring", name: "Everliving Ring", slot: "finger", expansionLine: "everliving", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { fortitude: 3, stamina: 1 } },
+  // Wellspring
+  { id: "wellspring-cowl", name: "Wellspring Cowl", slot: "head", expansionLine: "wellspring", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.head, armor: 1, attributes: { focus: 1, intelligence: 1 } },
+  { id: "wellspring-wand", name: "Wellspring Wand", slot: "weapon", expansionLine: "wellspring", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { focus: 2 }, damageType: "ranged", damage: 3 },
+  { id: "wellspring-robes", name: "Wellspring Robes", slot: "chest", expansionLine: "wellspring", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.chest, armor: 2, attributes: { focus: 2 } },
+  { id: "wellspring-leggings", name: "Wellspring Leggings", slot: "legs", expansionLine: "wellspring", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.legs, armor: 1, attributes: { focus: 2 } },
+  { id: "wellspring-slippers", name: "Wellspring Slippers", slot: "feet", expansionLine: "wellspring", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.feet, armor: 1, attributes: { focus: 1, intelligence: 1 } },
+  { id: "wellspring-ring", name: "Wellspring Ring", slot: "finger", expansionLine: "wellspring", allowedClasses: ALL_CLASSES, factions: SPIRE, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { focus: 2, intelligence: 2 } },
+  // Lightbringer
+  { id: "lightbringer-mitre", name: "Lightbringer Mitre", slot: "head", expansionLine: "lightbringer", allowedClasses: HEALERS, factions: SPIRE, ...EXPANSION_GEAR_TIERS.head, armor: 1, attributes: { charisma: 1, intelligence: 1 } },
+  { id: "lightbringer-scepter", name: "Lightbringer Scepter", slot: "weapon", expansionLine: "lightbringer", allowedClasses: HEALERS, factions: SPIRE, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { charisma: 2 } },
+  { id: "lightbringer-vestments", name: "Lightbringer Vestments", slot: "chest", expansionLine: "lightbringer", allowedClasses: HEALERS, factions: SPIRE, ...EXPANSION_GEAR_TIERS.chest, armor: 2, attributes: { charisma: 1, stamina: 1 } },
+  { id: "lightbringer-leggings", name: "Lightbringer Leggings", slot: "legs", expansionLine: "lightbringer", allowedClasses: HEALERS, factions: SPIRE, ...EXPANSION_GEAR_TIERS.legs, armor: 1, attributes: { charisma: 1, intelligence: 1 } },
+  { id: "lightbringer-sandals", name: "Lightbringer Sandals", slot: "feet", expansionLine: "lightbringer", allowedClasses: HEALERS, factions: SPIRE, ...EXPANSION_GEAR_TIERS.feet, armor: 1, attributes: { charisma: 1, focus: 1 } },
+  { id: "lightbringer-ring", name: "Lightbringer Ring", slot: "finger", expansionLine: "lightbringer", allowedClasses: HEALERS, factions: SPIRE, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { charisma: 2, intelligence: 1 } },
+  // Bloodreaver
+  { id: "bloodreaver-helm", name: "Bloodreaver Helm", slot: "head", expansionLine: "bloodreaver", allowedClasses: MARTIAL, factions: BANDITS, ...EXPANSION_GEAR_TIERS.head, armor: 1, attributes: { strength: 3 } },
+  { id: "bloodreaver-axe", name: "Bloodreaver Axe", slot: "weapon", expansionLine: "bloodreaver", allowedClasses: MARTIAL, factions: BANDITS, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { strength: 3 }, damageType: "melee", damage: 5 },
+  { id: "bloodreaver-harness", name: "Bloodreaver Harness", slot: "chest", expansionLine: "bloodreaver", allowedClasses: MARTIAL, factions: BANDITS, ...EXPANSION_GEAR_TIERS.chest, armor: 2, attributes: { strength: 3 } },
+  { id: "bloodreaver-legguards", name: "Bloodreaver Legguards", slot: "legs", expansionLine: "bloodreaver", allowedClasses: MARTIAL, factions: BANDITS, ...EXPANSION_GEAR_TIERS.legs, armor: 1, attributes: { strength: 3 } },
+  { id: "bloodreaver-boots", name: "Bloodreaver Boots", slot: "feet", expansionLine: "bloodreaver", allowedClasses: MARTIAL, factions: BANDITS, ...EXPANSION_GEAR_TIERS.feet, armor: 1, attributes: { strength: 2 } },
+  { id: "bloodreaver-ring", name: "Bloodreaver Ring", slot: "finger", expansionLine: "bloodreaver", allowedClasses: MARTIAL, factions: BANDITS, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { strength: 4 } },
+  // Nightstalker
+  { id: "nightstalker-hood", name: "Nightstalker Hood", slot: "head", expansionLine: "nightstalker", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.head, armor: 1, attributes: { dexterity: 3 } },
+  { id: "nightstalker-blade", name: "Nightstalker Blade", slot: "weapon", expansionLine: "nightstalker", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { dexterity: 3, strength: 1 }, damageType: "melee", damage: 4 },
+  { id: "nightstalker-jerkin", name: "Nightstalker Jerkin", slot: "chest", expansionLine: "nightstalker", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.chest, armor: 2, attributes: { dexterity: 3 } },
+  { id: "nightstalker-leggings", name: "Nightstalker Leggings", slot: "legs", expansionLine: "nightstalker", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.legs, armor: 1, attributes: { dexterity: 3 } },
+  { id: "nightstalker-boots", name: "Nightstalker Boots", slot: "feet", expansionLine: "nightstalker", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.feet, armor: 1, attributes: { dexterity: 3 } },
+  { id: "nightstalker-ring", name: "Nightstalker Ring", slot: "finger", expansionLine: "nightstalker", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { dexterity: 5 } },
+  // Windrunner
+  { id: "windrunner-hood", name: "Windrunner Hood", slot: "head", expansionLine: "windrunner", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.head, armor: 1, attributes: { agility: 2 } },
+  { id: "windrunner-shortsword", name: "Windrunner Shortsword", slot: "weapon", expansionLine: "windrunner", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { agility: 2 }, damageType: "melee", damage: 4 },
+  { id: "windrunner-tunic", name: "Windrunner Tunic", slot: "chest", expansionLine: "windrunner", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.chest, armor: 2, attributes: { agility: 3 } },
+  { id: "windrunner-leggings", name: "Windrunner Leggings", slot: "legs", expansionLine: "windrunner", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.legs, armor: 1, attributes: { agility: 2, stamina: 1 } },
+  { id: "windrunner-boots", name: "Windrunner Boots", slot: "feet", expansionLine: "windrunner", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.feet, armor: 1, attributes: { agility: 3 } },
+  { id: "windrunner-ring", name: "Windrunner Ring", slot: "finger", expansionLine: "windrunner", allowedClasses: ALL_CLASSES, factions: BANDITS, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { agility: 4 } },
+  // Spellthief
+  { id: "spellthief-cowl", name: "Spellthief Cowl", slot: "head", expansionLine: "spellthief", allowedClasses: SPELLCASTERS, factions: BANDITS, ...EXPANSION_GEAR_TIERS.head, armor: 1, attributes: { wisdom: 2 } },
+  { id: "spellthief-staff", name: "Spellthief Staff", slot: "weapon", expansionLine: "spellthief", allowedClasses: SPELLCASTERS, factions: BANDITS, ...EXPANSION_GEAR_TIERS.weapon, armor: 0, attributes: { wisdom: 3 }, damageType: "ranged", damage: 5 },
+  { id: "spellthief-robes", name: "Spellthief Robes", slot: "chest", expansionLine: "spellthief", allowedClasses: SPELLCASTERS, factions: BANDITS, ...EXPANSION_GEAR_TIERS.chest, armor: 2, attributes: { wisdom: 3 } },
+  { id: "spellthief-leggings", name: "Spellthief Leggings", slot: "legs", expansionLine: "spellthief", allowedClasses: SPELLCASTERS, factions: BANDITS, ...EXPANSION_GEAR_TIERS.legs, armor: 1, attributes: { wisdom: 2 } },
+  { id: "spellthief-slippers", name: "Spellthief Slippers", slot: "feet", expansionLine: "spellthief", allowedClasses: SPELLCASTERS, factions: BANDITS, ...EXPANSION_GEAR_TIERS.feet, armor: 1, attributes: { wisdom: 2 } },
+  { id: "spellthief-ring", name: "Spellthief Ring", slot: "finger", expansionLine: "spellthief", allowedClasses: SPELLCASTERS, factions: BANDITS, ...EXPANSION_GEAR_TIERS.finger, armor: 0, attributes: { wisdom: 4 } },
 ] satisfies GearItemDefinition[];
 
 export const GEAR: GearItem[] = GEAR_CATALOG;
@@ -161,9 +241,10 @@ export function gearSlots(item: GearItem): GearSlot[] {
   return item.occupiesSlots ?? [item.slot];
 }
 
-export function eligibleGearForFaction(faction: FactionId, classIds: Iterable<ClassId>, level: number): GearItem[] {
+export function eligibleGearForFaction(faction: FactionId, classIds: Iterable<ClassId>, level: number, source: "reward" | "merchant" = "reward"): GearItem[] {
   const classes = new Set(classIds);
   return GEAR.filter((item) =>
+    (source === "reward" || !item.expansionLine) &&
     (item.dropLevel ?? 1) <= level &&
     item.factions.includes(faction) &&
     item.allowedClasses.some((classId) => classes.has(classId)),
@@ -195,6 +276,27 @@ export function pickTreasureGear(items: GearItem[], level: number, commonWeight 
     if (ticket < 0) return items[index];
   }
   return items.at(-1);
+}
+
+/** Apply pool and line weights only after eligibility, ownership and offer exclusions. */
+export function pickRewardGear(items: GearItem[], level: number, commonWeight = 2, uncommonWeight = 1): GearItem | undefined {
+  const lines = new Map<ExpansionGearLine, GearItem[]>();
+  const legacy: GearItem[] = [];
+  for (const item of items) {
+    if (!item.expansionLine) {
+      legacy.push(item);
+      continue;
+    }
+    const line = lines.get(item.expansionLine) ?? [];
+    line.push(item);
+    lines.set(item.expansionLine, line);
+  }
+  if (!lines.size || (legacy.length && Math.random() >= EXPANSION_GEAR_WEIGHT)) {
+    return pickTreasureGear(legacy, level, commonWeight, uncommonWeight);
+  }
+  const eligibleLines = [...lines.values()];
+  const line = eligibleLines.length === 1 ? eligibleLines[0]! : eligibleLines[Math.floor(Math.random() * eligibleLines.length)]!;
+  return pickTreasureGear(line, level, commonWeight, uncommonWeight);
 }
 
 export function equippedGear(fighter: { equipment?: Partial<Record<GearSlot, GearItemId>> }): GearItem[] {
