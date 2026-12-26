@@ -7,8 +7,8 @@ export const OATH = {
   unlock: "Defeat the Standard Bandits faction boss.",
   protection: "Protected by The Champion. All direct melee, ranged and magical attacks are redirected to his guardian. Area attacks affect their ordinary targets.",
   story: "Bound by an oath that has endured beyond death, an ancient Champion stands between his master and oblivion. While the Champion protects the Lich from the blades of his enemies, the Lich sustains his guardian with forbidden magic. Break their eternal oath and return them both to the silence of the grave.",
-  champion: { name: "The Champion", hp: 12000, cycle: ["graveblade", "graveblade", "cleave", "graveblade", "execution"] },
-  lich: { name: "The Lich", hp: 8000, cycle: ["bolt", "siphon", "restoration", "decay", "bolt"] },
+  champion: { name: "The Champion", hp: 14000, cycle: ["graveblade", "graveblade", "cleave", "graveblade", "execution"] },
+  lich: { name: "The Lich", hp: 6000, cycle: ["bolt", "siphon", "restoration", "decay", "bolt"] },
   attacks: {
     graveblade: { name: "Graveblade", power: 225, target: "Foremost living fighter" },
     execution: { name: "Executioner’s Strike", power: 375, target: "Foremost living fighter" },
@@ -20,7 +20,6 @@ export const OATH = {
   },
   survivorMultiplier: 1.30,
   invocationRound: 10,
-  invocationHpFraction: 0.50,
 } as const;
 
 export type OathRole = "champion" | "lich";
@@ -30,9 +29,9 @@ export const oathUnlocked = (profile: Profile) => Boolean(profile.ascension?.pro
     && record.kind === "boss" && record.level === 10 && record.outcome === "victory"));
 
 export function makeOathEnemies(): Combatant[] {
-  return (["champion", "lich"] as const).map((role, index) => ({
+  return (["champion", "lich"] as const).map((role) => ({
     id: `oath-${role}`, name: OATH[role].name, oathRole: role, oathActions: 0, ...(role === "champion" ? { oathInvoked: false } : {}), side: "enemy",
-    subtitle: "Elite Boss", portrait: `oath-${role}`, slot: index + 1, alive: true, hp: OATH[role].hp, maxHp: OATH[role].hp,
+    subtitle: "Elite Boss", portrait: `oath-${role}`, slot: role === "lich" ? 1 : 2, alive: true, hp: OATH[role].hp, maxHp: OATH[role].hp,
     mana: 0, maxMana: 0, barrier: 0, armor: 0, melee: role === "champion" ? OATH.attacks.graveblade.power : 0,
     cast: role === "lich" ? OATH.attacks.bolt.power : 0, recovery: 0, manaRegen: 0, blockPower: 0, healPower: 0,
     dexterity: 0, classId: null, ai: "boss", justGuarded: false,

@@ -8,7 +8,7 @@ import { resolvedCombatOutcome, rollCombatOutcome, type OrdinaryVariation } from
 import { passiveRelicRecovery } from "./relics";
 import { countAgonyAttack, type AgonyState } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue, type AscensionModifiers } from "./ascensionModifiers";
-import { isPlayableCard, CARD_INFO, cardUsableBy, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, oldTobyRecovery, scaledMana, underlyingRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
+import { isPlayableCard, CARD_INFO, cardUsableBy, cardDamagePower, cardBarrierPower, bloodTransferPotential, bloodHealingPotential, tauntBarrierBonus, directMendPower, recurringMendPower, canWard, cardRank, castsWithRanged, effectFactor, combatCardRank, cardRankForKind, FACTION_LEVEL, fearAdjusted, huntsStrongest, huntsWeakest, isCaster, isHealer, isTankClass, MANA_COST, POTION_RESTORE, oldTobyRecovery, scaledMana, underlyingRecovery, windManaRestoration, WIND_DAMAGE_BONUS, WIND_FOLLOWUP_TURNS } from "./data";
 import { banditAttackDeck, randomRankAndFile } from "./bandits";
 import { boostGoblinAction, goblinShotgunDamage, GOBLIN_BURN_DAMAGE, GOBLIN_CAPTAIN_BACKUP_CHANCE, GOBLIN_INFECTION_DAMAGE, GOBLIN_INVOKE_INFECTION_CHANCE, GOBLIN_NON_TANK_CHANCE, GOBLIN_SACRIFICE_HEAL, GOBLIN_SMOKE_MISS_CHANCE, GOBLIN_SPECIAL_CHANCE, randomGoblinRank } from "./goblins";
 import type { BanditPlay, Backpack, CardInst, CardPlay, ClassId, Combatant, CombatEvent, CombatUpdate, GoblinId, GoblinMark, MendEcho, PotionId, TobyEcho, UndeadId, WindEcho } from "./types";
@@ -718,7 +718,7 @@ function resolveAlly(
     return 0;
   }
   if (card.kind === "old-toby") {
-    const { installment, followups } = oldTobyRecovery(actor);
+    const { installment, recurring, followups } = oldTobyRecovery(actor);
     const pool = living(allies);
     const chosen = followups > 0 && gifts[actor.id] ? pool.find((unit) => unit.id === gifts[actor.id]) : undefined;
     const target = chosen ?? actor;
@@ -733,11 +733,11 @@ function resolveAlly(
     }
     const gained = grantFlatMana(target, installment);
     measure(target, { key: "mana", amount: gained, potential: installment, source: actor.id });
-    if (followups > 0 && installment > 0) {
-      target.tobyEchoes = [...(target.tobyEchoes ?? []), { left: followups, amount: installment, classId: actor.classId ?? undefined, sourceId: actor.id, rank: printed, no: card.no }];
+    if (followups > 0 && recurring > 0) {
+      target.tobyEchoes = [...(target.tobyEchoes ?? []), { left: followups, amount: recurring, classId: actor.classId ?? undefined, sourceId: actor.id, rank: printed, no: card.no }];
     }
     const who = target.id === actor.id ? "" : ` for ${target.name}`;
-    const again = followups > 0 && installment > 0 ? ` It returns at the start of the next ${followups} turns.` : "";
+    const again = followups > 0 && recurring > 0 ? ` It restores up to ${recurring} MP at the start of each of the next ${followups} turns.` : "";
     events.push({
       kind: "recover",
       avatarAction: "oldToby",
@@ -917,7 +917,7 @@ function resolveAlly(
       return 0;
     }
     if (!payMana(actor, scaledMana(MANA_COST.mend, rank), events, "Mend")) return 0;
-    const heal = scaleCombatValue(directMendPower(actor, rank), modifiers.healing);
+    const heal = recurringMendPower(actor, rank, modifiers.healing);
     const healingOutcome = resolveDirectHeal(actor, target, directMendPower(actor, rank), modifiers.healing, "fixed");
     const gained = healingOutcome.ordinary + healingOutcome.additional;
     const infectionRemoved = Math.min(5, target.infection ?? 0);
@@ -930,7 +930,7 @@ function resolveAlly(
       actor.mendEchoes = [...(actor.mendEchoes ?? []), { targetId: target.id, left: 3, amount: heal, rank: printed, no: card.no }];
     }
     const who = target.id === actor.id ? "himself" : target.name;
-    const linger = isHealer(actor.classId) ? " It returns at the start of the next three turns." : "";
+    const linger = isHealer(actor.classId) ? ` It restores up to ${heal} HP at the start of each of the next three turns.` : "";
     events.push({
       kind: "heal",
       avatarAction: target.id === actor.id ? "bless" : "mend",
@@ -2108,7 +2108,7 @@ export function simulateRound(
     if (!actor) continue;
     const kind = action.card.kind;
     if (kind === "melee" || kind === "backstab") {
-      const explicit = enemies.find((enemy) => enemy.oathRole === "lich" && enemy.alive && enemy.id === aims[actor.id]);
+      const explicit = enemies.find((enemy) => enemy.oathRole && enemy.alive && enemy.id === aims[actor.id]);
       const target = explicit ?? pickFoe(enemies);
       if (target) roundAims[actor.id] = target.id;
     } else if (["ranged", "take-blood", "enfeeble", "root"].includes(kind)) {
@@ -2138,24 +2138,22 @@ export function simulateRound(
       events.push({ kind: "info", text: "", silent: true, guardRound: { protectorId: guard.id, targetId: target.id }, updates: [] });
     }
   }
-  function invokeOath(trigger: "scheduled" | "health") {
+  function invokeOath() {
     const champion = enemies.find(unit => unit.oathRole === "champion" && unit.alive);
     const lich = enemies.find(unit => unit.oathRole === "lich" && unit.alive);
     if (!champion || !lich || champion.oathInvoked) return;
-    if (trigger === "scheduled" ? round < OATH.invocationRound : lich.hp > lich.maxHp * OATH.invocationHpFraction) return;
+    if (round < OATH.invocationRound) return;
     const affected = establishGuard(champion, lich, units, round, "encounter");
     if (!affected.length) return;
     champion.oathInvoked = true;
     events.push({ kind: "info", oathCue: "invocation", sourceId: champion.id, targetId: lich.id,
       text: "The Champion invokes the Eternal Oath!", enemyResults: enemyResult(champion, "The Eternal Oath"),
       guardApplication: { protectorId: champion.id, targetId: lich.id },
-      oathInvocation: { round, trigger, lichHp: lich.hp, championHp: champion.hp },
+      oathInvocation: { round, trigger: "scheduled", lichHp: lich.hp, championHp: champion.hp },
       updates: [snap(champion), ...affected.map(snap)] });
-    if (trigger === "health") recordGuardRounds();
   }
   recordGuardRounds();
-  if (round > OATH.invocationRound) invokeOath("scheduled");
-  else if (enemies.some(unit => unit.oathRole === "champion" && unit.oathInvoked === undefined)) invokeOath("health");
+  if (round > OATH.invocationRound) invokeOath();
 
   const invokeAgony = (enemy: Combatant, start: number) => {
     if (!modifiers.agony || agony?.wielderId !== enemy.id) return;
@@ -2256,7 +2254,6 @@ export function simulateRound(
       cardActions.set(event, { fighter: actor.id, card: card.kind,
         rank: combatCardRank(card, actor.characterLevel ?? 1, ascensionCardRank), used: used && event === emitted[0] });
     }
-    invokeOath("health");
     return result;
   };
 
@@ -2385,7 +2382,12 @@ export function simulateRound(
     if (Math.random() < GOBLIN_SPECIAL_CHANCE) goblinFocus(enemy, allies, enemies, events);
   }
 
-  for (const enemy of living(enemies)) {
+  const enemyTurns = living(enemies);
+  // The Champion's scheduled turn precedes the Lich's regardless of formation.
+  if (enemyTurns[0]?.oathRole === "lich" && enemyTurns[1]?.oathRole === "champion") {
+    [enemyTurns[0], enemyTurns[1]] = [enemyTurns[1], enemyTurns[0]];
+  }
+  for (const enemy of enemyTurns) {
     if (living(allies).length === 0) break;
     if (enemy.oathRole) {
       resolveOathEnemy(enemy, allies, enemies, events, taunters);
@@ -2569,6 +2571,6 @@ export function simulateRound(
 
   tickFortitude(allies, events);
   carryBarrier(allies, events);
-  invokeOath("scheduled");
+  invokeOath();
   return done();
 }

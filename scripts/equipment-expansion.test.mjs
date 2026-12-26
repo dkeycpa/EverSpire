@@ -184,7 +184,7 @@ test("specialization and mixed builds feed the existing combat formulas", () => 
   const fullLine = (line) => expansion.filter((item) => item.expansionLine === line).map((item) => item.id);
   const wellspring = equipped("wizard", "wisdom", fullLine("wellspring"));
   assert.equal(data.underlyingRecovery(wellspring, "mana"), 32);
-  assert.deepEqual(data.oldTobyRecovery(wellspring), { installment: 96, followups: 3 });
+  assert.deepEqual(data.oldTobyRecovery(wellspring), { installment: 96, recurring: 48, followups: 3 });
   assert.equal(data.windManaRestoration(wellspring), 96);
   const lightbringer = equipped("cleric", "charisma", fullLine("lightbringer"));
   assert.equal(data.directMendPower(lightbringer, 2), 484);

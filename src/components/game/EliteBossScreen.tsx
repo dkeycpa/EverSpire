@@ -53,7 +53,7 @@ export function OathReference() {
     <p className="text-sm text-primary">Elite Boss · The Sepulcher of the Eternal Oath</p>
     <h2 className="font-display text-3xl">{OATH.name}</h2>
     <p className="my-2 text-sm text-muted">{OATH.story}</p>
-    <p className="text-sm">The Lich starts unprotected. The Champion invokes the Eternal Oath after round {OATH.invocationRound} or when the Lich reaches {OATH.invocationHpFraction * 100}% HP, whichever comes first, while both live.</p>
+    <p className="text-sm">The Lich starts unprotected. The Champion invokes the Eternal Oath at the end of round {OATH.invocationRound} if both enemies are still alive.</p>
     <p className="text-sm">{OATH.protection}</p>
     <details className="mt-3">
       <summary className="cursor-pointer font-semibold">Enemies, rotations and survivor phases</summary>

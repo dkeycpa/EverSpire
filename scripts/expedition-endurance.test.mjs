@@ -268,8 +268,8 @@ test("general card growth is linear across power, ranks and mana, with previews 
 test("Old Toby uses 3× MoT at Rank 1 for all classes and the requested recovery values", () => {
   for (const mot of [10, 20, 30, 40, 50, 75, 100]) {
     const unit = ally("wizard", { maxMana: 500, manaRegen: mot - 1, cast: 999 });
-    const { installment, followups } = data.oldTobyRecovery(unit);
-    assert.deepEqual([installment, (1 + followups) * installment], [mot * 3, mot * 12]);
+    const { installment, recurring, followups } = data.oldTobyRecovery(unit);
+    assert.deepEqual([installment, installment + followups * recurring], [mot * 3, mot * 3 + 3 * Math.round(mot * 1.5)]);
   }
   for (const classId of ["warrior", "paladin", "rogue", "ranger", "cleric", "shamon", "wizard", "necromancer"]) {
     const unit = ally(classId, { mana: 0, manaRegen: 10, cast: 0 });
@@ -290,7 +290,7 @@ test("Old Toby gifts use the caster's recovery, stay fixed and tally actual mana
       let round = combat.simulateRound([caster, recipient], enemies, [{ fighterId: caster.id, card: card("old-toby", 15) }],
         {}, {}, 1, 1, 0, {}, { [caster.id]: recipient.id }, 1, 1, 15, level);
       assert.equal(round.events.find(({ avatarAction }) => avatarAction === "oldToby").amount, 93);
-      assert.equal(round.allies[1].tobyEchoes[0].amount, 93);
+      assert.equal(round.allies[1].tobyEchoes[0].amount, 47);
       let uses = 1;
       let restored = 93;
       for (let i = 2; i <= 5; i++) {
@@ -302,7 +302,7 @@ test("Old Toby gifts use the caster's recovery, stay fixed and tally actual mana
           uses += play.uses;
         }
       }
-      assert.equal(restored, 372);
+      assert.equal(restored, 234);
       assert.equal(uses, 1);
       assert.equal(round.allies[1].tobyEchoes.length, 0);
     }
@@ -313,11 +313,11 @@ test("Old Toby coexists with other installments and honors MP caps and fallen fi
   const wizard = ally("wizard", { mana: 490, manaRegen: 10, cast: 999 });
   const first = turn([wizard], [foe()], "old-toby", 15, 8);
   assert.equal(first.plays[0].mana, 10);
-  const full = turn(first.allies, [foe()], "old-toby", 15, 8, 2);
+  const full = turn(JSON.parse(JSON.stringify(first.allies)), [foe()], "old-toby", 15, 8, 2);
   assert.deepEqual(full.plays.map(({ uses, mana }) => [uses, mana]), [[1, 0]]);
   assert.equal(full.allies[0].tobyEchoes.length, 2);
   const stacked = turn(full.allies.map((unit) => ({ ...unit, mana: 0 })), [foe()], undefined, 1, 8, 3);
-  assert.deepEqual(stacked.plays.map(({ uses, mana }) => [uses, mana]), [[0,33],[0,33]]);
+  assert.deepEqual(stacked.plays.map(({ uses, mana }) => [uses, mana]), [[0,17],[0,17]]);
   const defeated = turn([{ ...stacked.allies[0], hp: 1, mana: 0 }], [{ ...foe(), melee: 5000 }], undefined, 1, 8, 4);
   assert.equal(defeated.allies[0].alive, false);
   assert.equal(defeated.allies[0].tobyEchoes.length, 0);

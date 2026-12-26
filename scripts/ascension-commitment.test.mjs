@@ -393,7 +393,7 @@ test("E1 modifiers are cumulative, with exact passive, healing and barrier behav
     } finally {
       Math.random = random;
     }
-    assert.equal(mend.allies[0].mendEchoes[0].amount, 80 * m.healing);
+    assert.equal(mend.allies[0].mendEchoes[0].amount, 40 * m.healing);
     assert.equal(mend.allies[0].hp, 100 + Math.round(31 * m.hpRecovery) + 80 * m.healing);
     assert.equal(run([card("block")]).allies[0].barrier, Math.floor((40 + 100 * m.barrier) / 2));
     assert.equal(run([], { [unit.id]: { slot: 0 } }).consumed.length, level < 10 ? 1 : 0);

@@ -1,3 +1,4 @@
+import { cardAttackDelivery } from "./bodyguard";
 import { OATH, oathPhase } from "./eternalOath";
 import { cardActions, measurements, remainingMeasurements, type Measurement } from "./combatMeasurements";
 import { COLOSSUS, eliteAttackPower, elitePhase } from "./eliteBoss";
@@ -21,6 +22,7 @@ export type CombatReport = {
   outcome: Outcome; partial: boolean; rounds: number; encounters: number; nextRound: number;
   fighters: Record<string, FighterReport>; foes: Record<string, Counts>; phases: Record<string, ReportSegment>;
   rooms: ReportSegment[]; series: number[][]; deck: Record<string, number>; enemyConfig: object[];
+  oathScheduledRound?: number;
   oathInvocation?: NonNullable<CombatEvent["oathInvocation"]>;
   guardRecipients?: Record<string, string[]>;
   oathFirstDefeat?: { round: number; enemies: string[] };
@@ -111,8 +113,9 @@ export function beginReportBattle(report: CombatReport, battle: BattleState, fig
   if (next.encounters === 1) {
     for (const card of deck) add(next.deck, `${card.kind} · rank ${card.rank}`, 1);
   }
+  if (battle.eliteBossId === OATH.id) next.oathScheduledRound = OATH.invocationRound;
   const configuration = battle.enemies.map((enemy) => ({
-    name: enemy.name, hp: enemy.maxHp, ...(enemy.oathRole ? { attacks: OATH[enemy.oathRole].cycle, values: Object.fromEntries([...new Set(OATH[enemy.oathRole].cycle)].map(key => [key, OATH.attacks[key].power])), survivorMultiplier: OATH.survivorMultiplier } : {}), melee: enemy.melee, ranged: enemy.cast, armor: enemy.armor,
+    name: enemy.name, hp: enemy.maxHp, ...(enemy.oathRole ? { slot: enemy.slot, attacks: OATH[enemy.oathRole].cycle, values: Object.fromEntries([...new Set(OATH[enemy.oathRole].cycle)].map(key => [key, OATH.attacks[key].power])), survivorMultiplier: OATH.survivorMultiplier } : {}), melee: enemy.melee, ranged: enemy.cast, armor: enemy.armor,
     ...(enemy.eliteBossId ? { phases: COLOSSUS.phases.map((phase) => ({
       name: phase.name, multiplier: phase.multiplier, attacks: Object.fromEntries(Object.keys(COLOSSUS.attacks).map((key) =>
         [key, eliteAttackPower({ ...enemy, hp: enemy.maxHp * phase.threshold }, key as keyof typeof COLOSSUS.attacks)])),
@@ -430,6 +433,12 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
         const tally = next.foes[previous.name] ??= { startingHp: previous.hp };
         tally.endingHp = update.hp;
         add(tally, "damageReceived", Math.max(0, -hpDelta));
+        if (hpDelta < 0 && action) {
+          const delivery = cardAttackDelivery(action.card);
+          const invoked = Boolean(next.oathInvocation || battle.enemies.some(unit => unit.oathInvoked));
+          if (delivery === "area") add(tally, invoked ? "areaAfterInvocation" : "areaBeforeInvocation", -hpDelta);
+          if (delivery === "direct" && !invoked) add(tally, "directBeforeInvocation", -hpDelta);
+        }
         add(tally, "healingReceived", Math.max(0, hpDelta));
         if (previous.alive && !update.alive) {
           tally.deathRound = round;

@@ -119,8 +119,12 @@ function Standee({
 }) {
   const enemy = side === "enemy";
   const spotMap = scene === "spire" ? (enemy ? SPIRE_ENEMY_SPOT : SPIRE_ALLY_SPOT) : enemy ? ENEMY_SPOT : ALLY_SPOT;
-  const spot = unit.oathRole ? unit.oathRole === "champion" ? { left: "51%", bottom: "12%", width: "23%", z: 51 }
-    : { left: "76%", bottom: "24%", width: "19%", z: 35 } : spotMap[slot] ?? ALLY_SPOT[1]!;
+  const spot = unit.oathRole ? {
+    left: slot === 1 ? "51%" : unit.oathRole === "champion" ? "72%" : "76%",
+    bottom: slot === 1 ? "12%" : "24%",
+    width: unit.oathRole === "champion" ? "23%" : "19%",
+    z: slot === 1 ? 51 : 35,
+  } : spotMap[slot] ?? ALLY_SPOT[1]!;
   const hp = enemy ? "#e24b4b" : "#3dce6e";
   const glow = flash ? "drop-shadow-[0_0_12px_rgba(212,101,74,0.95)]" : selected ? "drop-shadow-[0_0_12px_rgba(224,177,90,0.95)]" : "";
   const [arriving, setArriving] = useState(true);
@@ -197,6 +201,7 @@ function Standee({
   const width = Number.parseFloat(spot.width) * 1.2;
   const heightLimit = ((unit.oathRole ? 87 : 96) - Number.parseFloat(spot.bottom)) * 0.75;
   const style = {
+    ...(unit.oathRole && slot === 2 ? { "--oath-intercept-x": "-65%" } : {}),
     left: spot.left,
     bottom: spot.bottom,
     width: `min(${width}cqw, ${heightLimit}cqh)`,
@@ -237,6 +242,11 @@ function Chip({
 }) {
   const enemy = side === "enemy";
   const effects = effectsFor(unit, company);
+  const restoration = [
+    ...company.flatMap(ally => (ally.mendEchoes ?? []).filter(echo => echo.targetId === unit.id)
+      .map(echo => `Mend: up to ${echo.amount} HP per turn ×${echo.left}`)),
+    ...(unit.tobyEchoes ?? []).map(echo => `Old Toby: up to ${echo.amount} MP per turn ×${echo.left}`),
+  ].join(" · ");
   const body = (
     <>
       <span className={`absolute -left-1 -top-1 z-10 grid size-4 place-items-center rounded-full font-display text-[10px] text-white ${enemy ? "bg-red-900" : "bg-emerald-900"} ring-1 ring-white/50`}>
@@ -246,7 +256,7 @@ function Chip({
       {unit.badge ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-primary">{unit.badge}</p> : null}
       {unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
       {unit.guardLabel && <p className="text-center text-[9px] font-bold text-sky-200" title={`Protected by ${unit.guardBy}`} aria-label={`${unit.guardLabel}. Protected by ${unit.guardBy}`}>{unit.guardLabel}</p>}
-      {effects ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
+      {effects ? <p title={restoration || undefined} className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
     </>
   );
   const frame = `relative w-14 shrink-0 rounded-md border px-1 py-1 ${enemy ? "border-red-800/70 bg-red-950/35" : "border-emerald-800/70 bg-emerald-950/35"} ${marked ? "ever-mark" : ""} ${selected ? "ring-1 ring-primary" : ""}`;
@@ -491,11 +501,12 @@ export function Formation({
 
 
 function OathProjectile({ event, allies, enemies, beat }: { event: CombatEvent; allies: FormationUnit[]; enemies: FormationUnit[]; beat?: number }) {
+  const oathPoint = (id?: string) => enemies.find(unit => unit.id === id)?.slot === 1 ? [61, 60] : [83, 48];
   if (event.guardApplication) {
     const point = (id?: string) => {
       const hero = allies.find(unit => unit.id === id);
       const spot = hero && ALLY_SPOT[hero.slot];
-      return spot ? `${parseFloat(spot.left) + 6},${68 - parseFloat(spot.bottom)}` : enemies.find(unit => unit.id === id)?.oathRole === "lich" ? "83,52" : "61,60";
+      return spot ? `${parseFloat(spot.left) + 6},${68 - parseFloat(spot.bottom)}` : oathPoint(id).join(",");
     };
     return <svg key={`guard-${beat ?? event.sourceId}`} className="oath-projectile" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <path d={`M${point(event.sourceId)} Q54,24 ${point(event.targetId)}`} fill="none" stroke="#bdedff" strokeWidth="1.5"
@@ -507,8 +518,8 @@ function OathProjectile({ event, allies, enemies, beat }: { event: CombatEvent; 
   const target = allies.find((unit) => unit.id === event.targetId);
   if (!target && kind !== "restoration") return null;
   const spot = target && ALLY_SPOT[target.slot];
-  const to = spot ? [parseFloat(spot.left) + 6, 68 - parseFloat(spot.bottom)] : [61, 59];
-  const lich = [81, 43];
+  const to = spot ? [parseFloat(spot.left) + 6, 68 - parseFloat(spot.bottom)] : oathPoint(event.targetId);
+  const lich = oathPoint(enemies.find(unit => unit.oathRole === "lich")?.id);
   const [fromPoint, toPoint] = kind === "siphon" ? [to, lich] : [lich, to];
   const color = kind === "restoration" ? "#79fca2" : kind === "siphon" ? "#81a5ff" : "#d389ff";
   return <svg key={`${beat}-${kind}-${event.targetId}-${event.kind}`} className="oath-projectile" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

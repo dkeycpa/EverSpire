@@ -24,7 +24,7 @@
 @keyframes oath-strike { 32% { transform:translateX(-18%) rotate(-8deg); } }
 @keyframes oath-sweep { 45% { transform:translate(-21%,-5%) rotate(-15deg); } }
 @keyframes oath-execution { 25% { transform:translate(7%,-9%) rotate(13deg); } 52% { transform:translateX(-28%) rotate(-15deg); } }
-@keyframes oath-intercept { 44% { transform:translateX(37%) scale(1.1); filter:brightness(1.32); } }
+@keyframes oath-intercept { 44% { transform:translateX(var(--oath-intercept-x,37%)) scale(1.1); filter:brightness(1.32); } }
 @keyframes oath-cast { 45% { transform:translateY(-9%); filter:brightness(1.6); } }
 @keyframes oath-transition { 40% { transform:scale(1.12); filter:brightness(1.7); } }
 @keyframes oath-hit { 30% { transform:translateX(9%) rotate(5deg); filter:brightness(1.45); } }

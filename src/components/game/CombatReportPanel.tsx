@@ -147,6 +147,7 @@ function Progression({ report }: { report: CombatReport }) {
       </svg>
       <figcaption className="text-xs"><span className="text-emerald-300">Company HP</span> · <span className="text-blue-300">Company MP</span> · <span className="text-primary">Boss HP</span> · opening to round {maxRound}</figcaption>
     </figure>}
+    {report.oathScheduledRound && <p className="text-sm text-muted">Invocation scheduled for the end of round {report.oathScheduledRound} if both enemies survive.</p>}
     {report.name === OATH.name && <p className="text-sm text-sky-200">{report.oathInvocation
       ? `Eternal Oath invoked in round ${report.oathInvocation.round} (${report.oathInvocation.trigger}) · Lich ${report.oathInvocation.lichHp} HP · Champion ${report.oathInvocation.championHp} HP`
       : report.foes[OATH.lich.name]?.deathRound ? "The Lich fell before invocation." : "The Eternal Oath has not been invoked."}</p>}

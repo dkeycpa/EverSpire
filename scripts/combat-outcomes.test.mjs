@@ -144,11 +144,11 @@ test("Frailty applies to exceptional direct healing, while caps and Mend echoes 
   const heal = round.events.find(event => event.healingOutcome);
   assert.equal(heal.amount, 210);
   assert.deepEqual(heal.healingOutcome, { tier: "legendary", ordinaryPotential: 75, totalPotential: 300, ordinary: 75, additional: 135 });
-  assert.equal(round.allies[0].mendEchoes[0].amount, 75);
+  assert.equal(round.allies[0].mendEchoes[0].amount, 38);
   assert.equal(round.plays.length, 1);
   const next = simulateRound([{ ...round.allies[0], hp: 700 }], [foe()], [], {}, {}, 1, 2);
   assert.ok(!next.events.some(event => event.healingOutcome));
-  assert.equal(next.events.find(event => event.kind === "heal")?.amount, 75);
+  assert.equal(next.events.find(event => event.kind === "heal")?.amount, 38);
   for (const kind of ["melee", "block"]) {
     const p = fighter("paladin", { blockPower: 100 });
     const result = rolls(kind === "melee" ? [0.5, 0, 0.5, 0.178] : [0.5, 0.178], () => play(p, kind));
@@ -158,6 +158,24 @@ test("Frailty applies to exceptional direct healing, while caps and Mend echoes 
     assert.equal(result.plays.length, 1);
     if (kind === "block") assert.equal(event.amount, 100);
   }
+});
+
+test("Mend snapshots three equal pre-cap installments through a save round trip", () => {
+  const healer = fighter("cleric", { hp: 999, healPower: 529 });
+  const mend = rolls([0.95], () => play(healer, "mend"));
+  const initial = mend.events.find(event => event.healingOutcome);
+  assert.equal(initial.healingOutcome.ordinaryPotential, 529);
+  assert.equal(initial.amount, 1);
+  assert.equal(mend.allies[0].mendEchoes[0].amount, 265);
+  let restored = JSON.parse(JSON.stringify(mend.allies));
+  for (let round = 2; round <= 4; round++) {
+    restored[0].hp = 500;
+    const tick = simulateRound(restored, [foe()], [], {}, {}, 1, round);
+    assert.equal(tick.events.find(event => event.kind === "heal").amount, 265);
+    assert.ok(!tick.events.some(event => event.healingOutcome));
+    restored = tick.allies;
+  }
+  assert.equal(restored[0].mendEchoes.length, 0);
 });
 
 test("linked blood healing, transfers, revival and automatic Graft keep their existing calculations", () => {

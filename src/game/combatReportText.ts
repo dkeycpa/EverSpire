@@ -56,6 +56,8 @@ export const LABELS: Record<string, string> = {
   guardHpHit: "HP lost to redirected attacks", guardArmor: "Armor prevention on redirected attacks",
   guardBarrier: "Barrier absorption on redirected attacks", guardRedirectedAway: "Attacks redirected away",
   guardIntended: "Attempted damage originally aimed here", guardAreaDamage: "Area HP damage while protected",
+  directBeforeInvocation: "Direct HP damage before invocation", areaBeforeInvocation: "Area HP damage before invocation",
+  areaAfterInvocation: "Area HP damage after invocation",
   overkill: "Overkill", expected: "Expected exceptional outcomes", tonicsUsed: "Between-encounter tonics",
 };
 
@@ -67,6 +69,7 @@ export function reportText(report: CombatReport): string {
     `EverSpire Combat Report — ${report.name}`,
     `${report.mode}${report.ascension ? ` ${report.ascension}` : ""} | ${report.outcome} | ${report.rounds} recorded rounds | ${report.encounters} recorded encounters`,
     ...(report.partial ? ["Partial report. Advanced measurement began during an existing run."] : []),
+    ...(report.oathScheduledRound ? [`Eternal Oath scheduled for the end of round ${report.oathScheduledRound} if both enemies survive.`] : []),
     ...(report.oathInvocation ? [`Eternal Oath invoked in round ${report.oathInvocation.round} (${report.oathInvocation.trigger}) · Lich HP ${report.oathInvocation.lichHp} · Champion HP ${report.oathInvocation.championHp}`]
       : report.name === "The Lich and His Champion" ? [report.foes["The Lich"]?.deathRound ? "The Lich fell before invocation." : "The Eternal Oath was not invoked."] : []),
     ...(report.oathFirstDefeat ? [`First defeat: ${report.oathFirstDefeat.enemies.join(" and ")} · Round ${report.oathFirstDefeat.round}`,

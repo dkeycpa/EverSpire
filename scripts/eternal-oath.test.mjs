@@ -33,7 +33,7 @@ test("Bandit Standard victory unlocks only this encounter and starts two fixed e
   const withHistory = { ...profile, fightRecords: [record] };
   assert.equal(oathUnlocked(withHistory), true);
   assert.equal(colossusUnlocked(withHistory), false);
-  assert.deepEqual(makeOathEnemies().map(unit => [unit.slot, unit.hp, unit.mana, unit.armor, unit.recovery]), [[1, 12000, 0, 0, 0], [2, 8000, 0, 0, 0]]);
+  assert.deepEqual(makeOathEnemies().map(unit => [unit.slot, unit.hp, unit.mana, unit.armor, unit.recovery]), [[2, 14000, 0, 0, 0], [1, 6000, 0, 0, 0]]);
 });
 
 test("scheduled actions are independent and area attacks target distinct fighters", () => {
@@ -74,7 +74,7 @@ function guardedEnemies() {
 test("opening attacks hit the Lich, and all direct delivery redirects exactly once after invocation", () => {
   for (const [actor, kind] of [["warrior", "melee"], ["rogue", "backstab"], ["warrior", "grappling"], ["wizard", "ranged"], ["necromancer", "take-blood"]]) {
     for (const active of [false, true]) {
-      const result = run(allies(), active ? guardedEnemies() : makeOathEnemies(), [[actor, kind]], { [actor]: "oath-lich" });
+      const result = run(allies(), active ? guardedEnemies() : makeOathEnemies(), [[actor, kind]], kind === "melee" ? {} : { [actor]: "oath-lich" });
       const attack = result.events.filter(event => event.sourceId === actor && event.damageOutcome);
       assert.equal(attack.length, 1);
       assert.equal(attack[0].targetId, active ? "oath-champion" : "oath-lich");
@@ -85,12 +85,12 @@ test("opening attacks hit the Lich, and all direct delivery redirects exactly on
     }
   }
   const area = run(allies(), guardedEnemies(), [["wizard", "scorching-wave"]]);
-  assert.deepEqual(area.events.filter(event => event.sourceId === "wizard" && event.damageOutcome).map(event => event.targetId), ["oath-champion", "oath-lich"]);
+  assert.deepEqual(area.events.filter(event => event.sourceId === "wizard" && event.damageOutcome).map(event => event.targetId), ["oath-lich", "oath-champion"]);
   assert.ok(!area.events.some(event => event.guardRedirect));
   assert.ok(area.events.some(event => event.guardAreaDamage > 0));
 });
 
-test("health and scheduled invocation resolve after complete actions without resetting rotations", () => {
+test("round 10 invokes after ordinary actions, while crossing half HP never invokes early", () => {
   const opening = makeOathEnemies();
   assert.equal(oathPhase(opening), "The Unprotected Lich");
   assert.ok(!run(allies(), opening, [], {}, 9).events.some(event => event.oathInvocation));
@@ -101,12 +101,30 @@ test("health and scheduled invocation resolve after complete actions without res
   const another = run(allies(), scheduled.enemies, [["wizard", "ranged"]], { wizard: "oath-lich" }, 15);
   assert.ok(!another.events.some(event => event.oathInvocation));
   assert.equal(another.events.find(event => event.guardRedirect).targetId, "oath-champion");
-  opening[1].hp = 4010;
+  opening[1].hp = 3010;
   const threshold = run(allies(), opening, [["wizard", "scorching-wave"], ["necromancer", "take-blood"]], { necromancer: "oath-lich" });
-  const index = threshold.events.findIndex(event => event.oathInvocation);
-  assert.equal(threshold.events[index].oathInvocation.trigger, "health");
-  assert.equal(threshold.events.slice(0, index).filter(event => event.sourceId === "wizard" && event.damageOutcome).length, 2);
-  assert.equal(threshold.events.find(event => event.sourceId === "necromancer" && event.guardRedirect).targetId, "oath-champion");
+  assert.ok(threshold.enemies[1].hp < 3000);
+  assert.ok(!threshold.events.some(event => event.oathInvocation || event.guardRedirect));
+  const wave = threshold.events.filter(event => event.sourceId === "wizard" && event.damageOutcome);
+  assert.equal(wave.length, 2);
+  assert.equal(wave[0].targetId, "oath-lich");
+  const hpBeforeWave = opening[1].hp;
+  assert.ok(wave[0].amount > wave[1].amount, `Lich opened at ${hpBeforeWave} HP`);
+});
+
+test("opening and guarded damage are reported separately in the reversed formation", () => {
+  const initial = { eliteBossId: OATH.id, round: 10, enemies: makeOathEnemies(), allies: allies() };
+  let report = beginReportBattle(createCombatReport(OATH.name, "Elite Boss"), initial, company(), startingDeck(), OATH.name);
+  assert.equal(report.oathScheduledRound, 10);
+  assert.deepEqual(report.enemyConfig[0].enemies.map(enemy => [enemy.slot, enemy.hp]), [[2, 14000], [1, 6000]]);
+  const opening = run(initial.allies, initial.enemies, [["warrior", "melee"], ["wizard", "scorching-wave"]], {}, 10);
+  report = foldCombatReport(report, initial, opening);
+  assert.ok(report.foes[OATH.lich.name].directBeforeInvocation > 0);
+  assert.ok(report.foes[OATH.lich.name].areaBeforeInvocation > report.foes[OATH.champion.name].areaBeforeInvocation);
+  const guarded = { ...initial, round: 11, allies: opening.allies, enemies: opening.enemies };
+  report = foldCombatReport(report, guarded, run(guarded.allies, guarded.enemies, [["wizard", "scorching-wave"]], {}, 11));
+  assert.ok(report.foes[OATH.lich.name].areaAfterInvocation > 0);
+  assert.match(reportText(report), /Direct HP damage before invocation/);
 });
 
 test("Siphon uses current maximum mana with nearest rounding; Restoration caps and never revives", () => {
@@ -140,7 +158,13 @@ test("single deaths transition once and dual death in one wave remains a single 
   assert.equal(hits(championFirst, "Shadow Bolt")[0].amount, 182);
   const other = makeOathEnemies();
   other[1].hp = 1;
-  const lichFirst = run(allies(), other, [["wizard", "ranged"]], { wizard: "oath-lich" });
+  const lichFirst = run(allies(), other, [["wizard", "ranged"]], { wizard: "oath-lich" }, 10);
+  assert.ok(!lichFirst.events.some(event => event.oathInvocation));
+  const noChampion = makeOathEnemies();
+  noChampion[0].hp = 1;
+  const earlyChampion = run(allies(), noChampion, [["wizard", "ranged"]], { wizard: "oath-champion" }, 10);
+  assert.equal(oathPhase(earlyChampion.enemies), "Unbound Sorcery");
+  assert.ok(!earlyChampion.events.some(event => event.oathInvocation));
   assert.equal(oathPhase(lichFirst.enemies), "The Broken Oath");
   assert.equal(hits(lichFirst, "Graveblade")[0].amount, 293);
   assert.equal(oathPower("execution", lichFirst.enemies), 488);
@@ -193,6 +217,21 @@ test("checkpoints preserve both counters, all phases and one-time independent ou
       assert.deepEqual(store().battle.enemies, enemies);
       assert.ok(readEliteBattle(store().battle));
     }
+    const legacyEnemies = opening.enemies.map((unit) => ({
+      ...unit, slot: unit.oathRole === "lich" ? 2 : 1,
+      hp: unit.oathRole === "lich" ? 4321 : 8765,
+      maxHp: unit.oathRole === "lich" ? 8000 : 12000,
+    }));
+    const echoes = opening.allies.map((unit, index) => index ? unit : {
+      ...unit, mendEchoes: [{ targetId: unit.id, amount: 528, left: 2 }],
+      tobyEchoes: [{ amount: 72, left: 2 }],
+    });
+    useGame.setState({ battle: { ...opening, enemies: legacyEnemies, allies: echoes } });
+    assert.equal(store().importSave(serializeSave(store().profiles, profile.id, false, "bandit")), null);
+    store().openProfile(profile.id);
+    assert.deepEqual(store().battle.enemies, legacyEnemies);
+    assert.deepEqual(store().battle.allies[0].mendEchoes, echoes[0].mendEchoes);
+    assert.deepEqual(store().battle.allies[0].tobyEchoes, echoes[0].tobyEchoes);
     useGame.setState({ battle: { ...opening, enemies: opening.enemies.map(fallen), confirmEnd: true } });
     store().commit();
     store().skip();

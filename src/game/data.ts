@@ -311,7 +311,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     defaultName: "Anwen",
     role: "Healer",
     blurb: "Block and heal can be given. Heals tick more than once.",
-    special: "Mend heals its target now and at the start of the next three turns. Block can be directed to another fighter.",
+    special: "Mend heals its target now and again at reduced strength at the start of the next three turns. Block can be directed to another fighter.",
     signature: ["agility", "charisma"],
     mult: { stamina: 45, fortitude: 2, strength: 4, dexterity: 6, agility: 8, wisdom: 5, focus: 2, charisma: 20, intelligence: 50 },
   },
@@ -321,7 +321,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     defaultName: "Tumo",
     role: "Healer",
     blurb: "Block and heal can be given. Heals tick more than once.",
-    special: "Mend heals its target now and at the start of the next three turns. Block can be directed to another fighter.",
+    special: "Mend heals its target now and again at reduced strength at the start of the next three turns. Block can be directed to another fighter.",
     signature: ["agility", "charisma"],
     mult: { stamina: 45, fortitude: 2, strength: 5, dexterity: 6, agility: 6, wisdom: 6, focus: 2, charisma: 15, intelligence: 55 },
   },
@@ -492,7 +492,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   mend: {
     name: "Mend",
-    rule: "A Cleric or Shaman may aim it at any living fighter, including themself; it starts on the fighter nearest the enemy. Other classes mend the most wounded ally. Uses Charisma and spends 50 mana. A healer's mend returns to that same fighter at the start of the next three turns. If that fighter falls, the remaining ticks are lost. Playing Mend removes 10 Rot per effective card level.",
+    rule: `A Cleric or Shaman may aim it at any living fighter, including themself; it starts on the fighter nearest the enemy. Other classes mend the most wounded ally. Uses Charisma and spends 50 mana. A healer's Mend restores ${FIGHTER_BALANCE.mendRecurringMultiplier * 100}% of the ordinary heal at the start of each of the next three turns. If that fighter falls, the remaining ticks are lost. Playing Mend removes 10 Rot per effective card level.`,
   },
   taunt: {
     name: "Taunt",
@@ -520,7 +520,7 @@ export const CARD_INFO: Record<CardKind, { name: string; rule: string }> = {
   },
   "old-toby": {
     name: "Old Toby",
-    rule: `Costs no mana. Restores ${OLD_TOBY_REGEN_MULT}× the user’s underlying mana recovery. A Wizard or Necromancer can target an ally and provides ${OLD_TOBY_FOLLOWUP_TURNS} additional installments at the start of the following turns. Fixed at Rank 1.`,
+    rule: `Costs no mana. Restores ${OLD_TOBY_REGEN_MULT}× the user’s underlying mana recovery. A Wizard or Necromancer can target an ally and provides ${OLD_TOBY_FOLLOWUP_TURNS} additional installments at the start of the following turns, each restoring ${FIGHTER_BALANCE.oldTobyRecurringMultiplier * 100}% of the immediate amount. Fixed at Rank 1.`,
   },
   "scorching-wave": {
     name: "Scorching Wave",
@@ -640,7 +640,7 @@ export const SHOP = [
     id: "mend",
     name: "Mend",
     cost: 100,
-    detail: "Add a Mend. It spends 50 mana. Cleric and Shaman mend that ally again for three turns.",
+    detail: CARD_INFO.mend.rule,
   },
   {
     id: "taunt",
@@ -952,6 +952,10 @@ export function directMendPower(unit: Combatant, rank: number): number {
   return scaledEffect(unit.healPower, rank);
 }
 
+export function recurringMendPower(unit: Combatant, rank: number, healingFactor: number): number {
+  return scaleCombatValue(directMendPower(unit, rank), healingFactor * FIGHTER_BALANCE.mendRecurringMultiplier);
+}
+
 export function naturalFighterRecovery(maximum: number, pool: "hp" | "mana"): number {
   return Math.floor(maximum / (pool === "hp" ? FIGHTER_BALANCE.naturalHpDivisor : FIGHTER_BALANCE.naturalMpDivisor));
 }
@@ -976,8 +980,10 @@ export function windManaRestoration(unit: Combatant): number {
 }
 
 export function oldTobyRecovery(unit: Combatant) {
+  const installment = activeManaInstallment(unit, OLD_TOBY_REGEN_MULT);
   return {
-    installment: activeManaInstallment(unit, OLD_TOBY_REGEN_MULT),
+    installment,
+    recurring: scaleCombatValue(installment, FIGHTER_BALANCE.oldTobyRecurringMultiplier),
     followups: isCaster(unit.classId) ? OLD_TOBY_FOLLOWUP_TURNS : 0,
   };
 }
@@ -1036,8 +1042,8 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
   if (kind === "root") return isCaster(unit.classId) || isHealer(unit.classId) ? "Entangle chosen foe · no movement or melee this turn" : "Only a Caster or Healer";
   if (kind === "mend") {
     if (unit.healPower <= 0) return "No heal";
-    const linger = isHealer(unit.classId) ? " · returns 3 turns" : "";
-    return `Heal ${scaleCombatValue(directMendPower(unit, level), healingFactor)} · Mana ${scaledMana(MANA_COST.mend, level)}${linger}`;
+    const linger = isHealer(unit.classId) ? `, then ${recurringMendPower(unit, level, healingFactor)} HP per turn ×3` : "";
+    return `Heal ${scaleCombatValue(directMendPower(unit, level), healingFactor)} HP now${linger} · Mana ${scaledMana(MANA_COST.mend, level)}`;
   }
   if (kind === "melee") {
     const damage = cardDamagePower(unit, "melee", level);
@@ -1065,8 +1071,8 @@ export function cardPreview(unit: Combatant, kind: CardKind, rank = 1, ascension
     return tick > 0 ? `Mana ${mana} · +${tick} now, then 3 turns · ranged +${WIND_DAMAGE_BONUS * 100}%` : "No mana";
   }
   if (kind === "old-toby") {
-    const { installment, followups } = oldTobyRecovery(unit);
-    return followups ? `Restore ${installment} MP now and for the next ${followups} turns · May target an ally · No mana cost`
+    const { installment, recurring, followups } = oldTobyRecovery(unit);
+    return followups ? `Restore ${installment} MP now, then ${recurring} MP per turn ×${followups} · May target an ally · No mana cost`
       : `Restore ${installment} MP · No mana cost`;
   }
   if (kind === "scorching-wave") {
