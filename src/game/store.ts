@@ -1,5 +1,4 @@
 import { canAllocatePoint, editTrainingDraft, validateTrainingDraft, type TrainingDraft } from "./training";
-import { incompleteAssignment } from "./manualTarget";
 import { activeBodyguard, signatureUnlocked, BODYGUARD, canGuard } from "./bodyguard";
 import { OATH, makeOathEnemies, oathUnlocked } from "./eternalOath";
 import { FIGHTER_BALANCE } from "./fighterBalance";
@@ -1953,10 +1952,6 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       if (!battle.hand.some((card) => card.uid === uid && isPlayableCard(card.kind)) || Object.values(battle.assignments).includes(uid)) return;
-      if (incompleteAssignment(battle)) {
-        set({ notice: "Choose the pending target or cancel the assignment first." });
-        return;
-      }
       set({ battle: { ...battle, selectedUid: battle.selectedUid === uid ? null : uid } });
     },
 
@@ -2003,9 +1998,39 @@ export const useGame = create<GameState>((set, get) => {
         set({ notice: `Desperation allows ${limit} card plays this hand.` });
         return;
       }
-      delete wards[fighterId];
+      if (card?.kind === "block" && isHealer(ally.classId)) {
+        const lead = [...battle.allies].filter((unit) => unit.alive).sort((a, b) => a.slot - b.slot)[0];
+        if (lead) wards[fighterId] = lead.id;
+        else delete wards[fighterId];
+      } else if (card && isBarrier(card.kind) && canWard(ally.classId)) wards[fighterId] = fighterId;
+      else delete wards[fighterId];
       delete aims[fighterId];
-      delete gifts[fighterId];
+      if (card?.kind === "give-blood" && ally.classId === "necromancer") {
+        const other = battle.allies
+          .filter((unit) => unit.alive && unit.id !== ally.id)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
+        if (other) gifts[fighterId] = other.id;
+        else delete gifts[fighterId];
+      } else if (card?.kind === "resurrect" && (ally.classId === "cleric" || ally.classId === "shamon")) {
+        const fallen = battle.allies.filter((unit) => !unit.alive).sort((a, b) => a.slot - b.slot)[0];
+        if (fallen) gifts[fighterId] = fallen.id;
+        else delete gifts[fighterId];
+      } else if (card?.kind === "resurrect" && ally.classId === "necromancer") {
+        const raisedIds = new Set(battle.allies.map((unit) => unit.raisedFromId).filter((id): id is string => Boolean(id)));
+        const occupied = new Set(battle.allies.filter((unit) => unit.alive).map((unit) => unit.slot));
+        const hasSpace = [5, 6, 7].some((slot) => !occupied.has(slot));
+        const fallen = battle.enemies.filter((unit) => !unit.alive && unit.ai !== "boss" && unit.bandit?.tier !== "boss" && unit.goblin?.tier !== "boss" && unit.undead?.tier !== "boss" && !raisedIds.has(unit.id)).sort((a, b) => a.slot - b.slot)[0];
+        if (fallen && hasSpace) gifts[fighterId] = fallen.id;
+        else delete gifts[fighterId];
+      } else if (card?.kind === "old-toby" && (ally.classId === "wizard" || ally.classId === "necromancer")) {
+        gifts[fighterId] = fighterId;
+      } else if (card?.kind === "mend" && isHealer(ally.classId)) {
+        const wounded = [...battle.allies]
+          .filter((unit) => unit.alive)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
+        if (wounded) gifts[fighterId] = wounded.id;
+        else delete gifts[fighterId];
+      } else delete gifts[fighterId];
       set({ notice: null, battle: { ...battle, assignments, wards, aims, gifts, selectedUid: null, confirmEnd: false } });
       assignCard();
     },
@@ -2037,8 +2062,8 @@ export const useGame = create<GameState>((set, get) => {
       if (!card || (!oathMelee && !grappling && !enfeeble && !root && (!directStrike || !canAim(actor.classId)))) return;
       if (aim !== "auto" && aim !== "closest" && !battle.enemies.some((unit) => unit.id === aim && unit.alive)) return;
       const aims = { ...(battle.aims ?? {}) };
-      if (aim === "auto" || aim === "closest") return;
-      aims[actorId] = aim;
+      if (aim === "auto") delete aims[actorId];
+      else aims[actorId] = aim;
       set({ battle: { ...battle, aims, confirmEnd: false } });
     },
 
@@ -2158,11 +2183,6 @@ export const useGame = create<GameState>((set, get) => {
     commit: () => {
       const battle = get().battle;
       if (!battle || battle.phase !== "assign") return;
-      const incomplete = incompleteAssignment(battle);
-      if (incomplete) {
-        set({ notice: `Choose ${incomplete.name}'s target or cancel the pending assignment.` });
-        return;
-      }
       for (const actor of battle.allies) {
         if (battle.hand.find(card => card.uid === battle.assignments[actor.id])?.kind !== "bodyguard") continue;
         const target = battle.allies.find(unit => unit.id === battle.gifts?.[actor.id]);

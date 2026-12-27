@@ -21,7 +21,7 @@ const run = (allies, enemies, round, plays = [], aims = {}, gifts = {}) =>
 const knockout = unit => { unit.hp = 0; unit.alive = false; };
 const replay = value => JSON.parse(JSON.stringify(value));
 
-test("manual assignments need an explicit target and can be canceled without spending resources", () => {
+test("manual assignments retain default targets and can be revised without spending resources", () => {
   const allies = party(), enemies = makeOathEnemies();
   useGame.setState({ battle: { phase: "assign", allies, enemies, round: 1, selectedUid: null, assignments: {}, hand: [card("ranged"), card("melee")] } });
   const store = () => useGame.getState();
@@ -33,10 +33,12 @@ test("manual assignments need an explicit target and can be canceled without spe
   assert.deepEqual(store().battle.aims, {});
   store().setAim("wizard", "bogus");
   store().commit();
-  assert.match(store().notice, /target/);
+  assert.equal(store().battle.confirmEnd, true, "the standard resolve confirmation accepts automatic aim");
   assert.equal(store().battle.allies[2].mana, 600);
   store().setAim("wizard", "oath-lich");
   assert.equal(store().battle.aims.wizard, "oath-lich");
+  store().setAim("wizard", "auto");
+  assert.equal(store().battle.aims.wizard, undefined);
   store().clearAssign("wizard");
   store().selectCard("melee");
   store().assignTo("warrior");
@@ -48,6 +50,49 @@ test("manual assignments need an explicit target and can be canceled without spe
   store().assignTo("wizard");
   assert.match(store().notice, /Not enough mana/);
   assert.equal(store().battle.assignments.wizard, undefined);
+});
+
+test("original ally targeting defaults and overrides work without selecting another card", () => {
+  for (const ascensionLevel of [undefined, 1]) {
+    const allies = party(), enemies = makeOathEnemies();
+    allies[1].hp = 1000;
+    allies[3].hp = 3000;
+    useGame.setState({ battle: { phase: "assign", allies, enemies, round: 1,
+      ascensionLevel, selectedUid: null, assignments: {}, hand: ["block", "mend", "old-toby", "bodyguard"].map(card) } });
+    const store = () => useGame.getState();
+    store().selectCard("block");
+    store().assignTo("cleric");
+    assert.equal(store().battle.wards.cleric, "warrior");
+    store().setWard("cleric", "wizard");
+    assert.equal(store().battle.wards.cleric, "wizard");
+    store().selectCard("mend");
+    store().assignTo("cleric");
+    assert.equal(store().battle.gifts.cleric, "rogue");
+    store().setMend("cleric", "warrior");
+    assert.equal(store().battle.gifts.cleric, "warrior");
+    store().selectCard("old-toby");
+    store().assignTo("wizard");
+    assert.equal(store().battle.gifts.wizard, "wizard");
+    store().setToby("wizard", "rogue");
+    assert.equal(store().battle.gifts.wizard, "rogue");
+    assert.equal(store().battle.selectedUid, null);
+    store().selectCard("bodyguard");
+    store().assignTo("warrior");
+    store().commit();
+    assert.match(store().notice, /valid Bodyguard recipient/);
+    store().setGift("warrior", "rogue");
+    assert.equal(store().battle.gifts.warrior, "rogue");
+    assert.equal(store().battle.selectedUid, null);
+  }
+});
+
+test("front melee and class-based ranged defaults work in the combat resolver", () => {
+  const enemies = makeOathEnemies();
+  const result = run(party(), enemies, 1, [["warrior", "melee"], ["rogue", "ranged"], ["wizard", "ranged"]]);
+  const hit = fighterId => result.events.find(event => event.sourceId === fighterId && event.damageOutcome)?.targetId;
+  assert.equal(hit("warrior"), "oath-lich");
+  assert.equal(hit("rogue"), "oath-lich");
+  assert.equal(hit("wizard"), "oath-champion");
 });
 
 test("Champion begins a fresh survivor rotation, keeps a marked fighter across a save, and Guard can intercept", () => {

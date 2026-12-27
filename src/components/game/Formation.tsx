@@ -34,8 +34,6 @@ export type FormationUnit = Combatant & {
   damagePops?: { id: number; values: CombatPop[] };
   oathPose?: OathPose;
   vengeanceMark?: boolean;
-  eligibleActor?: boolean;
-  eligibleTarget?: boolean;
   defenseForm?: string;
   guardLabel?: string;
   guardBy?: string;
@@ -218,9 +216,9 @@ function Standee({
       {onClick ? (
         <button
           type="button"
-          className={`absolute z-30 m-0 block appearance-none ${unit.eligibleActor || unit.eligibleTarget ? "rounded-lg outline outline-1 outline-sky-200/80" : ""} border-0 bg-transparent p-0 text-left leading-none ${!enemy && slot === 1 ? "-left-[18%] -right-[18%] -top-[8%] -bottom-[8%]" : "inset-0"}`}
+          className={`absolute z-30 m-0 block appearance-none border-0 bg-transparent p-0 text-left leading-none ${!enemy && slot === 1 ? "-left-[18%] -right-[18%] -top-[8%] -bottom-[8%]" : "inset-0"}`}
           onClick={onClick}
-          aria-label={`${unit.name}, slot ${slot}${enemy ? ", enemy" : ", hero"}${unit.eligibleActor ? ", eligible to play" : unit.eligibleTarget ? ", eligible target" : ""}`}
+          aria-label={`${unit.name}, slot ${slot}${enemy ? ", enemy" : ", hero"}`}
           aria-pressed={selected || marked}
         />
       ) : null}

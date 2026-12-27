@@ -1,5 +1,4 @@
 import { rangedDamageType } from "@/game/damageTypes";
-import { incompleteAssignment, manualTarget } from "@/game/manualTarget";
 import { activeBodyguard, BODYGUARD, cardAttackDelivery } from "@/game/bodyguard";
 import { OATH, oathAttack, oathDefense, oathPhase } from "@/game/eternalOath";
 import { FIGHTER_BALANCE } from "@/game/fighterBalance";
@@ -11,10 +10,10 @@ import { CombatRelics } from "./RelicSymbols";
 import { ASCENSION_CHALLENGES, ASCENSION_LABEL } from "@/game/ascension";
 import { ASCENSION_RULES, ascensionModifiers } from "@/game/ascensionModifiers";
 import { useEffect, useRef, useState } from "react";
-import { aimedFoe, cardUsableBy, cardManaCost, canWard, CARD_INFO, CARD_RANK_RULE, cardBarrierPower, cardPreview, combatCardRank, foeLine, isCaster, isHealer, isPlayableCard, potionName, ROOM_NAMES } from "@/game/data";
+import { aimedFoe, canAim, canWard, CARD_INFO, CARD_RANK_RULE, cardBarrierPower, cardPreview, combatCardRank, foeLine, huntsStrongest, isBarrier, isCaster, isHealer, isPlayableCard, isTankClass, potionName, ROOM_NAMES } from "@/game/data";
 import { useGame, useProfile } from "@/game/store";
 import { gearById } from "@/game/items";
-import type { BattleState, CardKind, Combatant } from "@/game/types";
+import type { BattleState, CardKind } from "@/game/types";
 import { Formation, type FormationUnit, type CombatPop } from "./Formation";
 import type { FigureAction } from "./Figure";
 import { DeckPiles } from "./PileDialog";
@@ -76,21 +75,50 @@ function collectSteers(battle: BattleState): Steer[] {
   const ordered = [...battle.allies].sort((a, b) => a.slot - b.slot);
   for (const ally of ordered) {
     const card = battle.hand.find((entry) => entry.uid === battle.assignments[ally.id]);
-    if (card && manualTarget(card.kind, ally) === "aim") {
-      const foe = battle.enemies.find(unit => unit.id === battle.aims?.[ally.id] && unit.alive);
+    const oathMelee = battle.eliteBossId === OATH.id && (card?.kind === "melee" || card?.kind === "backstab");
+    if (card && (oathMelee || (card.kind === "ranged" || card.kind === "take-blood") && canAim(ally.classId) || card.kind === "grappling" && isTankClass(ally.classId) || card.kind === "enfeeble" && ally.classId === "shamon" || card.kind === "root" && (isCaster(ally.classId) || isHealer(ally.classId)))) {
+      const aim = battle.aims?.[ally.id];
+      const fixedTarget = Boolean(aim && aim !== "auto" && aim !== "closest");
+      const foe = aimedFoe(ally.classId, battle.enemies, oathMelee && !fixedTarget ? "closest" : aim);
       const interceptor = foe && cardAttackDelivery(card.kind) === "direct" && activeBodyguard(foe, battle.enemies, battle.round);
+      const who = foe?.name ?? "no one";
       const ward = foe && oathDefense(foe, battle.round);
       const type = card.kind === "ranged" ? rangedDamageType(ally.classId, Boolean(ally.windEchoes?.length))
-        : card.kind === "take-blood" ? "arcane" : card.kind === "grappling" ? "physical" : undefined;
+        : card.kind === "take-blood" ? "arcane"
+        : oathMelee || card.kind === "grappling" ? "physical" : undefined;
       const resistance = type && ward?.resistances[type];
+      const how =
+        fixedTarget
+          ? `is aimed at ${who}`
+          : card.kind === "grappling"
+            ? `will grapple ${who}`
+            : card.kind === "enfeeble"
+              ? `will weaken ${who}`
+              : card.kind === "root"
+                ? `will root ${who}`
+            : aim === "closest"
+            ? `seeks the closest, ${who}`
+            : `seeks the ${huntsStrongest(ally.classId) ? "strongest" : "weakest"}, ${who}`;
       steers.push({
-        actorId: ally.id, kind: "aim", targetId: foe?.id,
-        hint: interceptor ? `${foe?.name} is protected. ${interceptor.name} will take this attack.`
-          : foe ? `${CARD_INFO[card.kind].name} → ${foe.name}.${resistance ? ` ${ward?.name} resists ${resistance * 100}% of this attack.` : ""}`
-          : "Select a living enemy.",
+        actorId: ally.id,
+        kind: "aim",
+        targetId: foe?.id,
+        hint:
+          interceptor ? `${who} is protected. ${interceptor.name} will take this attack.`
+          : resistance ? `${ally.name} targets ${who}. ${ward?.name} resists ${resistance * 100}% of this attack. Tap a foe to change it.`
+          : oathMelee ? `${ally.name} targets ${who}. Tap a foe to change it.`
+          : card.kind === "grappling"
+            ? `${ally.name}'s Grappling targets ${who}. Tap a foe to change it. Tap ${ally.name} again to take the card back.`
+            : card.kind === "enfeeble"
+              ? `${ally.name}'s Enfeeble targets ${who}. Tap a foe to change it. Tap ${ally.name} again to take the card back.`
+              : card.kind === "root"
+                ? `${ally.name}'s Root targets ${who}. Tap a foe to change it. Tap ${ally.name} again to take the card back.`
+            : aim && aim !== "auto" && aim !== "closest"
+            ? `${ally.name}'s shot is aimed at ${who}. Tap a foe to move it. Tap ${ally.name} to seek the usual foe again.`
+            : `${ally.name}'s shot ${how}. Tap a foe to move it. Tap ${ally.name} again to take the card back.`,
       });
-    } else if (card?.kind === "block" && canWard(ally.classId)) {
-      const targetId = battle.wards?.[ally.id];
+    } else if (card && isBarrier(card.kind) && canWard(ally.classId)) {
+      const targetId = battle.wards?.[ally.id] ?? ally.id;
       const onSelf = targetId === ally.id;
       steers.push({
         actorId: ally.id,
@@ -137,7 +165,7 @@ function collectSteers(battle: BattleState): Steer[] {
           : `No one has fallen for ${ally.name} to raise.`,
       });
     } else if (card?.kind === "old-toby" && isCaster(ally.classId)) {
-      const targetId = battle.gifts?.[ally.id];
+      const targetId = battle.gifts?.[ally.id] ?? ally.id;
       const onSelf = targetId === ally.id;
       steers.push({
         actorId: ally.id,
@@ -184,7 +212,6 @@ function acceptsAlly(steer: Steer, actorId: string, alive: boolean, id: string):
 
 export function BattleScreen() {
   const battle = useGame((state) => state.battle);
-  const setNotice = useGame(state => state.setNotice);
   const profile = useProfile();
   const activateDealer = useGame((state) => state.activateDealer);
   const advance = useGame((state) => state.advance);
@@ -312,10 +339,6 @@ export function BattleScreen() {
   const lichDefense = lich && oathDefense(lich.oathWardStart === undefined && oathState === "Unbound Sorcery" && assigning ? { ...lich, oathWardStart: battle.round } : lich, battle.round);
   const champion = battle.enemies.find(unit => unit.oathRole === "champion" && unit.alive);
   const vengefulTarget = battle.allies.find(unit => unit.alive && unit.id === champion?.oathMarkedId);
-  const selectedCard = battle.hand.find(card => card.uid === battle.selectedUid);
-  const canPlaySelected = (unit: Combatant) => Boolean(selectedCard && unit.alive && !unit.stunned && !unit.raisedFromId
-    && (selectedCard.kind === "fear" ? unit.fearCardUid === selectedCard.uid : unit.classId && cardUsableBy(selectedCard.kind, unit.classId))
-    && unit.mana >= (cardManaCost(selectedCard.kind, combatCardRank(selectedCard, unit.characterLevel ?? 1, ascensionDeck?.rank)) ?? 0));
   const guardVisual = (unit: FormationUnit) => {
     const protector = activeBodyguard(unit, unit.side === "ally" ? battle.allies : battle.enemies, battle.round);
     return {
@@ -379,11 +402,10 @@ export function BattleScreen() {
     return { ...unit, badge, tucked, estimate, motion, vengeanceMark };
   });
   const steers = assigning ? collectSteers(battle) : [];
-  const pending = assigning ? incompleteAssignment(battle) : undefined;
-  const active = !battle.selectedUid
-    ? pending ? steers.find(steer => steer.actorId === pending.id && steer.kind !== "sleep")
-      : steers.find(steer => steerKey(steer) === steerId) ?? steers.find(steer => steer.actorId === steerId)
-    : undefined;
+  const active =
+    steerId
+      ? steers.find((steer) => steerKey(steer) === steerId) ?? steers.find((steer) => steer.actorId === steerId)
+      : steers[0];
   const focusedActorId = active?.actorId ?? (steerId ? steerId.split(":", 1)[0] : undefined);
   const focusedActor = battle.allies.find((unit) => unit.id === focusedActorId);
   const focusedCard = battle.hand.find((entry) => entry.uid === battle.assignments[focusedActorId ?? ""]);
@@ -475,12 +497,11 @@ export function BattleScreen() {
       <div className="battle-formation mt-1 flex min-h-0 flex-1 items-center">
         <Formation
           allies={allies.map((unit) => ({
-            ...unit, ...guardVisual(unit), damagePops: popsFor(unit.id), eligibleActor: assigning && canPlaySelected(unit),
-            eligibleTarget: Boolean(pending && active && acceptsAlly(active, active.actorId, unit.alive, unit.id) && !(active.kind === "rite" && focusedActor?.classId === "necromancer")),
+            ...unit, ...guardVisual(unit), damagePops: popsFor(unit.id),
             agonyTarget: playbackEvent?.agony?.kind === "target" && playbackEvent.targetId === unit.id ? battle.cursor : undefined,
           }))}
           enemies={battle.enemies.filter((unit) => !battle.allies.some((ally) => ally.raisedFromId === unit.id)).map((unit) => {
-            return { ...unit, ...guardVisual(unit), eligibleTarget: Boolean(pending && (active?.kind === "aim" && unit.alive || active?.kind === "rite" && focusedActor?.classId === "necromancer" && !unit.alive && unit.ai !== "boss")), defenseForm: unit.oathRole === "lich" ? lichDefense?.name : undefined, oathPose: unit.oathRole ? {
+            return { ...unit, ...guardVisual(unit), defenseForm: unit.oathRole === "lich" ? lichDefense?.name : undefined, oathPose: unit.oathRole ? {
               cue: events.find(event => (event.sourceId === unit.id || event.targetId === unit.id) && event.oathCue)?.oathCue,
               hit: events.some(event => event.targetId === unit.id && (event.kind === "melee" || event.kind === "magic")),
               warning: unit.alive && (oathAttack(unit, battle.enemies) === (unit.oathRole === "lich" ? "decay" : "execution")),
@@ -515,23 +536,55 @@ export function BattleScreen() {
               ? (id) => {
                   if (battle.selectedUid) {
                     assignTo(id);
-                    setSteerId(null);
+                    if (useGame.getState().battle?.assignments[id] === battle.selectedUid) setSteerId(id);
                     return;
                   }
-                  const tapped = battle.allies.find(unit => unit.id === id);
+                  if (active?.kind === "guard" && (!active.targetId || !battle.selectedUid)) {
+                    if (id === active.actorId) clearAssign(id);
+                    else setGift(active.actorId, id);
+                    return;
+                  }
+                  const tapped = battle.allies.find((unit) => unit.id === id);
                   if (!tapped) return;
-                  if (active && acceptsAlly(active, active.actorId, tapped.alive, id) && !(active.kind === "rite" && focusedActor?.classId === "necromancer")) {
+                  const own = steers.find((steer) => steer.actorId === id);
+                  if (active && active.actorId === id) {
+                    if ((active.kind === "ward" || active.kind === "toby" || active.kind === "mend") && active.targetId !== id) {
+                      retargetAlly(active, id);
+                      return;
+                    }
+                    if (active.kind === "aim" && battle.aims?.[id]) {
+                      setAim(id, "auto");
+                      return;
+                    }
+                    if (active.kind === "sleep") {
+                      if (battle.potions?.[id]?.aim) {
+                        aimSleep(id, "");
+                        return;
+                      }
+                      const cardSteer = steers.find((steer) => steer.actorId === id && steer.kind !== "sleep");
+                      if (cardSteer) {
+                        setSteerId(steerKey(cardSteer));
+                        return;
+                      }
+                      if (battle.assignments[id]) clearAssign(id);
+                      return;
+                    }
+                    clearAssign(id);
+                    return;
+                  }
+                  if (active && acceptsAlly(active, active.actorId, tapped.alive, id)) {
+                    if (own && active.targetId === id) {
+                      setSteerId(id);
+                      return;
+                    }
                     retargetAlly(active, id);
-                    setSteerId(null);
                     return;
                   }
-                  if (pending) {
-                    setNotice("Choose a valid target for this card.");
+                  if (own) {
+                    setSteerId(id);
                     return;
                   }
-                  const own = steers.find(steer => steer.actorId === id);
-                  if (own) setSteerId(steerKey(own));
-                  else if (battle.assignments[id]) clearAssign(id);
+                  if (battle.assignments[id]) clearAssign(id);
                 }
               : undefined
           }
@@ -540,7 +593,6 @@ export function BattleScreen() {
               ? (id) => {
                   if (!active) return;
                   if (active.kind === "aim") setAim(active.actorId, id);
-                  setSteerId(null);
                   if (active.kind === "sleep") aimSleep(active.actorId, id);
                   if (active.kind === "rite") setRite(active.actorId, id);
                 }
@@ -578,21 +630,15 @@ export function BattleScreen() {
           ) : null}
           <p className="battle-guidance mt-1 text-xs text-muted">
             {battle.selectedUid
-              ? selectedFearOwner ? `Select ${selectedFearOwner.name} to face their fear.` : "Select the fighter who will play this card."
-              : pending ? `Choose a target for ${pending.name}'s card.`
-              : active ? active.hint : "Select a card. Resolve the round when you are ready."}
+              ? selectedFearOwner
+                ? `Face your fear. Only ${selectedFearOwner.name} can play this card to clear the 15% damage and block penalty.`
+                : active
+                  ? "Tap a fighter to play the selected card, or tap the card again to set it aside."
+                  : "Now tap a living fighter."
+              : active
+                ? `${active.hint}${steers.length > 1 ? " Tap another fighter who is acting to switch." : ""}`
+                : "Choose a card, then a fighter. Tap that fighter again to take the card back. Unassigned cards are discarded."}
           </p>
-          {pending || focusedActor && battle.assignments[focusedActor.id] ? (
-            <GhostButton type="button" onClick={() => {
-              const actor = pending ?? focusedActor;
-              if (actor) clearAssign(actor.id);
-              setSteerId(null);
-            }}>Return card to hand</GhostButton>
-          ) : null}
-          <p className="text-xs text-muted">{Math.max(0, Math.min(
-            battle.allies.filter(unit => unit.alive && !unit.stunned && !unit.raisedFromId && !battle.assignments[unit.id]).length,
-            (modifiers.plays ?? Infinity) - Object.keys(battle.assignments).length,
-          ))} fighter actions available</p>
           {focusedPreview && focusedPreview !== "Unassigned" ? (
             <p className="battle-ability-preview text-xs text-primary">{focusedPreview}</p>
           ) : null}
@@ -606,8 +652,8 @@ export function BattleScreen() {
                 <li key={card.uid} className="ever-deal shrink-0" style={{ animationDelay: `${index * 90}ms` }}>
                   <button
                     type="button"
-                    disabled={!isPlayableCard(card.kind) || Boolean(pending)}
-                    onClick={() => { setSteerId(null); selectCard(card.uid); }}
+                    disabled={!isPlayableCard(card.kind)}
+                    onClick={() => selectCard(card.uid)}
                     aria-pressed={selected}
                     aria-label={owner ? `Fear for ${owner.name}. Face your fear.` : undefined}
                     className={`block w-[3.6rem] transition-transform duration-200 sm:w-[4.25rem] ${selected ? "-translate-y-2" : ""}`}
@@ -697,11 +743,11 @@ export function BattleScreen() {
               ))}
             </ul>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
-              <li>Each fighter plays one card. Spot 1 acts first. Melee and Backstab always strike the front enemy. Select a living target for ranged attacks. If it falls before the attack resolves, the attack uses its existing fallback.</li>
+              <li>Each fighter plays one card. Spot 1 acts first. Melee and Backstab always strike the front enemy. At the start of the round, ranged attacks choose their target using your manual aim or class rule (weakest for Tanks and Melee, strongest for Casters and Healers). That target stays fixed for the round; if it falls, the attack retargets automatically.</li>
               <li>Melee and Grappling cost no mana. Dexterity improves the ordinary damage floor and the chance of a Bonus, Critical, or Legendary result. Mana abilities start at a dependable ordinary result, subject to avoidance, defenses, HP limits and Ascension modifiers.</li>
               <li>Tanks and melee classes shoot the foe with the fewest hit points. Casters and healers shoot the foe with the most. That foe pulses. Tap another foe to aim the shot, a thrown Sleep, or Take Blood. Tap a fighter to aim a healer's Mend or direct their Block. A healer's Block starts on the foremost living fighter; tap any living Hero, including the healer, to move it. Tap the fighter who holds the card again to take it back.</li>
               <li>Ranged attacks spend 50 mana. Mend spends 50. Standing fighters recover MP at the start of each round and HP at the end. Natural recovery grants 1 HP per {FIGHTER_BALANCE.naturalHpDivisor} maximum HP and 1 MP per {FIGHTER_BALANCE.naturalMpDivisor} maximum MP. Focus adds to MP recovery, and Fortitude adds to HP recovery.</li>
-              <li>A Cleric or Shaman aims Mend at a living fighter. It heals that fighter now and again at reduced strength at the start of each of the next three turns. The fighter shows Mend-3 while three ticks remain. If that fighter falls, the remaining ticks are lost and do not pass to anyone else. Enfeeble lets a Shaman weaken a chosen foe so its attacks deal 25% less damage for four turns. Root lets any Caster or Healer entangle a foe before enemy attacks; it cannot move or make melee attacks that turn, but it may attack at range. Choose a living recipient for a healer's Block, including the healer. Healer Resurrect returns a chosen fallen ally at half health, stunned and sheltered from single-target attacks for that turn. A Necromancer's Resurrect instead sacrifices blood to raise a fallen, non-boss enemy corpse with double that HP; the Necromancer cannot fall below 10% HP. The corpse joins in slot 5, 6, or 7, attacks its former side, cannot call backup, and turns to dust when the fight ends. Grappling, for Warriors and Paladins, is resolved just after recovery and enemy Bum Rushes, before all other Hero attacks.</li>
+              <li>A Cleric or Shaman aims Mend at a living fighter. It heals that fighter now and again at reduced strength at the start of each of the next three turns. The fighter shows Mend-3 while three ticks remain. If that fighter falls, the remaining ticks are lost and do not pass to anyone else. Enfeeble lets a Shaman weaken a chosen foe so its attacks deal 25% less damage for four turns. Root lets any Caster or Healer entangle a foe before enemy attacks; it cannot move or make melee attacks that turn, but it may attack at range. A healer's Block starts on the living fighter nearest the gap, but can be moved to any living Hero, including the healer. Healer Resurrect returns a chosen fallen ally at half health, stunned and sheltered from single-target attacks for that turn. A Necromancer's Resurrect instead sacrifices blood to raise a fallen, non-boss enemy corpse with double that HP; the Necromancer cannot fall below 10% HP. The corpse joins in slot 5, 6, or 7, attacks its former side, cannot call backup, and turns to dust when the fight ends. Grappling, for Warriors and Paladins, is resolved just after recovery and enemy Bum Rushes, before all other Hero attacks.</li>
               <li>Piercing Wind spends 100 mana. It restores 3× underlying mana recovery now and at the start of the next three turns, even when passive recovery is reduced or disabled. While that wind lasts, the Ranger's ranged attacks deal 50% more damage.</li>
               <li>{CARD_INFO["old-toby"].rule}</li>
               <li>Scorching Wave spends 100 mana and can be cast only by a Wizard. The nearest foe takes 110% of a normal ranged attack. Each foe beyond takes 50%.</li>
