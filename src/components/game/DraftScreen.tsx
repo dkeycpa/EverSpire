@@ -87,9 +87,20 @@ export function DraftScreen() {
         <div>
           <p className="text-xs font-semibold tracking-[0.24em] text-primary">THE COMPANY · STEP 1 OF 2</p>
           <h1 className="mt-2 font-display text-4xl leading-tight sm:text-5xl">Choose your four</h1>
-          <p className="mt-3 max-w-2xl text-muted">
-            Every hero brings a different history and a different gift. Read their stories, compare their strengths, and decide who earns a place in your company. You can take any four classes; the rest will wait for another expedition.
-          </p>
+          <div className="mt-3 max-w-2xl rounded-xl border border-border bg-surface p-3">
+            <h2 className="font-display text-lg text-primary">Build your deck. Forge your company.</h2>
+            <p className="mt-1 text-sm text-muted">EverSpire is a tactical, party-based deck-building RPG. Your cards provide the abilities, but your fighters bring them to life.</p>
+            <details className="mt-2 text-sm">
+              <summary className="min-h-11 cursor-pointer py-3 font-semibold text-fg">How your company fights</summary>
+              <dl className="grid gap-3 border-t border-border pt-3">
+                <div><dt className="font-semibold text-primary">One Company. One Deck.</dt><dd className="mt-0.5 text-muted">Your fighters share a deck. Each round, decide who can make the best use of the cards you draw.</dd></div>
+                <div><dt className="font-semibold text-primary">The Fighter Makes the Card.</dt><dd className="mt-0.5 text-muted">A fighter’s class, attributes and equipment determine how effectively a card’s ability is harnessed.</dd></div>
+                <div><dt className="font-semibold text-primary">Strength Through Synergy.</dt><dd className="mt-0.5 text-muted">Build a company whose strengths complement one another. Protect your allies, exploit enemy weaknesses and manage your resources together.</dd></div>
+              </dl>
+              <p className="mt-3 text-muted">Class eligibility and targeting rules still apply when you assign a card.</p>
+              <p className="mt-2 font-display text-fg">Victory belongs not to the strongest fighter, but to the company that fights as one.</p>
+            </details>
+          </div>
         </div>
         <Panel className="lg:justify-self-end lg:w-full">
           <div className="flex items-center gap-2 text-sm font-semibold"><UsersRound className="size-4 text-primary" /> YOUR PARTY</div>

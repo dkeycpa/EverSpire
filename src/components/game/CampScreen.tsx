@@ -1,11 +1,10 @@
 import { BODYGUARD, signatureUnlocked } from "@/game/bodyguard";
 import { PotionBackpack } from "./PotionBackpack";
 import { DexterityOdds } from "./DexterityOdds";
-import { ExpeditionSelect } from "./ExpeditionSelect";
 import { HallOfLegends } from "./HallOfLegends";
 import { publicAsset } from "@/lib/public-asset";
 import { useEffect, useState } from "react";
-import { Layers3 } from "lucide-react";
+import { Layers3, Signpost } from "lucide-react";
 import { CARD_INFO, CARD_KINDS, canUpgradeCard, cardManaCost, cardRank, effectFactor, characterLevel, CLASSES, deckCounts, fighterGearStats, pointCost, POTION_COST, POTIONS, SHOP, upgradeCost } from "@/game/data";
 import { canEquipGear, gearById, gearDescription, gearSlotLabel, gearSlots, GEAR } from "@/game/items";
 import { useGame, useProfile } from "@/game/store";
@@ -38,6 +37,7 @@ export function CampScreen() {
   const equipGear = useGame((state) => state.equipGear);
   const sellStashedGear = useGame((state) => state.sellStashedGear);
   const sellEquippedGear = useGame((state) => state.sellEquippedGear);
+  const openExpeditions = useGame((state) => state.openExpeditions);
   const goHome = useGame((state) => state.goHome);
   const changePoint = useGame((state) => state.changePoint);
   const suggestFighter = useGame((state) => state.suggestFighter);
@@ -133,6 +133,10 @@ export function CampScreen() {
             title="Enter the Training Hall"
           ><span>Training Hall</span></button>
 
+          <button type="button" className="ever-village-expeditions" onClick={openExpeditions}>
+            <Signpost size={16} aria-hidden="true" />
+            Expeditions
+          </button>
           <HallOfLegends />
 
           <div className="ever-village-party" role="group" aria-label="Your current party">
@@ -519,7 +523,6 @@ export function CampScreen() {
         </div>
       ) : null}
 
-      <ExpeditionSelect profile={profile} />
     </main>
   );
 }

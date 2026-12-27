@@ -42,7 +42,7 @@ export function AscensionPreparation({ fighters, level, disabled, bodyguardUnloc
         <Dialog.Content className="card-vendor-window expedition-equipment-window">
           <header className="card-vendor-header flex-wrap">
             <Dialog.Title className="font-display text-2xl">Prepare Ascension deck</Dialog.Title>
-            <Dialog.Close asChild><GhostButton type="button">Back to village</GhostButton></Dialog.Close>
+            <Dialog.Close asChild><GhostButton type="button">Back to Expeditions</GhostButton></Dialog.Close>
           </header>
           <div className="card-vendor-stock grid gap-3 overscroll-contain">
             <Dialog.Description className="text-sm text-muted">Most cards start at Level {rank}. Utility cards with fixed effects stay at Level 1. Start with two Melee Attacks, two Ranged Attacks, two Blocks, one Mend, and one Root. Choose up to two more, free. Ordinary previews precede target defenses and HP limits.</Dialog.Description>

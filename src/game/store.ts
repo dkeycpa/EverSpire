@@ -208,6 +208,8 @@ type GameState = {
   buyAscensionCard: (kind: CardKind) => void;
   removeAscensionCard: (uid: string) => void;
   abandonExpedition: () => void;
+  openExpeditions: () => void;
+  closeExpeditions: () => void;
   returnFromScout: () => void;
   buyRunTonic: (resource: TonicResource, fighterId: string, quotedCurrent: number) => void;
   claimAscensionReward: (itemId: GearItemId | null, fighterId?: string) => void;
@@ -637,7 +639,7 @@ export const useGame = create<GameState>((set, get) => {
         name: name.trim().slice(0, 24) || "Climber",
         campaignLevel: 1,
         room: 1,
-        credits: 100,
+        credits: 200,
         removals: 0,
         tonics: 0,
         potions: emptyPotionStock(),
@@ -1233,7 +1235,7 @@ export const useGame = create<GameState>((set, get) => {
     setAscensionSelection: (change) => {
       const state = get();
       const profile = activeProfile(state);
-      if (!profile || state.screen !== "camp" || expeditionCommitted(profile.runTree)) return;
+      if (!profile || !["camp", "expeditions"].includes(state.screen) || expeditionCommitted(profile.runTree)) return;
       const previous = profile.ascension ?? { selection: DEFAULT_ASCENSION_SELECTION, progress: {} };
       const faction = change.faction ?? previous.selection.faction ?? state.faction;
       const unlocked = highestUnlockedAscension(previous.progress[faction]);
@@ -1248,7 +1250,7 @@ export const useGame = create<GameState>((set, get) => {
 
     openRunMap: () => {
       const profile = activeProfile(get());
-      if (!profile || profile.setup !== "ready" || !["camp", "map"].includes(get().screen) || (profile.bossReward && !profile.bossReward.claimed)) return;
+      if (!profile || profile.setup !== "ready" || !["camp", "expeditions", "map"].includes(get().screen) || (profile.bossReward && !profile.bossReward.claimed)) return;
       const runTree = profile.runTree ?? createRunTree(get().faction);
       const profiles = get().profiles.map((entry) => entry.id === profile.id ? touch(entry, profile.runTree ? { runTree } : { runTree, enemyLedger: emptyEnemyLedger(), fightRecords: [], lastFightStats: undefined, completedRunStats: undefined, completedRoomStats: undefined }) : entry);
       persist(set, get, profiles);
@@ -1259,7 +1261,7 @@ export const useGame = create<GameState>((set, get) => {
       const state = get();
       const profile = activeProfile(state);
       const selection = profile?.ascension?.selection;
-      if (!profile || profile.setup !== "ready" || state.screen !== "camp" || selection?.mode !== "ascension") return;
+      if (!profile || profile.setup !== "ready" || !["camp", "expeditions"].includes(state.screen) || selection?.mode !== "ascension") return;
       const faction = selection.faction ?? state.faction;
       const unlocked = highestUnlockedAscension(profile.ascension?.progress[faction]);
       if (!Number.isInteger(selection.level) || selection.level < 1 || selection.level > unlocked) return;
@@ -1279,6 +1281,17 @@ export const useGame = create<GameState>((set, get) => {
       set({ faction });
       persist(set, get, profiles);
       set({ screen: "map", battle: null, task: "none", notice: null });
+    },
+
+    openExpeditions: () => {
+      const state = get();
+      if (state.screen !== "camp" || state.battle || activeProfile(state)?.setup !== "ready") return;
+      set({ screen: "expeditions", task: "none", notice: null });
+    },
+
+    closeExpeditions: () => {
+      if (get().screen !== "expeditions") return;
+      set({ screen: "camp", task: "none", notice: null });
     },
 
     returnFromScout: () => {

@@ -436,7 +436,7 @@ export type CombatEvent = {
   updates: CombatUpdate[];
 };
 
-export type Screen = "elite-prep" | "home" | "draft" | "points" | "camp" | "map" | "treasure" | "battle" | "ascend" | "ascension-reward" | "codex";
+export type Screen = "expeditions" | "elite-prep" | "home" | "draft" | "points" | "camp" | "map" | "treasure" | "battle" | "ascend" | "ascension-reward" | "codex";
 export type TaskMode = "none" | "shop" | "gifts" | "tonic" | "legends";
 
 export type BattleOutcome = {

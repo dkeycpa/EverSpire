@@ -938,7 +938,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 @keyframes smoke-drift { from { transform:translate3d(-4%,0,0) scale(.92); opacity:.55; } to { transform:translate3d(10%,-8%,0) scale(1.12); opacity:.9; } }
 @keyframes smoke-warning-in { from { opacity:0; translate:0 -8px; } to { opacity:1; translate:0 0; } }
 .ever-village-cards { right: 3%; top: 34%; width: 25%; height: 27%; }
-.ever-village-training { left: 42%; top: 27%; width: 16%; height: 24%; padding-bottom: .2rem; }
+.ever-village-training { left: 42%; top: 24%; width: 16%; height: 24%; padding-bottom: .2rem; }
 .ever-village-training span { display: flex; flex-direction: column; align-items: center; gap: .1rem; white-space: nowrap; font-size: .62rem; padding: .25rem .45rem; }
 .ever-village-legends {
   position: absolute;
@@ -1003,7 +1003,7 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   .ever-village-content { min-height: 390px; }
   .ever-village-supplies { left: 1%; top: 36%; width: 27%; height: 22%; }
   .ever-village-cards { right: 1%; top: 36%; width: 27%; height: 22%; }
-  .ever-village-training { left: 35%; top: 31%; width: 30%; height: 22%; }
+  .ever-village-training { left: 35%; top: 28%; width: 30%; height: 22%; }
   .ever-village-hotspot { padding-bottom: .2rem; }
   .ever-village-legends { width: 33%; bottom: 5%; }
   .ever-village-legends-door { width: 80%; height: 62%; }
@@ -1159,4 +1159,31 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
 .ever-damage-pop:has(.combat-outcome-label) { animation: ever-exceptional-pop 1.05s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .ever-damage-pop:has(.combat-outcome-label) { animation: none; transform: translate(-50%, -20px); }
+}
+
+.ever-village-expeditions {
+  position: absolute;
+  z-index: 11;
+  left: 50%;
+  top: 58%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 44px;
+  padding: 0 .65rem;
+  border: 1px solid #bf9451;
+  border-radius: .4rem;
+  background: linear-gradient(#48321f, #241a13);
+  color: #f5e8ca;
+  box-shadow: 0 3px 8px #0008, inset 0 0 0 2px #1b120e;
+  font-family: Georgia, serif;
+  font-size: .83rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ever-village-expeditions:hover,
+.ever-village-expeditions:focus-visible {
+  outline: 2px solid #f0c66e;
+  outline-offset: 2px;
 }

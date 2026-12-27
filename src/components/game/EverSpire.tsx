@@ -8,6 +8,7 @@ import { BattleScreen } from "./BattleScreen";
 import { CampScreen } from "./CampScreen";
 import { CodexScreen } from "./CodexScreen";
 import { DraftScreen } from "./DraftScreen";
+import { ExpeditionScreen } from "./ExpeditionSelect";
 import { HomeScreen } from "./HomeScreen";
 import { RunMapScreen } from "./RunMapScreen";
 import { PointsScreen } from "./PointsScreen";
@@ -41,6 +42,7 @@ export function EverSpire() {
   if (screen === "draft") page = <DraftScreen />;
   else if (screen === "points") page = <PointsScreen />;
   else if (screen === "camp") page = <CampScreen />;
+  else if (screen === "expeditions") page = <ExpeditionScreen />;
   else if (screen === "map") page = <RunMapScreen />;
   else if (screen === "treasure") page = <TreasureScreen />;
   else if (screen === "elite-prep") page = <EliteBossScreen />;
