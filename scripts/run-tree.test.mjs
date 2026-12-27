@@ -91,16 +91,55 @@ test("10,000 new maps are connected, noncrossing, and within every placement lim
   assert.ok(hiddenNine > 0);
 });
 
-test("the room counts can reach both mathematical limits", (t) => {
-  const random = t.mock.method(Math, "random", () => 0);
-  assert.equal(createRunTree("computer").nodes.length, 19);
-  random.mock.mockImplementation(() => 0.999999);
-  const most = createRunTree("computer");
-  assert.equal(most.nodes.length, 37);
-  assert.equal(most.nodes.filter((node) => node.kind === "rest").length, 3);
-  assert.equal(most.nodes.filter((node) => node.kind === "store").length, 3);
-  assert.equal(most.nodes.filter((node) => node.kind === "elite").length, 3);
-  assert.equal(most.nodes.filter((node) => node.kind === "treasure").length, 2);
+test("seeded room counts reach both mathematical limits", () => {
+  assert.equal(createRunTree("computer", 7925).nodes.length, 19);
+  assert.equal(createRunTree("computer", 6511).nodes.length, 37);
+});
+
+test("seeded charts do not consume external randomness and preserve their shape across factions", (t) => {
+  t.mock.method(Math, "random", () => assert.fail("Seeded generation used ambient randomness"));
+  const first = createRunTree("bandit", 42);
+  assert.deepEqual(createRunTree("bandit", 42), first);
+  assert.deepEqual(createRunTree("undead", 42).nodes, first.nodes);
+  assert.notDeepEqual(createRunTree("bandit", 43).nodes, first.nodes);
+});
+
+test("new charts offer regular choices without directional bias", () => {
+  let left = 0, right = 0, branching = 0, rooms = 0, routes = 0, forcedRoutes = 0, threeChoices = 0;
+  for (let seed = 0; seed < 500; seed++) {
+    const tree = createRunTree("computer", seed);
+    const levels = floors(tree.nodes);
+    const byId = new Map(tree.nodes.map(node => [node.id, node]));
+    for (const [floor, level] of levels.slice(0, 8).entries()) {
+      for (const [index, node] of level.entries()) {
+        rooms++;
+        branching += Number(node.links.length > 1);
+        for (const link of node.links) {
+          const next = levels[floor + 1];
+          const target = next.findIndex(room => room.id === link);
+          const dx = (target + 1) / (next.length + 1) - (index + 1) / (level.length + 1);
+          left += Number(dx < 0);
+          right += Number(dx > 0);
+        }
+      }
+    }
+    function visit(node, branches = 0, consecutive = 0, longest = 0) {
+      if (node.level === 9) {
+        routes++;
+        forcedRoutes += Number(longest > 2);
+        threeChoices += Number(branches >= 3);
+        return;
+      }
+      const split = node.links.length > 1;
+      const streak = split ? 0 : consecutive + 1;
+      for (const target of node.links) visit(byId.get(target), branches + Number(split), streak, Math.max(longest, streak));
+    }
+    for (const start of levels[0]) visit(start);
+  }
+  assert.ok(Math.abs(left - right) / (left + right) < 0.04);
+  assert.ok(branching / rooms >= 0.5 && branching / rooms <= 0.7);
+  assert.ok(forcedRoutes / routes < 0.05);
+  assert.ok(threeChoices / routes > 0.95);
 });
 
 const vite = await createServer({ configFile: false, resolve: { alias: { "@": resolve("src") } }, server: { middlewareMode: true, ws: false } });
@@ -145,6 +184,8 @@ test("every starting branch supports selection and save/resume, then commits to 
       state().activateRunNode(start.id);
       reopen();
       assert.equal(profile().runTree.selectedNodeId, start.id);
+      const layout = nodes => nodes.map(({id, kind, hidden, links}) => ({id, kind, hidden, links}));
+      assert.deepEqual(layout(profile().runTree.nodes), layout(generated.nodes));
       state().activateRunNode(start.id);
       assert.equal(profile().runTree.currentNodeId, start.id);
       const backup = loadSave();
