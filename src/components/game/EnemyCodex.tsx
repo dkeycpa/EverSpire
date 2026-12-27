@@ -1,5 +1,5 @@
 import { activeBodyguard, cardAttackDelivery } from "@/game/bodyguard";
-import { OATH, makeOathEnemies, oathPhase, oathUnlocked } from "@/game/eternalOath";
+import { OATH, makeOathEnemies, oathDefense, oathPhase, oathUnlocked } from "@/game/eternalOath";
 import { OathFigure } from "./OathFigure";
 import { OathReference } from "./EliteBossScreen";
 import { COLOSSUS, colossusUnlocked, ELITE_UNLOCK, makeEliteBoss } from "@/game/eliteBoss";
@@ -192,6 +192,11 @@ export function EnemyCodex() {
                 </p>}
               </div>
             </div>
+            {enemy.oathRole === "lich" && <p className="text-sm text-violet-200">
+              {live && oathDefense(enemy, battle!.round)
+                ? `${oathDefense(enemy, battle!.round)!.name} · ${oathDefense(enemy, battle!.round)!.remaining} rounds`
+                : `Unbound Sorcery alternates ${OATH.wardRounds} rounds of ${OATH.resistance * 100}% Arcane resistance and ${OATH.wardRounds} rounds of Physical resistance.`}
+            </p>}
             <Metrics values={[
               [live ? "Current / max HP" : "Max HP", live ? `${format(enemy.hp)} / ${format(enemy.maxHp)}` : format(enemy.maxHp)],
               [live ? "Current / max mana" : "Max mana", enemy.maxMana ? live ? `${format(enemy.mana)} / ${format(enemy.maxMana)}` : format(enemy.maxMana) : "No mana pool"],

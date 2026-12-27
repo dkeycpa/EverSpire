@@ -1,5 +1,6 @@
+import { damageAfterResistance, rangedDamageType, type DamageType } from "./damageTypes";
 import { activeBodyguard, BODYGUARD, canGuard, establishGuard, type AttackDelivery } from "./bodyguard";
-import { OATH, oathAttack, oathPhase, oathPower } from "./eternalOath";
+import { OATH, oathAttack, oathDefense, oathPhase, oathPower } from "./eternalOath";
 import { cardActions, flushMeasurements, measure, measurements, observeSnapshot } from "./combatMeasurements";
 import { exceptionalChance } from "./combatOutcomes";
 import { eliteAction, eliteAttackPower, elitePhase } from "./eliteBoss";
@@ -87,18 +88,19 @@ function directRecipient(intended: Combatant, delivery: AttackDelivery, power: n
   const target = protector ?? intended;
   const openingBarrier = target.barrier;
   const openingHp = target.hp;
+  const guardedArea = delivery === "area" && intended.oathRole === "lich" && board && activeBodyguard(intended, board.units, board.round);
   return {
     target,
-    annotate(event: CombatEvent | undefined, attempted: number) {
+    annotate(event: CombatEvent | undefined, attempted: number, afterResistance = attempted) {
       if (!event) return;
       if (!protector) {
-        if (delivery === "area" && intended.oathRole === "lich" && board && activeBodyguard(intended, board.units, board.round))
+        if (guardedArea)
           event.guardAreaDamage = event.amount ?? 0;
         return;
       }
-      const armored = damageAfterArmor(attempted, target.armor);
+      const armored = damageAfterArmor(afterResistance, target.armor);
       event.guardRedirect = { intended: intended.name, recipient: target.name, intendedId: intended.id, protectorId: target.id,
-        potential: attempted, actual: openingHp - target.hp, armor: attempted - armored, barrier: Math.min(openingBarrier, armored) };
+        potential: attempted, actual: openingHp - target.hp, armor: afterResistance - armored, barrier: Math.min(openingBarrier, armored) };
       event.oathCue = "intercept";
       event.text = `INTERCEPTED · ${event.text}`;
     },
@@ -110,6 +112,7 @@ function clearGuardOnDeath(unit: Combatant) {
   delete unit.guard;
   for (const other of guardBoard.get(unit)?.units ?? []) {
     if (other.guard?.protectorId === unit.id) delete other.guard;
+    if (other.oathMarkedId === unit.id) other.oathMarkedId = null;
   }
 }
 
@@ -118,6 +121,7 @@ function snap(unit: Combatant): CombatUpdate {
   return observeSnapshot(unit, {
     id: unit.id,
     oathActions: unit.oathActions,
+    oathSurvivorActions: unit.oathSurvivorActions, oathWardStart: unit.oathWardStart, oathMarkedId: unit.oathMarkedId,
     ...(guardBoard.has(unit) ? { guard: unit.guard ?? null } : {}),
     oathInvoked: unit.oathInvoked,
     hp: unit.hp,
@@ -159,15 +163,21 @@ export function damageAfterArmor(amount: number, armor = 0): number {
   return incoming - Math.min(Math.max(0, armor), Math.floor(incoming / 2));
 }
 
-function applyDamage(target: Combatant, amount: number, bypassArmor = false): { dealt: number; absorbed: number } {
-  const incoming = Math.max(0, Math.round(amount));
+function resistedPower(target: Combatant, amount: number, type?: DamageType) {
+  const defense = oathDefense(target, guardBoard.get(target)?.round ?? 1);
+  return damageAfterResistance(amount, type, target.resistances, defense?.resistances);
+}
+
+function applyDamage(target: Combatant, amount: number, bypassArmor = false, type?: DamageType) {
+  const attempted = Math.max(0, Math.round(amount));
+  const incoming = Math.max(0, Math.round(resistedPower(target, amount, type)));
   const armoredDamage = damageAfterArmor(incoming, bypassArmor ? 0 : target.armor);
   const barrierAbsorbed = Math.min(target.barrier, armoredDamage);
   target.barrier -= barrierAbsorbed;
   const remaining = armoredDamage - barrierAbsorbed;
   const absorbed = incoming - remaining;
   const dealt = Math.min(target.hp, remaining);
-  measure(target, { key: "damage", amount: dealt, potential: incoming, armor: incoming - armoredDamage, barrier: barrierAbsorbed, overkill: remaining - dealt });
+  measure(target, { key: "damage", amount: dealt, potential: attempted, damageType: type, resisted: attempted - incoming, afterResistance: incoming, defenseState: oathDefense(target, guardBoard.get(target)?.round ?? 1)?.name, armor: incoming - armoredDamage, barrier: barrierAbsorbed, overkill: remaining - dealt });
   target.hp -= dealt;
   if (target.hp <= 0) {
     target.hp = 0;
@@ -178,14 +188,14 @@ function applyDamage(target: Combatant, amount: number, bypassArmor = false): { 
     target.windEchoes = [];
     target.tobyEchoes = [];
   }
-  return { dealt, absorbed };
+  return { dealt, absorbed, afterResistance: incoming };
 }
 
 /** Resolve enemy power with the existing debuff calculation and capture its reduction. */
-function applyEnemyDamage(source: Combatant, target: Combatant, power: number) {
+function applyEnemyDamage(source: Combatant, target: Combatant, power: number, type?: DamageType) {
   const adjusted = weakenedPower(source, power);
   if (adjusted < power) measure(target, { key: "damage", amount: 0, debuff: power - adjusted });
-  return applyDamage(target, adjusted);
+  return applyDamage(target, adjusted, false, type);
 }
 
 export function resolveDrawnAgony(alliesIn: Combatant[], cards: CardInst[], random = Math.random) {
@@ -281,6 +291,7 @@ function pushStrike(
   variation?: "melee" | "fixed",
   delivery: AttackDelivery = "direct",
   routed = directRecipient(intended, delivery, power),
+  damageType: DamageType = kind === "magic" ? "arcane" : "physical",
 ): number {
   const { target } = routed;
   if (attackMissesInSmoke(actor, target, label, events)) {
@@ -312,13 +323,19 @@ function pushStrike(
   }
   const openingBarrier = target.barrier;
   const openingHp = target.hp;
-  const result = applyDamage(target, total);
+  const result = applyDamage(target, total, false, damageType);
+  let ordinaryHp = 0;
   if (roll) {
-    const ordinaryHp = Math.min(openingHp, Math.max(0, damageAfterArmor(adjusted(roll.ordinary), target.armor) - openingBarrier));
+    ordinaryHp = Math.min(openingHp, Math.max(0, damageAfterArmor(resistedPower(target, adjusted(roll.ordinary), damageType), target.armor) - openingBarrier));
     measure(target, { key: "roll", amount: result.dealt, source: actor.id, tier: roll.tier,
       chance: exceptionalChance(actor.dexterity), extra: result.dealt - ordinaryHp });
   }
-  const damageOutcome = roll ? resolvedCombatOutcome(roll.tier, adjusted(roll.ordinary), total, result.dealt, result.absorbed) : undefined;
+  const damageOutcome = roll ? resolvedCombatOutcome(roll.tier, adjusted(roll.ordinary), total, result.dealt,
+    result.absorbed + Math.round(total) - result.afterResistance) : undefined;
+  if (damageOutcome && result.afterResistance !== Math.round(total)) {
+    damageOutcome.ordinary = ordinaryHp;
+    damageOutcome.additional = result.dealt - ordinaryHp;
+  }
   const normalizedLabel = label.toLowerCase();
   const avatarAction = actor.goblin
     ? normalizedLabel.includes("backstab") ? "backstab" : normalizedLabel.includes("fireball") ? "goblinFire" : kind === "magic" ? "magic" : "melee"
@@ -354,7 +371,7 @@ function pushStrike(
     stolen,
     updates: actor.id === target.id ? [snap(actor)] : [snap(target), snap(actor)],
   });
-  routed.annotate(events.at(-1), Math.max(0, Math.round(total)));
+  routed.annotate(events.at(-1), Math.max(0, Math.round(total)), result.afterResistance);
   return stolen;
 }
 
@@ -978,12 +995,12 @@ function resolveAlly(
   if (!payMana(actor, manaCost, events, "A ranged attack")) return 0;
   const label = bonus > 0 ? `${aimed.label}, wind` : aimed.label;
   if (casting) {
-    const stolen = pushStrike(events, actor, target, "magic", power, label, "fixed");
+    const stolen = pushStrike(events, actor, target, "magic", power, label, "fixed", "direct", undefined, rangedDamageType(actor.classId, bonus > 0));
     if (power > 0) noteMana(events, manaCost);
     graft(actor, allies, events, modifiers.healing);
     return stolen;
   }
-  const stolen = pushStrike(events, actor, target, "melee", power, label, "fixed");
+  const stolen = pushStrike(events, actor, target, "melee", power, label, "fixed", "direct", undefined, rangedDamageType(actor.classId, bonus > 0));
   if (power > 0) noteMana(events, manaCost);
   return stolen;
 }
@@ -1004,12 +1021,31 @@ function resolveOathEnemy(enemy: Combatant, allies: Combatant[], enemies: Combat
   const largestMana = Math.max(...available.map((unit) => unit.mana));
   if (key === "siphon" && largestMana <= 0) key = "bolt";
   const attack = OATH.attacks[key];
+  if (enemy.oathSurvivorActions !== undefined) enemy.oathSurvivorActions++;
+  enemy.oathActions = (enemy.oathActions ?? 0) + 1;
+  if (key === "mark") {
+    const victim = pick(available.length > 1 ? available.slice(1) : available);
+    if (!victim) return;
+    enemy.oathMarkedId = victim.id;
+    events.push({ kind: "info", oathCue: key, sourceId: enemy.id, targetId: victim.id,
+      text: `${victim.name} is marked. Vengeful Strike lands in two rounds.`,
+      oathMark: { targetId: victim.id, name: victim.name }, enemyResults: enemyResult(enemy, attack.name), updates: [snap(enemy)] });
+    return;
+  }
+  const marked = key === "vengeful" ? available.find(unit => unit.id === enemy.oathMarkedId) : undefined;
+  if (key === "vengeful") {
+    enemy.oathMarkedId = null;
+    if (!marked) {
+      events.push({ kind: "info", oathCue: key, sourceId: enemy.id, text: "Vengeful Strike is canceled. The mark has no living target.",
+        oathVengeance: { canceled: true }, enemyResults: enemyResult(enemy, attack.name), updates: [snap(enemy)] });
+      return;
+    }
+  }
   const front = closestFighter(allies, taunters);
-  const targets = key === "restoration" ? enemies.filter((unit) => unit.oathRole === "champion" && unit.alive)
+  const targets = marked ? [marked] : key === "restoration" ? enemies.filter((unit) => unit.oathRole === "champion" && unit.alive)
     : key === "siphon" ? [pick(available.filter((unit) => unit.mana === largestMana))]
     : key === "bolt" ? [pick(exposed(allies))] : key === "decay" ? available
     : key === "cleave" ? available.slice(0, 2) : front ? [front] : [];
-  enemy.oathActions = (enemy.oathActions ?? 0) + 1;
   events.push({ kind: "info", sourceId: enemy.id, targetId: targets.length === 1 ? targets[0]?.id : undefined,
     oathCue: key, text: `${enemy.name} prepares ${attack.name}.`, updates: [snap(enemy)] });
   for (const [index, target] of targets.entries()) {
@@ -1031,6 +1067,7 @@ function resolveOathEnemy(enemy: Combatant, allies: Combatant[], enemies: Combat
       pushStrike(events, enemy, target, key === "bolt" || key === "decay" ? "magic" : "melee", oathPower(key, enemies), attack.name, undefined, key === "cleave" || key === "decay" ? "area" : "direct");
       const hit = events.at(-1)!;
       hit.oathCue ??= key;
+      if (key === "vengeful") hit.oathVengeance = { canceled: false, targetId: target.id };
       if (scheduled === "siphon") hit.oathMana = { removed: 0, fallback: true };
       if (index > 0) {
         hit.withPreviousHit = true;
@@ -1262,7 +1299,7 @@ function banditStrike(
     routed.annotate(events.at(-1), 0);
     return;
   }
-  const result = applyEnemyDamage(enemy, target, blow.power);
+  const result = applyEnemyDamage(enemy, target, blow.power, blow.label === "dirt bomb" ? undefined : "physical");
   const avatarAction = blow.label === "dirt bomb" ? "dirtBomb"
     : blow.label === "thrown knife" ? "knife"
     : blow.label === "bleed strike" ? "bleed"
@@ -1307,7 +1344,7 @@ function banditStrike(
     absorbed: result.absorbed,
     updates: [snap(target), snap(enemy)],
   });
-  routed.annotate(events.at(-1), weakenedPower(enemy, blow.power));
+  routed.annotate(events.at(-1), weakenedPower(enemy, blow.power), result.afterResistance);
 }
 
 function goblinTarget(enemy: Combatant, allies: Combatant[], taunters: ReadonlySet<string>): Combatant | undefined {
@@ -1404,7 +1441,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (special && mark.id === "banshee") {
     const victims = exposed(allies);
     for (const [index, victim] of victims.entries()) {
-      const result = applyEnemyDamage(enemy, victim, Math.round(enemy.cast * UNDEAD_RULES.wailPower));
+      const result = applyEnemyDamage(enemy, victim, Math.round(enemy.cast * UNDEAD_RULES.wailPower), "arcane");
       const fearCard: CardInst | undefined = result.dealt > 0 && victim.classId && !victim.fearCardUid
         ? { uid: crypto.randomUUID(), kind: "fear", rank: 1, no: 0 }
         : undefined;
@@ -1419,7 +1456,9 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   if (enemy.rooted && kind === "melee") return;
   const routed = directRecipient(intended, "direct", power);
   const { target } = routed;
-  const result = applyEnemyDamage(enemy, target, power);
+  const result = applyEnemyDamage(enemy, target, power,
+    action === "graveDust" || action === "markGrave" || action === "unholyGround" ? undefined
+      : kind === "melee" || action === "boneVolley" ? "physical" : "arcane");
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed) parts.push(`— ${result.absorbed} caught on a barrier`);
   if (result.dealt > 0 && target.side === "ally" && (mark.id === "rotting-zombie" || mark.id === "plaguebearer")) {
@@ -1444,7 +1483,7 @@ function undeadStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   }
   if (!target.alive) parts.push(`— ${target.name} falls`);
   events.push({ kind, avatarAction: action, enemyResults: enemyResult(enemy, label, { damage: result.dealt, healing }), targetAction: !target.alive ? "fall" : result.absorbed && !result.dealt ? "block" : "hit", attackSound: kind === "magic" ? "spell" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
-  routed.annotate(events.at(-1), weakenedPower(enemy, power));
+  routed.annotate(events.at(-1), weakenedPower(enemy, power), result.afterResistance);
 }
 
 function throwGoblinNets(enemies: Combatant[], allies: Combatant[], events: CombatEvent[]) {
@@ -1545,7 +1584,7 @@ function goblinShotgun(enemy: Combatant, allies: Combatant[], events: CombatEven
       events.at(-1)!.enemyResults = enemyResult(enemy, "Shotgun", { uses: Number(index === 0) });
       continue;
     }
-    const result = applyEnemyDamage(enemy, target, goblinShotgunDamage(enemy.cast));
+    const result = applyEnemyDamage(enemy, target, goblinShotgunDamage(enemy.cast), "physical");
     events.push({ kind: "magic", avatarAction: "shotgun", enemyResults: enemyResult(enemy, "Shotgun", { uses: Number(index === 0), damage: result.dealt }), attackSound: "arrow", text: `${enemy.name}'s shotgun blasts ${target.name} for ${result.dealt}${result.absorbed > 0 ? `; ${result.absorbed} is absorbed` : ""}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
   }
 }
@@ -1622,7 +1661,7 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
     routed.annotate(events.at(-1), 0);
     return;
   }
-  const result = applyEnemyDamage(enemy, target, power);
+  const result = applyEnemyDamage(enemy, target, power, ranged && id === "soothsayer" ? "arcane" : "physical");
   const label = ranged ? "ranged attack" : "melee attack";
   const parts = [`${enemy.name} hits ${target.name} (${label}) for ${result.dealt}`];
   if (result.absorbed > 0) parts.push(`— ${result.absorbed} absorbed`);
@@ -1633,7 +1672,7 @@ function goblinStrike(enemy: Combatant, allies: Combatant[], enemies: Combatant[
   }
   if (!target.alive) parts.push(`— ${target.name} falls`);
   events.push({ kind: ranged ? "magic" : "melee", enemyResults: enemyResult(enemy, label, { damage: result.dealt }), avatarAction: ranged ? id === "scrapper" || id === "skirmisher" ? "bow" : "magic" : "melee", attackSound: ranged ? "arrow" : "metal", text: `${parts.join(" ")}.`, sourceId: enemy.id, targetId: target.id, amount: result.dealt, absorbed: result.absorbed, updates: [snap(target), snap(enemy)] });
-  routed.annotate(events.at(-1), weakenedPower(enemy, power));
+  routed.annotate(events.at(-1), weakenedPower(enemy, power), result.afterResistance);
 }
 
 function reformRanks(enemies: Combatant[], events: CombatEvent[]) {
@@ -2166,6 +2205,28 @@ export function simulateRound(
   const raisedCorpses: Combatant[] = [];
   let stolen = 0;
   const purse = { left: Math.max(0, Math.floor(credits)), taken: 0 };
+  const lich = enemies.find(unit => unit.oathRole === "lich");
+  const champion = enemies.find(unit => unit.oathRole === "champion");
+  function startSurvivor(fromOpening: boolean) {
+    if (!lich || !champion) return;
+    if (champion.alive && !lich.alive && champion.oathSurvivorActions === undefined) {
+      champion.oathSurvivorActions = 0;
+    }
+    if (lich.alive && !champion.alive && lich.oathWardStart === undefined) {
+      lich.oathWardStart = round + Number(fromOpening);
+      if (fromOpening) events.push({ kind: "info", sourceId: lich.id, text: "Arcane Ward surrounds the Lich.",
+        oathDefenseChange: { state: "Arcane Ward", activated: true }, updates: [snap(lich)] });
+    }
+  }
+  const legacyWard = lich?.oathWardStart === undefined;
+  startSurvivor(false);
+  if (lich?.alive && lich.oathWardStart !== undefined) {
+    const defense = oathDefense(lich, round)!;
+    const boundary = defense.remaining === OATH.wardRounds;
+    const expired = boundary && round > lich.oathWardStart ? oathDefense(lich, round - 1)?.name : undefined;
+    events.push({ kind: "info", sourceId: lich.id, text: boundary ? `${defense.name} protects the Lich.` : "", silent: !boundary,
+      oathDefenseChange: { state: defense.name, expired, activated: Boolean(expired) || legacyWard, fullRound: true }, updates: [snap(lich)] });
+  }
   const done = (): RoundResult => {
     for (const corpse of raisedCorpses) {
       if (!allies.some((unit) => unit.id === corpse.id)) allies.push(corpse);
@@ -2186,6 +2247,7 @@ export function simulateRound(
       ally.stunned = false;
     }
     for (const ally of allies) delete ally.gustBonus;
+    if (!champion?.alive && champion) champion.oathMarkedId = null;
     if (!living(allies).length || !living(enemies).length) {
       for (const unit of units) delete unit.guard;
     } else {
@@ -2254,6 +2316,7 @@ export function simulateRound(
       cardActions.set(event, { fighter: actor.id, card: card.kind,
         rank: combatCardRank(card, actor.characterLevel ?? 1, ascensionCardRank), used: used && event === emitted[0] });
     }
+    startSurvivor(true);
     return result;
   };
 
@@ -2382,6 +2445,7 @@ export function simulateRound(
     if (Math.random() < GOBLIN_SPECIAL_CHANCE) goblinFocus(enemy, allies, enemies, events);
   }
 
+  startSurvivor(true);
   const enemyTurns = living(enemies);
   // The Champion's scheduled turn precedes the Lich's regardless of formation.
   if (enemyTurns[0]?.oathRole === "lich" && enemyTurns[1]?.oathRole === "champion") {

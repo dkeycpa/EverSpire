@@ -55,6 +55,8 @@ export function OathReference() {
     <p className="my-2 text-sm text-muted">{OATH.story}</p>
     <p className="text-sm">The Lich starts unprotected. The Champion invokes the Eternal Oath at the end of round {OATH.invocationRound} if both enemies are still alive.</p>
     <p className="text-sm">{OATH.protection}</p>
+    <p className="text-sm">The Broken Oath starts a new cycle. The Champion marks a rear fighter before a {Math.round(OATH.attacks.vengeful.power * OATH.survivorMultiplier)}-damage Vengeful Strike.</p>
+    <p className="text-sm">Unbound Sorcery alternates Arcane Ward and Spectral Form every {OATH.wardRounds} full rounds, resisting {OATH.resistance * 100}% of Arcane or Physical damage respectively.</p>
     <details className="mt-3">
       <summary className="cursor-pointer font-semibold">Enemies, rotations and survivor phases</summary>
       <p className="mt-2 text-sm text-muted">Both resist Grappling control, Root and Sleep. Enfeeble and single-target Taunt retain their normal effects. Neither can be raised.</p>

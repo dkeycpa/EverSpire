@@ -5,6 +5,10 @@ export type Measurement = {
   key: "damage" | "heal" | "mana" | "spent" | "roll" | "blood";
   amount: number;
   potential?: number;
+  damageType?: import("./damageTypes").DamageType;
+  resisted?: number;
+  afterResistance?: number;
+  defenseState?: string;
   armor?: number;
   barrier?: number;
   debuff?: number;

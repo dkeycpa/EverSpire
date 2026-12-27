@@ -31,6 +31,12 @@ export function reconciliation(fighter: FighterReport, pool: "hp" | "mana") {
 }
 
 export const LABELS: Record<string, string> = {
+  physicalAttempted: "Physical attempted damage", arcaneAttempted: "Arcane attempted damage",
+  physicalResisted: "Physical damage resisted by target", arcaneResisted: "Arcane damage resisted by target",
+  physicalResistancePrevented: "Physical damage prevented by own resistance", arcaneResistancePrevented: "Arcane damage prevented by own resistance",
+  physicalAfterResistance: "Physical damage after resistance", arcaneAfterResistance: "Arcane damage after resistance",
+  defenseRounds: "Defensive rounds", defenseActivations: "Activations", defenseExpirations: "Expirations",
+  vengefulAttempts: "Vengeful Strike attempts", vengefulCanceled: "Canceled Vengeful Strikes",
   enemyHp: "Enemy HP damage", blood: "Blood sacrificed", otherHpLoss: "Other HP loss",
   passiveHp: "Passive HP recovery", directHp: "Direct healing received", recurringHp: "Recurring healing received",
   consumableHp: "Combat consumable HP", restHp: "Rest-location HP", tonicHp: "Tonic HP", revivedHp: "Resurrection HP",

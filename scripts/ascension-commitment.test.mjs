@@ -514,13 +514,16 @@ test("Desperation permits three assignments, and Dwindling Supplies permits only
   useGame.getState().startBattle();
   const state = () => useGame.getState();
   const battle = state().battle;
+  assert.equal(battle.selectedUid, null);
   const hand = current().runTree.ascensionDeck.cards.filter((card) => card.kind === "melee" || card.kind === "block");
   useGame.setState({ battle: { ...battle, hand, selectedUid: null } });
   for (let i = 0; i < 4; i++) {
     if (state().battle.selectedUid !== hand[i].uid) state().selectCard(hand[i].uid);
     state().assignTo(battle.allies[i].id);
+    if (hand[i].kind === "block") state().setWard(battle.allies[i].id, battle.allies[0].id);
   }
   assert.equal(Object.keys(state().battle.assignments).length, 3);
+  assert.equal(state().battle.selectedUid, hand[3].uid);
   state().clearAssign(battle.allies[0].id);
   state().assignTo(battle.allies[3].id);
   assert.equal(Object.keys(state().battle.assignments).length, 3);

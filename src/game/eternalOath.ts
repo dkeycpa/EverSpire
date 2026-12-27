@@ -9,7 +9,12 @@ export const OATH = {
   story: "Bound by an oath that has endured beyond death, an ancient Champion stands between his master and oblivion. While the Champion protects the Lich from the blades of his enemies, the Lich sustains his guardian with forbidden magic. Break their eternal oath and return them both to the silence of the grave.",
   champion: { name: "The Champion", hp: 14000, cycle: ["graveblade", "graveblade", "cleave", "graveblade", "execution"] },
   lich: { name: "The Lich", hp: 6000, cycle: ["bolt", "siphon", "restoration", "decay", "bolt"] },
+  brokenCycle: ["graveblade", "mark", "cleave", "vengeful", "execution"],
+  wardRounds: 3,
+  resistance: 0.75,
   attacks: {
+    mark: { name: "Mark of Vengeance", power: 0, target: "Random living rear fighter, or the last living fighter" },
+    vengeful: { name: "Vengeful Strike", power: 300, target: "Marked fighter" },
     graveblade: { name: "Graveblade", power: 225, target: "Foremost living fighter" },
     execution: { name: "Executioner’s Strike", power: 375, target: "Foremost living fighter" },
     cleave: { name: "Cleave", power: 175, target: "First two living fighters" },
@@ -45,12 +50,25 @@ export function oathPhase(enemies: Combatant[]) {
 }
 
 export function oathAttack(enemy: Combatant, enemies: Combatant[]): OathAttack {
-  const cycle = OATH[enemy.oathRole!].cycle;
-  const key = cycle[(enemy.oathActions ?? 0) % cycle.length]!;
+  const broken = enemy.oathRole === "champion" && oathPhase(enemies) === "The Broken Oath"
+    && enemies.some(unit => unit.oathRole === "lich");
+  const cycle = broken ? OATH.brokenCycle : OATH[enemy.oathRole!].cycle;
+  const key = cycle[(broken ? enemy.oathSurvivorActions ?? 0 : enemy.oathActions ?? 0) % cycle.length]!;
   return key === "restoration" && oathPhase(enemies) === "Unbound Sorcery" ? "bolt" : key;
 }
 
 export function oathPower(key: OathAttack, enemies: Combatant[]) {
   const phase = oathPhase(enemies);
   return Math.round(OATH.attacks[key].power * (phase === "The Broken Oath" || phase === "Unbound Sorcery" ? OATH.survivorMultiplier : 1));
+}
+
+export function oathDefense(unit: Combatant, round: number) {
+  if (!unit.alive || unit.oathWardStart === undefined) return;
+  const elapsed = Math.max(0, round - unit.oathWardStart);
+  const arcane = Math.floor(elapsed / OATH.wardRounds) % 2 === 0;
+  return {
+    name: arcane ? "Arcane Ward" : "Spectral Form",
+    remaining: OATH.wardRounds - elapsed % OATH.wardRounds,
+    resistances: arcane ? { arcane: OATH.resistance } : { physical: OATH.resistance },
+  };
 }

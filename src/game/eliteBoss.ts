@@ -79,7 +79,7 @@ export function readEliteBattle(value: unknown): BattleState | undefined {
       : battle.enemies.some((enemy) => enemy?.eliteBossId === battle.eliteBossId))
     || ![battle.hand, battle.draw, battle.discard, battle.exhausted, battle.log].every(Array.isArray)
     || !battle.fightStats || !battle.statsAlive || !battle.assignments) return;
-  return battle;
+  return battle.phase === "assign" && battle.selectedUid !== null ? { ...battle, selectedUid: null } : battle;
 }
 
 export function readEliteRecords(value: unknown): Profile["eliteRecords"] {

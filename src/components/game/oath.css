@@ -57,3 +57,15 @@
 @keyframes guard-step { 35% { transform:translateX(17%) scale(1.08); filter:brightness(1.22); } }
 @keyframes guard-invoke { 20% { transform:rotate(8deg) translateY(-8%); filter:brightness(1.35); } 42% { transform:rotate(-7deg); filter:drop-shadow(0 0 13px #a9eaff); } }
 @media (prefers-reduced-motion:reduce) { .guard-shell,.guard-intervene { animation:none!important; } }
+
+.oath-figure[data-cue="mark"] { animation:oath-cast .48s ease-out; filter:drop-shadow(0 0 8px #fb3434); }
+.oath-figure[data-cue="vengeful"] { animation:oath-vengeance .7s ease-in-out; }
+@keyframes oath-vengeance {
+  20% { transform:translateX(8%) rotate(12deg); }
+  52% { transform:translateX(-185%) rotate(-13deg); filter:drop-shadow(0 0 11px #ef4444); }
+}
+[data-oath-defense="Arcane Ward"] .oath-sprite { filter:drop-shadow(0 0 12px #c084fc) brightness(1.23); }
+[data-oath-defense="Spectral Form"] .oath-sprite { opacity:.62; filter:drop-shadow(0 0 8px #bde6ff); }
+@media (prefers-reduced-motion:reduce) {
+  .oath-figure[data-cue="vengeful"], .oath-figure[data-cue="mark"] { animation:none; }
+}

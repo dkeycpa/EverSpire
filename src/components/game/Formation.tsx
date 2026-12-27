@@ -33,6 +33,10 @@ export type FormationUnit = Combatant & {
   agonyTarget?: number;
   damagePops?: { id: number; values: CombatPop[] };
   oathPose?: OathPose;
+  vengeanceMark?: boolean;
+  eligibleActor?: boolean;
+  eligibleTarget?: boolean;
+  defenseForm?: string;
   guardLabel?: string;
   guardBy?: string;
   guardFlash?: number;
@@ -152,7 +156,8 @@ function Standee({
           ) : null}
         </div>
       </div>
-      <div className={`absolute inset-0 ${unit.alive || unit.colossus || unit.oathRole ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy && !unit.oathRole ? "-scale-x-100" : ""}`}>
+      <div data-oath-defense={unit.defenseForm} className={`absolute inset-0 ${unit.alive || unit.colossus || unit.oathRole ? "" : "ever-fallen opacity-70"} ${marked ? "ever-mark" : glow} ${enemy && !unit.oathRole ? "-scale-x-100" : ""}`}>
+        {unit.vengeanceMark && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[13%] z-10 text-center text-lg text-red-300 drop-shadow-[0_0_6px_#ff3131]">♦</span>}
         {unit.oathRole ? <OathFigure role={unit.oathRole} pose={unit.oathPose} alive={unit.alive} /> : unit.colossus ? <ColossusModel {...unit.colossus} defeated={!unit.alive} /> : <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />}
       </div>
       {(unit.guardLabel || unit.guardBreak) && <div key={unit.guardFlash ?? "guard"} className="guard-shell"
@@ -213,9 +218,9 @@ function Standee({
       {onClick ? (
         <button
           type="button"
-          className={`absolute z-30 m-0 block appearance-none border-0 bg-transparent p-0 text-left leading-none ${!enemy && slot === 1 ? "-left-[18%] -right-[18%] -top-[8%] -bottom-[8%]" : "inset-0"}`}
+          className={`absolute z-30 m-0 block appearance-none ${unit.eligibleActor || unit.eligibleTarget ? "rounded-lg outline outline-1 outline-sky-200/80" : ""} border-0 bg-transparent p-0 text-left leading-none ${!enemy && slot === 1 ? "-left-[18%] -right-[18%] -top-[8%] -bottom-[8%]" : "inset-0"}`}
           onClick={onClick}
-          aria-label={`${unit.name}, slot ${slot}${enemy ? ", enemy" : ", hero"}`}
+          aria-label={`${unit.name}, slot ${slot}${enemy ? ", enemy" : ", hero"}${unit.eligibleActor ? ", eligible to play" : unit.eligibleTarget ? ", eligible target" : ""}`}
           aria-pressed={selected || marked}
         />
       ) : null}
@@ -255,6 +260,7 @@ function Chip({
       <p className={`break-words text-center text-[9px] font-semibold leading-tight ${unit.alive || nameFallen ? "" : "opacity-50 line-through"}`}>{unit.alive || nameFallen ? unit.oathRole ? unit.name.replace(/^The /, "") : unit.name : "Down"}</p>
       {unit.badge ? <p className="break-words text-center text-[8px] font-semibold leading-tight text-primary">{unit.badge}</p> : null}
       {unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
+      {unit.vengeanceMark && <p className="text-center text-[9px] font-bold text-red-300" aria-label="Marked for Vengeful Strike">♦ Marked</p>}
       {unit.guardLabel && <p className="text-center text-[9px] font-bold text-sky-200" title={`Protected by ${unit.guardBy}`} aria-label={`${unit.guardLabel}. Protected by ${unit.guardBy}`}>{unit.guardLabel}</p>}
       {effects ? <p title={restoration || undefined} className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
     </>

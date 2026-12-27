@@ -1,4 +1,4 @@
-import { OATH, makeOathEnemies, oathPower } from "./eternalOath";
+import { OATH, makeOathEnemies, oathPhase, oathPower } from "./eternalOath";
 import { COLOSSUS, eliteAttackPower, type EliteBossAction } from "./eliteBoss";
 import { agonyDamage } from "./ascensionAgony";
 import { ascensionModifiers, scaleCombatValue } from "./ascensionModifiers";
@@ -43,10 +43,13 @@ export function enemyAbilities(enemy: Combatant, faction: FactionId, level: numb
     hit(name, weakenedPower(enemy, damage), type, detail, frequency);
   if (enemy.oathRole) {
     const board = roster ?? makeOathEnemies();
-    const rotation = OATH[enemy.oathRole].cycle;
+    const rotation = enemy.oathRole === "champion" && oathPhase(board) === "The Broken Oath"
+      ? OATH.brokenCycle : OATH[enemy.oathRole].cycle;
     return [...new Set(rotation)].map((key): EnemyAbility => {
       const definition = OATH.attacks[key];
       const frequency = `Cycle actions ${rotation.flatMap((action, index) => key === action ? [index + 1] : []).join(", ")} of 5`;
+      if (key === "mark") return { name: definition.name, frequency, detail: "Marks a rear fighter two rounds before Vengeful Strike. It marks the front fighter if alone." };
+      if (key === "vengeful") return attack(definition.name, oathPower(key, board), "Melee", "Physical damage to the marked fighter. Guard can intercept. A lost mark cancels the strike.", frequency);
       if (key === "siphon") return { name: definition.name, frequency, detail: "Removes 15% of the greatest current MP reserve, rounded to the nearest point. Ties are random. Shadow Bolt replaces it when no mana is available." };
       if (key === "restoration") {
         if (!board.some((unit) => unit.oathRole === "champion" && unit.alive)) {

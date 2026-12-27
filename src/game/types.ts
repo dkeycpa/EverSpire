@@ -1,3 +1,4 @@
+import type { Resistances } from "./damageTypes";
 import type { Guard, GuardRedirect } from "./bodyguard";
 import type { OathAttack, OathRole } from "./eternalOath";
 import type { CombatReport } from "./combatReport";
@@ -283,8 +284,12 @@ export type Fortitude = {
 
 export type Combatant = {
   eliteBossId?: EliteBossId;
+  resistances?: Resistances;
   oathRole?: OathRole;
   oathActions?: number;
+  oathSurvivorActions?: number;
+  oathWardStart?: number;
+  oathMarkedId?: string | null;
   oathInvoked?: boolean;
   guard?: Guard;
   enemyAilments?: AilmentOrigins;
@@ -363,6 +368,9 @@ export type CombatUpdate = {
   guard?: Guard | null;
   oathInvoked?: boolean;
   oathActions?: number;
+  oathSurvivorActions?: number;
+  oathWardStart?: number;
+  oathMarkedId?: string | null;
   id: string;
   hp: number;
   barrier: number;
@@ -398,6 +406,10 @@ export type CombatEvent = {
   guardApplication?: { protectorId: string; targetId: string };
   guardRound?: { protectorId: string; targetId: string };
   guardAreaDamage?: number;
+  oathMark?: { targetId: string; name: string };
+  oathVengeance?: { canceled: boolean; targetId?: string };
+  oathDefenseChange?: { state: string; expired?: string; activated?: boolean; fullRound?: boolean };
+
   oathInvocation?: { round: number; trigger: "scheduled" | "health"; lichHp: number; championHp: number };
   oathCue?: OathAttack | "invocation" | "guard" | "intercept" | "transition" | "warning";
   oathIntercept?: { intended: string; recipient: string; potential: number; actual: number };

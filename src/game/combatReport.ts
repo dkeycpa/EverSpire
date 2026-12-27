@@ -1,5 +1,5 @@
 import { cardAttackDelivery } from "./bodyguard";
-import { OATH, oathPhase } from "./eternalOath";
+import { OATH, oathDefense, oathPhase } from "./eternalOath";
 import { cardActions, measurements, remainingMeasurements, type Measurement } from "./combatMeasurements";
 import { COLOSSUS, eliteAttackPower, elitePhase } from "./eliteBoss";
 import { fighterGearStats } from "./data";
@@ -234,6 +234,24 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
       return next.fighters[id]?.metrics ?? (unit ? next.foes[unit.name] ??= {} : undefined);
     };
     if (event.oathInvocation) next.oathInvocation ??= event.oathInvocation;
+    if (event.oathMark) {
+      const row = next.foes["The Champion · Mark of Vengeance"] ??= {};
+      add(row, "markApplications", 1);
+      add(row, `Marked fighter · ${event.oathMark.name}`, 1);
+    }
+    if (event.oathVengeance) {
+      const row = next.foes["The Champion · Vengeful Strike"] ??= {};
+      add(row, "vengefulAttempts", 1);
+      if (event.oathVengeance.canceled) add(row, "vengefulCanceled", 1);
+      if (event.guardRedirect) add(row, "interceptions", 1);
+    }
+    if (event.oathDefenseChange) {
+      const { state, fullRound, expired, activated } = event.oathDefenseChange;
+      const row = next.foes[`The Lich · ${state}`] ??= {};
+      if (fullRound) add(row, "defenseRounds", 1);
+      if (activated) add(row, "defenseActivations", 1);
+      if (expired) add(next.foes[`The Lich · ${expired}`] ??= {}, "defenseExpirations", 1);
+    }
     if (event.guardApplication) {
       const { protectorId, targetId } = event.guardApplication;
       const protector = guardMetrics(protectorId);
@@ -323,6 +341,20 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
         }
         if (entry.key === "damage") {
           observedHp -= entry.amount;
+          if (entry.damageType) {
+            const sourceRows = provider ? [provider.metrics, ...(card ? [card] : [])] : origins.map(origin => next.foes[`${origin.enemy} · ${origin.ability}`]);
+            for (const row of sourceRows) {
+              add(row, `${entry.damageType}Attempted`, entry.potential ?? 0);
+              add(row, `${entry.damageType}Resisted`, entry.resisted ?? 0);
+              add(row, `${entry.damageType}AfterResistance`, entry.afterResistance ?? 0);
+            }
+            if (target) add(target.metrics, `${entry.damageType}ResistancePrevented`, entry.resisted ?? 0);
+            if (entry.defenseState && previous.oathRole === "lich") {
+              const row = next.foes[`The Lich · ${entry.defenseState}`] ??= {};
+              add(row, "damageReceived", entry.amount);
+              add(row, "damagePrevented", entry.resisted ?? 0);
+            }
+          }
           if (target) {
             absorbed += entry.barrier ?? 0;
             const hostile = origins.length > 0 || previous.side === "ally" && board.get(event.sourceId ?? "")?.side === "enemy" || Boolean(event.agony);
@@ -441,6 +473,8 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
         }
         add(tally, "healingReceived", Math.max(0, hpDelta));
         if (previous.alive && !update.alive) {
+          const defense = oathDefense(previous, battle.round);
+          if (defense) add(next.foes[`The Lich · ${defense.name}`] ??= {}, "defenseExpirations", 1);
           tally.deathRound = round;
           defeatBeat.push(previous.name);
         }
