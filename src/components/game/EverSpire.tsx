@@ -12,6 +12,7 @@ import { ExpeditionScreen } from "./ExpeditionSelect";
 import { HomeScreen } from "./HomeScreen";
 import { RunMapScreen } from "./RunMapScreen";
 import { PointsScreen } from "./PointsScreen";
+import { TrainingScreen } from "./TrainingScreen";
 import { TreasureScreen } from "./TreasureScreen";
 
 export function EverSpire() {
@@ -42,6 +43,7 @@ export function EverSpire() {
   if (screen === "draft") page = <DraftScreen />;
   else if (screen === "points") page = <PointsScreen />;
   else if (screen === "camp") page = <CampScreen />;
+  else if (screen === "training") page = <TrainingScreen />;
   else if (screen === "expeditions") page = <ExpeditionScreen />;
   else if (screen === "map") page = <RunMapScreen />;
   else if (screen === "treasure") page = <TreasureScreen />;

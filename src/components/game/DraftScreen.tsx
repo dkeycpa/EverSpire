@@ -218,7 +218,7 @@ export function DraftScreen() {
       <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center justify-between gap-3 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div>
           <p className="text-sm font-semibold tabular-nums">{expedition ? "All eight heroes join" : `${picks.length} / ${PARTY_SIZE} chosen`}</p>
-          <p className="text-xs text-muted">{expedition ? "Choose four before each battle" : picks.length === PARTY_SIZE ? "Ready to shape their starting gifts" : `${PARTY_SIZE - picks.length} more ${PARTY_SIZE - picks.length === 1 ? "hero" : "heroes"} needed`}</p>
+          <p className="text-xs text-muted">{expedition ? "Choose four before each battle" : picks.length === PARTY_SIZE ? "Ready to allocate starting class points" : `${PARTY_SIZE - picks.length} more ${PARTY_SIZE - picks.length === 1 ? "hero" : "heroes"} needed`}</p>
         </div>
         <PrimaryButton type="button" disabled={!expedition && picks.length !== PARTY_SIZE} onClick={confirmDraft}>
           Allocate class points

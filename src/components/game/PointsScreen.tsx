@@ -29,7 +29,7 @@ export function PointsScreen() {
         <p className="mt-1 text-xs text-muted">If you confirm a changed team, you will begin class-point allocation again.</p>
       </div>
       <p className="mt-6 text-sm tracking-widest text-primary">CLASS POINTS</p>
-      <h1 className="mt-1 font-display text-4xl">Shape the gifts</h1>
+      <h1 className="mt-1 font-display text-4xl">Allocate Class Points</h1>
       <p className="mt-2 text-muted">
         A new fighter begins at character level 1, with {STARTING_POINTS} class points and no experience. That level is not the spire's level. Value = (character level + the points you place) × that class's proficiency. Mana uses that same sum for Intelligence, then adds half the Wisdom points and half the Charisma points, and multiplies by the Intelligence proficiency. Focus adds to mana recovery each round. Wisdom is still range. A dash stays zero. You can add and remove points until you save. After that, a placed point stays.
       </p>
@@ -64,7 +64,7 @@ export function PointsScreen() {
       </div>
       <div className="sticky bottom-0 mt-6 border-t border-border bg-bg py-3">
         <PrimaryButton type="button" className="w-full" disabled={!ready} onClick={lockGifts}>
-          Save gifts and go to camp
+          Save class points and go to village
         </PrimaryButton>
       </div>
     </main>

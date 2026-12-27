@@ -263,7 +263,7 @@ export function HomeScreen({
                           ? `Ascension Level ${profile.runTree.ascensionLevel} · ${profile.runTree.currentLevel ? `Room ${profile.runTree.currentLevel} of 10` : "Ready to enter Room 1"} · ${profile.credits} credits`
                           : `Level ${profile.campaignLevel} · Room ${profile.room} ${ROOM_NAMES[profile.room] ?? ""} · ${profile.credits} credits`
                         : profile.setup === "points"
-                          ? "Gifts not yet placed"
+                          ? "Class points not yet allocated"
                           : "Party not chosen"}
                       {profile.wins > 0 ? ` · ${profile.wins} rooms won` : ""}
                     </p>

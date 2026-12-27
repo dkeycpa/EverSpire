@@ -11,7 +11,6 @@ import { useGame, useProfile } from "@/game/store";
 import type { CardKind } from "@/game/types";
 import { GEAR_SLOTS } from "@/game/types";
 import { DeckPiles } from "./PileDialog";
-import { PointAllocator } from "./PointAllocator";
 import { GhostButton, Notice, Panel, Portrait, PrimaryButton, TopBar, XpBar } from "./ui";
 import { WornCard } from "./WornCard";
 import { MedievalFigure } from "./Figure";
@@ -32,29 +31,26 @@ export function CampScreen() {
   const useTonic = useGame((state) => state.useTonic);
   const buy = useGame((state) => state.buy);
   const buyPotion = useGame((state) => state.buyPotion);
-  const buyPoint = useGame((state) => state.buyPoint);
   const upgradeCard = useGame((state) => state.upgradeCard);
   const equipGear = useGame((state) => state.equipGear);
   const sellStashedGear = useGame((state) => state.sellStashedGear);
   const sellEquippedGear = useGame((state) => state.sellEquippedGear);
   const openExpeditions = useGame((state) => state.openExpeditions);
   const goHome = useGame((state) => state.goHome);
-  const changePoint = useGame((state) => state.changePoint);
-  const suggestFighter = useGame((state) => state.suggestFighter);
-  const renameFighter = useGame((state) => state.renameFighter);
-  const [vendor, setVendor] = useState<"supplies" | "cards" | "training">("supplies");
+  const openTraining = useGame((state) => state.openTraining);
+  const [vendor, setVendor] = useState<"supplies" | "cards">("supplies");
   const [cardCounter, setCardCounter] = useState<"purchase" | "upgrade">("purchase");
   const [deckPile, setDeckPile] = useState<"draw" | "discard" | "deck" | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   useEffect(() => {
-    if (task !== "shop" || vendor === "training") return;
+    if (task !== "shop") return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setTask("none");
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [task, vendor, setTask]);
+  }, [task, setTask]);
   if (!profile || profile.setup !== "ready") return null;
 
   const field = profile.fighters.filter((fighter) => fighter.slot != null).sort((a, b) => (a.slot ?? 9) - (b.slot ?? 9));
@@ -63,6 +59,7 @@ export function CampScreen() {
   const counts = deckCounts(profile.deck);
   const nextPointNumber = (profile.pointPurchases ?? 0) + 1;
   const nextPointCost = pointCost(nextPointNumber);
+  const unspentClassPoints = profile.fighters.reduce((sum, fighter) => sum + fighter.unspent, profile.pointPool ?? 0);
   const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
   const purchasableCards = SHOP.filter(isDeckCard).filter((item) => item.cost <= 100 || item.id === "bodyguard");
   const upgradeableCards = [...profile.deck]
@@ -84,7 +81,7 @@ export function CampScreen() {
           {(profile.fightLog?.length ?? 0) > 0 ? <GhostButton type="button" onClick={() => setLogOpen(true)}>Last fight</GhostButton> : null}
         </div>
       </div>
-      {task === "shop" && vendor !== "training" ? null : <Notice />}
+      {task === "shop" ? null : <Notice />}
       <section className="ever-village-scene mt-4" aria-label="Home village and current party">
         <img src={publicAsset("/village-square.svg")} alt="" className="absolute inset-0 h-full w-full object-fill" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/75" />
@@ -128,10 +125,10 @@ export function CampScreen() {
           <button
             type="button"
             className="ever-village-hotspot ever-village-training"
-            onClick={() => { setVendor("training"); setTask("shop"); }}
-            aria-label={`Enter the Training Hall. Next class point costs ${nextPointCost} credits.`}
+            onClick={openTraining}
+            aria-label={`Enter the Training Hall. Next class point costs ${nextPointCost} credits.${unspentClassPoints ? ` ${unspentClassPoints} class points available.` : ""}`}
             title="Enter the Training Hall"
-          ><span>Training Hall</span></button>
+          ><span>Training Hall{unspentClassPoints > 0 && <i aria-hidden="true" className="ever-training-notice" />}</span></button>
 
           <button type="button" className="ever-village-expeditions" onClick={openExpeditions}>
             <Signpost size={16} aria-hidden="true" />
@@ -296,23 +293,8 @@ export function CampScreen() {
         <GhostButton type="button" onClick={() => setTask(task === "tonic" ? "none" : "tonic")} disabled={profile.tonics <= 0}>
           {task === "tonic" ? "Cancel tonic" : `Use a tonic (${profile.tonics})`}
         </GhostButton>
-        <GhostButton type="button" onClick={() => setTask(task === "gifts" ? "none" : "gifts")}>
-          {task === "gifts" ? "Close gifts" : "Shape gifts"}
-        </GhostButton>
       </div>
       {task === "tonic" ? <p className="mt-2 text-sm text-primary">Tap a fighter to spend a tonic.</p> : null}
-
-      {task === "shop" && vendor === "training" ? (
-        <Panel className="mt-3">
-          <section>
-            <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-display text-2xl">Training Facility</h2><GhostButton type="button" onClick={() => setTask("none")}>Leave facility</GhostButton></div>
-            <p className="mt-1 text-sm text-muted">Purchase additional class points for the company pool, then assign them to your heroes through Shape Gifts. Once placed, a point stays on that attribute. Dexterity improves free melee and raises the chance of exceptional hits and heals.</p>
-            <div className="mt-4 rounded-xl border border-border bg-surface p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-display text-xl">Additional Class Point</p><p className="mt-1 text-sm text-muted">Purchase #{nextPointNumber} · {profile.pointPool ?? 0} unspent in pool</p><p className="mt-1 text-sm text-muted">The cost grows by 4% per purchase, rounded to the nearest credit.</p></div><GhostButton type="button" onClick={buyPoint} disabled={profile.credits < nextPointCost}>{`Purchase · ${nextPointCost} credits`}</GhostButton></div>
-            </div>
-          </section>
-        </Panel>
-      ) : null}
 
       {task === "shop" && vendor === "supplies" ? (
         <div className="card-vendor-backdrop" role="presentation" onClick={() => setTask("none")}>
@@ -445,25 +427,6 @@ export function CampScreen() {
         </div>
       ) : null}
 
-      {task === "gifts" ? (
-        <div className="mt-3 grid gap-3">
-          {profile.fighters.map((fighter) => (
-            <Panel key={fighter.id}>
-              <p className="text-sm tracking-widest text-muted">
-                {fighter.slot ? `SPOT ${fighter.slot}` : "HELD BACK"} · {fighter.name.toUpperCase()}
-              </p>
-              <PointAllocator
-                fighter={fighter}
-                pool={profile.pointPool ?? 0}
-                onDelta={(attr, delta) => changePoint(fighter.id, attr, delta)}
-                onSuggest={() => suggestFighter(fighter.id)}
-                onRename={(name) => renameFighter(fighter.id, name)}
-              />
-            </Panel>
-          ))}
-        </div>
-      ) : null}
-
       {logOpen && (profile.fightLog?.length ?? 0) > 0 ? (
         <div className="fixed inset-0 z-30 flex items-end bg-bg/70 px-3 pb-3 sm:px-6" onClick={() => setLogOpen(false)}>
           <div
@@ -506,7 +469,7 @@ export function CampScreen() {
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
               <li>Spot 1 stands nearest the gap and is struck first. Your strikes land on the enemy's nearest living spot.</li>
               <li>Each fighter carries a backpack of two potions, loaded in the village or from Company equipment between encounters. Heal and Mana Juice restore up to 500, and never past the pool. Fortitude adds 10% of max hit points for five turns. Sleep is thrown like a ranged attack and spends 50 mana. The foe sleeps for two turns.</li>
-              <li>The Card Vendor sells common cards and upgrades. Upgrades start at 100 credits and rise by 25 per card level. During a climb, Store rooms offer one random 250-credit card, one class-usable piece of gear, and the card removal service. The Training Facility sells class points starting at 100 credits, increasing by 4% per purchase.</li>
+              <li>The Card Vendor sells common cards and upgrades. Upgrades start at 100 credits and rise by 25 per card level. During a climb, Store rooms offer one random 250-credit card, one class-usable piece of gear, and the card removal service. The Training Hall sells class points starting at 100 credits, increasing by 4% per purchase.</li>
               <li>
                 {profile.expedition
                   ? "Four enter the room. Tap someone held back, then someone in the line, to trade places. You can change the four before every fight."

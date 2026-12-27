@@ -1,3 +1,4 @@
+import { canAllocatePoint, editTrainingDraft, validateTrainingDraft, type TrainingDraft } from "./training";
 import { activeBodyguard, signatureUnlocked, BODYGUARD, canGuard } from "./bodyguard";
 import { OATH, makeOathEnemies, oathUnlocked } from "./eternalOath";
 import { FIGHTER_BALANCE } from "./fighterBalance";
@@ -208,6 +209,12 @@ type GameState = {
   buyAscensionCard: (kind: CardKind) => void;
   removeAscensionCard: (uid: string) => void;
   abandonExpedition: () => void;
+  training: { fighterId: string | null; draft: TrainingDraft } | null;
+  openTraining: () => void;
+  selectTrainingFighter: (id: string) => void;
+  editTrainingPoint: (id: string, attr: Attribute, delta: -1 | 1) => void;
+  resetTrainingPoints: () => void;
+  leaveTraining: (save: boolean) => void;
   openExpeditions: () => void;
   closeExpeditions: () => void;
   returnFromScout: () => void;
@@ -562,6 +569,7 @@ export const useGame = create<GameState>((set, get) => {
     task: "none",
     selectedFighterId: null,
     eliteSelection: COLOSSUS.id,
+    training: null,
     muted: false,
     musicOn: false,
     faction: "computer",
@@ -896,8 +904,7 @@ export const useGame = create<GameState>((set, get) => {
           changed = true;
           return { ...fighter, points, unspent: fighter.unspent + 1 };
         }
-        const feedsMana = attr === "wisdom" || attr === "charisma" || attr === "intelligence";
-        if (CLASSES[fighter.classId].mult[attr] <= 0 && !feedsMana) return fighter;
+        if (!canAllocatePoint(fighter, attr)) return fighter;
         if (fighter.unspent <= 0 && pool <= 0) return fighter;
         const fromPool = fighter.unspent <= 0;
         if (fromPool) pool -= 1;
@@ -1121,9 +1128,9 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     buyPoint: () => {
-      if (get().screen !== "camp" || expeditionCommitted(activeProfile(get())?.runTree)) return;
-      const profile = activeProfile(get());
-      if (!profile || get().screen !== "camp") return;
+      const state = get();
+      const profile = activeProfile(state);
+      if (!profile || !["camp", "training"].includes(state.screen) || expeditionCommitted(profile.runTree)) return;
       const purchaseNumber = (profile.pointPurchases ?? 0) + 1;
       const cost = pointCost(purchaseNumber);
       if (profile.credits < cost) {
@@ -1281,6 +1288,54 @@ export const useGame = create<GameState>((set, get) => {
       set({ faction });
       persist(set, get, profiles);
       set({ screen: "map", battle: null, task: "none", notice: null });
+    },
+
+    openTraining: () => {
+      const state = get();
+      if (state.screen !== "camp" || state.battle || activeProfile(state)?.setup !== "ready") return;
+      set({ screen: "training", task: "none", training: { fighterId: null, draft: {} }, notice: null });
+    },
+
+    selectTrainingFighter: id => {
+      const state = get();
+      if (state.screen !== "training" || !state.training || !activeProfile(state)?.fighters.some(fighter => fighter.id === id)) return;
+      set({ training: { ...state.training, fighterId: id }, notice: null });
+    },
+
+    editTrainingPoint: (id, attr, delta) => {
+      const state = get();
+      const profile = activeProfile(state);
+      if (state.screen !== "training" || !state.training || !profile) return;
+      set({ training: { ...state.training, draft: editTrainingDraft(profile, state.training.draft, id, attr, delta) } });
+    },
+
+    resetTrainingPoints: () => {
+      const state = get();
+      if (state.screen === "training" && state.training) set({ training: { ...state.training, draft: {} } });
+    },
+
+    leaveTraining: save => {
+      const state = get();
+      const profile = activeProfile(state);
+      if (state.screen !== "training" || !state.training || !profile) return;
+      if (save && Object.keys(state.training.draft).length) {
+        const result = validateTrainingDraft(profile, state.training.draft);
+        if (!result) {
+          set({ notice: "These allocations exceed the available class points. Reset or adjust them before saving." });
+          return;
+        }
+        const fighters = result.fighters.map((fighter, index) => fighter === profile.fighters[index]
+          ? fighter : withHpForPoints(fighter, profile.fighters[index]!, true));
+        const profiles = state.profiles.map(entry => entry.id === profile.id ? touch(entry, { fighters, pointPool: result.pool }) : entry);
+        try {
+          writeSave(profiles, state.activeId, state.muted, state.faction);
+        } catch {
+          set({ notice: "Could not save your allocations. Free browser storage and try again." });
+          return;
+        }
+        set({ profiles });
+      }
+      set({ screen: "camp", task: "none", training: null, notice: null });
     },
 
     openExpeditions: () => {

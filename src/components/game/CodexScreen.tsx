@@ -15,7 +15,7 @@ type Page = "contents" | "numbers" | "classes" | "cards" | "fight" | "camp" | "f
 
 const PAGES: { id: Exclude<Page, "contents">; title: string; hint: string }[] = [
   { id: "run", title: "This run", hint: "Actual combat results for your company and the enemies it faced." },
-  { id: "numbers", title: "Gifts and numbers", hint: "How character level and class points become hit points, damage, and mana." },
+  { id: "numbers", title: "Class points and stats", hint: "How character level and class points become hit points, damage, and mana." },
   { id: "classes", title: "Classes", hint: "The eight fighters and the proficiency on each gift." },
   { id: "cards", title: "Cards", hint: "Every card: mana, who may play it, and what it does." },
   { id: "fight", title: "The fight", hint: "Spots, the hand, mana, barriers, and the end of a round." },
@@ -234,7 +234,7 @@ export function CodexScreen() {
             A dash on the Classes page is a proficiency of 0, so that gift stays 0 no matter the points. A Warrior at level 1 with 2 class points in Stamina has hit points of (1 + 2) × 70 = 210. Mana is different. It is [(character level + Intelligence points) + (Wisdom points / 2) + (Charisma points / 2)] × the Intelligence proficiency, rounded to the nearest point. A Warrior at level 1 with 2 Intelligence, 4 Wisdom, and 0 Charisma has mana of [(1 + 2) + (4 / 2) + (0 / 2)] × 45 = 225. Focus adds to mana regained at the start of each round. Wisdom is still range damage, and the specials that strike or restore like a cast. Charisma is still healing. Fortitude adds to hit point recovery. Strength is the starting melee hit. Agility is block. Dexterity improves the consistency of free melee and raises exceptional hit and heal chances.
           </p>
           <p>
-            You place the class points. Level 1 starts with {FIGHTER_BALANCE.startingPoints} unspent. On that first allocation you can add and remove points until you save the gifts. After the save, a placed point cannot be moved. Place the unspent only spends points that are still free. It does not reshuffle points already placed. A bought class point starts at 100 credits and increases by 4% with each purchase, rounded to a whole credit. It waits in the company pool and locks once you place it.
+            You place the class points. Level 1 starts with {FIGHTER_BALANCE.startingPoints} unspent. On that first allocation you can add and remove points until you save your class points. After the save, a placed point cannot be moved. After company creation, use the Training Hall to allocate earned and purchased points. You can revise new allocations until you confirm. A bought class point starts at 100 credits and increases by 4% with each purchase, rounded to a whole credit. It waits in the company pool and locks once you place it.
           </p>
           <p>
             Clearing the fifth room ends that faction. You return to camp at the first room, and the campaign level does not rise. From the village you place any new class points, visit the vendors, and choose the next faction. The climb does not raise character level.
@@ -382,7 +382,7 @@ export function CodexScreen() {
               </li>
             ))}
             <li>Upgrade a card · 100 credits for rank 1 → 2, then 25 more credits for each rank already on that card. {CARD_RANK_RULE} In Standard, effective rank is capped by the fighter’s level. Ascension uses the expedition deck’s rank for upgradable cards.</li>
-            <li>Class point · starts at 100 credits and increases by 4% for each purchase: C(n) = 100 × (1.04)^(n − 1), rounded to whole credits. It joins a shared pool and can be spent on any fighter, on any attribute that class can use, from Shape gifts. Once placed, it cannot be moved.</li>
+            <li>Class point · starts at 100 credits and increases by 4% for each purchase: C(n) = 100 × (1.04)^(n − 1), rounded to whole credits. It joins a shared pool and can be spent on any fighter, on any attribute that class can use, in the Training Hall. Once placed, it cannot be moved.</li>
           </ul>
           <h2 className="pt-2 font-display text-2xl text-fg">Store rooms</h2>
           <ul className="list-disc space-y-2 pl-5">

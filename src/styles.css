@@ -1187,3 +1187,16 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   outline: 2px solid #f0c66e;
   outline-offset: 2px;
 }
+
+.ever-village-training span { position: relative; }
+.ever-training-notice {
+  position: absolute;
+  top: -.25rem;
+  right: -.25rem;
+  width: .5rem;
+  height: .5rem;
+  border: 1px solid #1b120e;
+  border-radius: 50%;
+  background: #f0c66e;
+  box-shadow: 0 0 5px #f0c66e80;
+}

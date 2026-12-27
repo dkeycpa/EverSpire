@@ -93,7 +93,7 @@ function describeXp(gains: { name: string; amount: number; level: number; levels
   const bits = gains.map((gain) => {
     if (gain.amount <= 0) return `${gain.name} is too far above this faction`;
     if (gain.levels > 0) {
-      const gift = gain.points > 0 ? `, and ${gain.points} class points wait to be placed` : "";
+      const gift = gain.points > 0 ? `, and ${gain.points} class points are available in the Training Hall` : "";
       return `${gain.name} gains ${gain.amount} and reaches level ${gain.level}${gift}`;
     }
     return `${gain.name} gains ${gain.amount}`;
