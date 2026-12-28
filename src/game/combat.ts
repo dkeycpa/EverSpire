@@ -509,13 +509,22 @@ function resolveAlly(
     if (!intended) return 0;
     const start = events.length;
     const { stolen, target } = directMelee(events, actor, intended, "grappling", rank);
-    if (events.slice(start).some((event) => event.missed) || !target.alive) return stolen;
+    const missed = events.slice(start).some((event) => event.missed);
+    if (missed || !target.alive) {
+      events.push({
+        kind: "info",
+        text: `Grappling cannot pull ${target.name}. ${missed ? "The attack missed." : "The target was defeated."}`,
+        sourceId: actor.id, targetId: target.id, updates: [],
+      });
+      return stolen;
+    }
     if (target.eliteBossId || target.oathRole) {
       events.push({ kind: "info", text: `${target.oathRole ? target.name : "Ancient Stone"} resists Grappling.`, targetId: target.id, updates: [] });
       return stolen;
     }
     target.stunned = true;
     const boss = isBossCorpse(target);
+    const alreadyFront = target.slot === 1;
     const blockedByRoot = target.rooted || living(enemies).some((unit) => unit.id !== target.id && unit.slot < target.slot && unit.rooted);
     if (!boss && !blockedByRoot) {
       const priorSlot = target.slot;
@@ -526,7 +535,7 @@ function resolveAlly(
       kind: "info",
       avatarAction: "enfeeble",
       targetAction: "enfeeble",
-      text: boss ? `${target.name} is stunned by Grappling but holds its ground.` : blockedByRoot ? `${target.name} is stunned, but Root keeps it in place.` : `${target.name} is stunned and dragged to the front of the enemy line.`,
+      text: boss ? `${target.name} is stunned by Grappling but holds its ground.` : blockedByRoot ? `${target.name} is stunned, but Root keeps it in place.` : alreadyFront ? `${target.name} is stunned by Grappling and is already at the front.` : `${target.name} is stunned and dragged to the front of the enemy line.`,
       sourceId: actor.id,
       targetId: target.id,
       updates: living(enemies).map(snap),
@@ -2362,11 +2371,23 @@ export function simulateRound(
     if (!actor?.alive || missed.has(actor.id) || living(enemies).length === 0) continue;
     const intended = chosenFoe(enemies, roundAims[actor.id]);
     const target = intended ? directRecipient(intended, "direct", actor.melee).target : undefined;
+    const priorSlot = target?.slot;
     const start = events.length;
     stolen += resolveCard(actor, action.card);
-    if (target?.alive && target.stunned && events.slice(start).some((event) => event.targetId === target.id && event.kind === "info")) grappledTargets.add(target.id);
+    if (target?.alive && target.slot === 1 && priorSlot !== 1) grappledTargets.add(target.id);
     stripFallenMends(allies, events);
     if (actor.classId) plays.push({ classId: actor.classId, kind: action.card.kind, rank: cardRankForKind(action.card.kind, action.card.rank), serial: action.card.no || 0, uses: 1, ...effectsSince(events, start) });
+  }
+
+  // A successful pull changes the front line seen by queued automatic melee.
+  // Preserve any explicitly aimed Elite Boss attacks and all other locked targets.
+  if (grappledTargets.size) {
+    const front = pickFoe(enemies);
+    for (const { fighterId, card } of ordered) {
+      if (card.kind !== "melee" && card.kind !== "backstab") continue;
+      const explicit = enemies.some((enemy) => enemy.oathRole && enemy.id === aims[fighterId]);
+      if (!explicit && front) roundAims[fighterId] = front.id;
+    }
   }
 
   for (const fighterId of acting) {

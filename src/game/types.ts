@@ -301,6 +301,7 @@ export type Combatant = {
   name: string;
   subtitle: string;
   side: "ally" | "enemy";
+  /** Active formation position while alive. For a fallen enemy, its last visual position. */
   slot: number;
   hp: number;
   maxHp: number;

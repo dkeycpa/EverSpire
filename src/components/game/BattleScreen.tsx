@@ -79,7 +79,7 @@ function collectSteers(battle: BattleState): Steer[] {
     if (card && (oathMelee || (card.kind === "ranged" || card.kind === "take-blood") && canAim(ally.classId) || card.kind === "grappling" && isTankClass(ally.classId) || card.kind === "enfeeble" && ally.classId === "shamon" || card.kind === "root" && (isCaster(ally.classId) || isHealer(ally.classId)))) {
       const aim = battle.aims?.[ally.id];
       const fixedTarget = Boolean(aim && aim !== "auto" && aim !== "closest");
-      const foe = aimedFoe(ally.classId, battle.enemies, oathMelee && !fixedTarget ? "closest" : aim);
+      const foe = aimedFoe(ally.classId, battle.enemies, (oathMelee || card.kind === "grappling") && !fixedTarget ? "closest" : aim);
       const interceptor = foe && cardAttackDelivery(card.kind) === "direct" && activeBodyguard(foe, battle.enemies, battle.round);
       const who = foe?.name ?? "no one";
       const ward = foe && oathDefense(foe, battle.round);

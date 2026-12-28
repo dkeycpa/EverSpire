@@ -9,7 +9,7 @@ const { simulateRound } = await vite.ssrLoadModule("/src/game/combat.ts");
 const { OATH, makeOathEnemies, oathDefense } = await vite.ssrLoadModule("/src/game/eternalOath.ts");
 const { measurements } = await vite.ssrLoadModule("/src/game/combatMeasurements.ts");
 const { damageAfterResistance, rangedDamageType } = await vite.ssrLoadModule("/src/game/damageTypes.ts");
-const { allyFromFighter, suggestedAllocation } = await vite.ssrLoadModule("/src/game/data.ts");
+const { allyFromFighter, makeEncounter, suggestedAllocation } = await vite.ssrLoadModule("/src/game/data.ts");
 const { useGame } = await vite.ssrLoadModule("/src/game/store.ts");
 const party = () => ["warrior", "rogue", "wizard", "cleric"].map((classId, i) => ({
   ...allyFromFighter({ id: classId, name: classId, classId, slot: i + 1, level: 3, hp: 4000, points: suggestedAllocation(classId) }),
@@ -197,4 +197,85 @@ test("defense reports attribute resisted damage without affecting HP or MP recon
     assert.equal(reconciliation(fighter, "mana").difference, 0);
   }
   assert.match(reportText(report), /Arcane damage resisted by target/);
+});
+
+test("explicit Grappling on the Spire Cultist pulls it before queued front melee", () => {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const allies = party(), enemies = makeEncounter(1, 4);
+    assert.deepEqual(enemies.map(foe => [foe.name, foe.slot]), [["Skirmisher", 1], ["Cultist", 2], ["Brute", 3]]);
+    useGame.setState({ battle: { phase: "assign", allies, enemies, round: 1,
+      selectedUid: null, assignments: {}, aims: {}, hand: [card("grappling"), card("melee")] } });
+    const store = () => useGame.getState();
+    const cultist = enemies[1];
+    store().selectCard("grappling");
+    store().assignTo("warrior");
+    store().setAim("warrior", cultist.id);
+    store().selectCard("melee");
+    store().assignTo("rogue");
+    const { aims } = store().battle;
+    assert.equal(aims.warrior, cultist.id);
+    const result = run(allies, enemies, 1, [["warrior", "grappling"], ["rogue", "melee"]], aims);
+    const pull = result.events.find(event => event.text.includes("dragged to the front"));
+    assert.equal(pull?.targetId, cultist.id);
+    assert.equal(pull.updates.find(update => update.id === cultist.id).slot, 1);
+    assert.equal(pull.updates.find(update => update.id === cultist.id).stunned, true);
+    const melee = result.events.find(event => event.kind === "melee" && event.sourceId === "rogue");
+    assert.equal(melee?.targetId, cultist.id);
+    if (result.enemies[1].alive) assert.equal(result.enemies[1].slot, 1);
+  }
+});
+
+test("Grappling cannot pull through a rooted front enemy on rank reorganization", () => {
+  for (const rootedIndex of [0, 1]) {
+    const allies = party(), enemies = makeEncounter(1, 4);
+    const result = run(allies, enemies, 1, [["wizard", "root"], ["warrior", "grappling"]],
+      { wizard: enemies[rootedIndex].id, warrior: enemies[1].id });
+    assert.ok(result.events.some(event => event.targetId === enemies[1].id && event.text.includes("Root keeps")));
+    assert.equal(result.enemies[1].slot, 2);
+  }
+});
+
+test("successful pulls remain in front through rank reorganization and lethal hits explain why no pull occurred", () => {
+  const allies = party(), enemies = makeEncounter(1, 4);
+  const [skirmisher, cultist] = enemies;
+  const rank = { tier: "rank", ability: "none", style: "tank" };
+  const ranks = [{ ...skirmisher, bandit: rank }, { ...cultist, bandit: rank }, enemies[2]];
+  const reordered = run(allies, ranks, 1, [["warrior", "grappling"]], { warrior: cultist.id });
+  assert.ok(reordered.events.some(event => event.text.includes("rank and file shift")));
+  assert.equal(reordered.enemies[1].slot, 1);
+  const lethal = run(allies, [skirmisher, { ...cultist, hp: 1 }, enemies[2]], 1,
+    [["warrior", "grappling"]], { warrior: cultist.id });
+  assert.ok(lethal.events.some(event => event.text === "Grappling cannot pull Cultist. The target was defeated."));
+  assert.equal(lethal.enemies[1].alive, false);
+  assert.equal(lethal.enemies[1].slot, 2);
+});
+
+test("fallen Spire enemies keep visual positions without occupying living combat slots", () => {
+  const allies = party();
+  const enemies = makeEncounter(1, 4);
+  const [skirmisher, cultist, brute] = enemies;
+  const warrior = allies.find(unit => unit.id === "warrior");
+  warrior.melee = 40;
+  skirmisher.hp = 1;
+  const first = run(allies, enemies, 1, [["warrior", "melee"]]);
+  const fallen = first.enemies.find(unit => unit.id === skirmisher.id);
+  assert.equal(fallen.alive, false);
+  assert.equal(fallen.slot, 1);
+
+  const ordinary = run(first.allies, first.enemies, 2, [["rogue", "melee"]]);
+  assert.equal(ordinary.events.find(event => event.sourceId === "rogue" && event.kind === "melee")?.targetId, cultist.id);
+
+  const pulled = run(first.allies, first.enemies, 2, [["warrior", "grappling"]], { warrior: cultist.id });
+  assert.equal(pulled.enemies.find(unit => unit.id === cultist.id).slot, 1);
+  const shifted = run(pulled.allies, pulled.enemies, 3, [["warrior", "grappling"]], { warrior: brute.id });
+  const active = shifted.enemies.filter(unit => unit.alive);
+  assert.equal(new Set(active.map(unit => unit.slot)).size, active.length);
+  assert.equal(active.find(unit => unit.slot === 1).id, brute.id);
+
+  const multipleFallen = replay(pulled.enemies);
+  knockout(multipleFallen.find(unit => unit.id === cultist.id));
+  const repeated = run(pulled.allies, multipleFallen, 3, [["warrior", "grappling"], ["rogue", "melee"]], { warrior: brute.id });
+  assert.deepEqual(repeated.enemies.filter(unit => unit.alive).map(unit => [unit.id, unit.slot]), [[brute.id, 1]]);
+  assert.equal(repeated.events.find(event => event.sourceId === "rogue" && event.kind === "melee")?.targetId, brute.id);
+  assert.ok(repeated.enemies.filter(unit => !unit.alive).every(unit => unit.slot === 1));
 });
