@@ -12,7 +12,17 @@ export type Guard = { protectorId: string; duration: "encounter" } |
 export type AttackDelivery = "direct" | "area" | "ongoing" | "utility";
 export type GuardRedirect = { intended: string; recipient: string; intendedId: string; protectorId: string; potential: number; actual: number; armor: number; barrier: number };
 
-const SIGNATURE_CARDS = { bodyguard: "eternal-oath" } as const;
+const SIGNATURE_CARDS = { bodyguard: "eternal-oath", stoneguard: "ancient-colossus", "spirit-ward": "ancient-colossus" } as const;
+export type SignatureCard = keyof typeof SIGNATURE_CARDS;
+export type SignatureAccess = boolean | Pick<Profile, "eliteRecords">;
+export function isSignatureCard(kind: string): kind is SignatureCard {
+  return Object.hasOwn(SIGNATURE_CARDS, kind);
+}
+
+export function signatureAvailable(kind: string, access?: SignatureAccess) {
+  return !isSignatureCard(kind) || (typeof access === "boolean"
+    ? kind === "bodyguard" && access : signatureUnlocked(access, kind));
+}
 export function signatureUnlocked(profile: Pick<Profile, "eliteRecords"> | null | undefined, card: keyof typeof SIGNATURE_CARDS) {
   return (profile?.eliteRecords?.[SIGNATURE_CARDS[card]]?.victories ?? 0) > 0;
 }

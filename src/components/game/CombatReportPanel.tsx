@@ -250,6 +250,12 @@ export function CombatReportPanel({ report, heroTable, enemyTable }: { report: C
     {report.guardRecipients && <ReportSection title="Bodyguard protection"><FighterPicker fighters={fighters} render={fighter =>
       <Grid rows={pairs(fighter.metrics, ["guardApplications", "guardRounds", "guardDistinct", "guardIntercepts", "guardAttempted", "guardHpHit", "guardArmor", "guardBarrier", "guardReceived", "guardRedirectedAway", "guardIntended"])} />
     } /></ReportSection>}
+    {fighters.some(fighter => Object.keys(fighter.metrics).some(key => /Stoneguard|Spirit Ward|Elixir/.test(key))) &&
+      <ReportSection title="Sustained resistance">
+        <FighterPicker fighters={fighters} render={fighter => <Grid rows={pairs(fighter.metrics,
+          Object.keys(fighter.metrics).filter(key => /Stoneguard|Spirit Ward|Elixir|Combined support resistance|incoming attempted/.test(key)))} />} />
+        <p className="mt-2 text-xs text-muted">Prevention is attributed to the matching ward first, then to the elixir on the remaining damage.</p>
+      </ReportSection>}
     <ReportSection title="Offensive and Healing Efficiency">
       <Grid rows={[["Available action slots", n(report.foes.company?.actionSlots)], ["Unused action slots", n(report.foes.company?.unusedSlots)]]} />
       <FighterPicker fighters={fighters} render={(fighter) => {

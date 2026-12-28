@@ -1,3 +1,4 @@
+import type { Protection, ProtectionKind } from "./sustainedSupport";
 import type { Resistances } from "./damageTypes";
 import type { Guard, GuardRedirect } from "./bodyguard";
 import type { OathAttack, OathRole } from "./eternalOath";
@@ -64,7 +65,7 @@ export type GoblinMark = {
 export type UndeadId = "specter" | "banshee" | "rotting-zombie" | "skeleton-soldier" | "grave-abomination" | "skeletal-archer" | "wraith" | "undead-necromancer" | "plaguebearer" | "gravebound" | "soul-eater" | "ancient" | "soul-tyrant" | "deathless" | "unhallowed";
 export type UndeadTier = "rank" | "professional" | "officer" | "boss";
 export type UndeadMark = { id: UndeadId; tier: UndeadTier; soulCharges?: number; graveMarked?: boolean; ephemeral?: boolean; raised?: boolean };
-export type CardKind = "bodyguard" | "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear" | "debris" | "curse-of-agony";
+export type CardKind = "stoneguard" | "spirit-ward" | "bodyguard" | "melee" | "ranged" | "block" | "mend" | "taunt" | "give-blood" | "take-blood" | "resurrect" | "backstab" | "piercing-wind" | "old-toby" | "scorching-wave" | "grappling" | "enfeeble" | "root" | "fear" | "debris" | "curse-of-agony";
 export type CardInst = { uid: string; kind: CardKind; rank: number; curseDamage?: number; retiredRank?: number; enemyOrigin?: EnemyOrigin; /** Assigned once, in the order the card was acquired. */ no: number };
 export type PotionId = "heal" | "fortitude" | "mana-juice" | "sleep";
 export type Backpack = [PotionId | null, PotionId | null];
@@ -100,6 +101,8 @@ export type Profile = {
   lastExpeditionReport?: CombatReport;
   lastEliteReport?: CombatReport;
   eliteBattle?: BattleState;
+  colossusElixirs?: number;
+  colossusElixirClaimed?: boolean;
   eliteRecords?: Partial<Record<EliteBossId, EliteBossRecord>>;
   version: 1;
   id: string;
@@ -283,6 +286,7 @@ export type Fortitude = {
 };
 
 export type Combatant = {
+  protections?: Protection[];
   eliteBossId?: EliteBossId;
   resistances?: Resistances;
   oathRole?: OathRole;
@@ -366,6 +370,7 @@ export type Combatant = {
 };
 
 export type CombatUpdate = {
+  protections?: Protection[];
   guard?: Guard | null;
   oathInvoked?: boolean;
   oathActions?: number;
@@ -403,6 +408,9 @@ export type CombatUpdate = {
 };
 
 export type CombatEvent = {
+  protectionCue?: ProtectionKind;
+  protectionUse?: { kind: ProtectionKind; refreshed: boolean };
+  protectionRound?: Protection;
   guardRedirect?: GuardRedirect;
   guardApplication?: { protectorId: string; targetId: string };
   guardRound?: { protectorId: string; targetId: string };
@@ -476,6 +484,8 @@ export type BattleState = {
   combatReport?: CombatReport;
   eliteBossId?: EliteBossId;
   signatureReward?: "bodyguard";
+  colossusReward?: boolean;
+  elixirTargets?: string[];
   retainedCards?: string[];
   eliteOutcome?: EliteOutcome;
   eliteCardStats?: RunStats;

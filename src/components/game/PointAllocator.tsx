@@ -9,7 +9,7 @@ import type { Attribute, CardKind, Fighter, Points } from "@/game/types";
 import { ATTRIBUTES } from "@/game/types";
 import { GhostButton, XpBar } from "./ui";
 
-const PREVIEW_CARDS: CardKind[] = ["melee", "ranged", "block", "mend", "backstab", "grappling", "scorching-wave", "take-blood", "piercing-wind"];
+const PREVIEW_CARDS: CardKind[] = ["melee", "ranged", "block", "mend", "backstab", "grappling", "scorching-wave", "take-blood", "piercing-wind", "stoneguard", "spirit-ward"];
 
 export function PointAllocator({
   fighter,

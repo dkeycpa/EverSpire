@@ -1200,3 +1200,44 @@ button[data-battle-pack-button] { min-height: 32px; padding: 4px 9px; font-size:
   background: #f0c66e;
   box-shadow: 0 0 5px #f0c66e80;
 }
+
+.sustained-support-cue {
+  position: absolute;
+  inset: 18% 8% 12%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: #e7e5e4;
+  font-size: clamp(1.4rem, 5cqh, 3rem);
+  text-shadow: 0 0 0.6rem currentColor;
+  animation: sustained-support-cast 0.65s ease-out both;
+}
+.sustained-support-cue[data-support="spirit-ward"] { color: #ddd6fe; }
+.sustained-support-cue[data-support="colossus-elixir"] { color: #fde68a; }
+@keyframes sustained-support-cast {
+  from { opacity: 0; transform: scale(0.65); }
+  35% { opacity: 0.85; }
+  to { opacity: 0; transform: scale(1.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sustained-support-cue { animation: none; opacity: 0.55; }
+}
+
+@media (min-width: 760px) and (max-height: 480px) {
+  .battle-roster-team > .sustained-support-chip { flex-basis: 13rem; }
+  .sustained-support-status { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.375rem; }
+  .battle-supplies:has(.battle-elixirs) { position: relative; gap: 2px 8px; }
+  .battle-supplies:has(.battle-elixirs) button[data-battle-pack-button] { min-height: 26px; padding-block: 2px; }
+  .battle-elixir-choices {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    z-index: 20;
+    width: min(18rem, 80vw);
+    padding: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg);
+  }
+
+}

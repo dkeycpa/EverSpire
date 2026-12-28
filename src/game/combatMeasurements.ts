@@ -2,11 +2,13 @@ import type { CardKind, Combatant, CombatEvent, CombatUpdate } from "./types";
 import type { OutcomeTier } from "./combatOutcomes";
 
 export type Measurement = {
-  key: "damage" | "heal" | "mana" | "spent" | "roll" | "blood";
+  key: "damage" | "heal" | "mana" | "spent" | "roll" | "blood" | "protectionLost";
   amount: number;
   potential?: number;
   damageType?: import("./damageTypes").DamageType;
   resisted?: number;
+  protection?: (import("./sustainedSupport").Protection & { prevented: number })[];
+  protectionKind?: import("./sustainedSupport").ProtectionKind;
   afterResistance?: number;
   defenseState?: string;
   armor?: number;

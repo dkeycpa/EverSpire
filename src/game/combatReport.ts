@@ -1,3 +1,4 @@
+import { ELIXIR, isSupportCard, PROTECTIONS } from "./sustainedSupport";
 import { cardAttackDelivery } from "./bodyguard";
 import { OATH, oathDefense, oathPhase } from "./eternalOath";
 import { cardActions, measurements, remainingMeasurements, type Measurement } from "./combatMeasurements";
@@ -220,13 +221,35 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
           update.id === action.fighter && measurements(update).some((entry) => entry.key === "spent" && entry.amount > 0));
       });
       add(provider.metrics, paid ? "paidPlays" : "freePlays", 1);
-      const role = action.card === "block" || action.card === "taunt" || action.card === "bodyguard" ? "defensiveUses"
+      const role = action.card === "block" || action.card === "taunt" || action.card === "bodyguard" || isSupportCard(action.card) ? "defensiveUses"
         : ["mend", "give-blood", "resurrect"].includes(action.card) ? "healingUses"
         : ["melee", "ranged", "take-blood", "backstab", "scorching-wave", "grappling"].includes(action.card) ? "offensiveUses" : "utilityUses";
       add(provider.metrics, role, 1);
       if (card) add(card, role, 1);
       acted.add(action.fighter);
       used++;
+    }
+    if (event.protectionUse && event.targetId) {
+      const { kind, refreshed } = event.protectionUse;
+      const label = PROTECTIONS[kind].name;
+      const recipient = next.fighters[event.targetId];
+      if (recipient) {
+        add(recipient.metrics, `${label} applications received`, 1);
+        if (kind === ELIXIR.id) add(recipient.metrics, "consumables", 1);
+      }
+      if (provider) {
+        add(provider.metrics, kind === ELIXIR.id ? "Elixirs consumed" : `${label} casts`, 1);
+        add(provider.metrics, `${label} recipient · ${recipient?.name ?? event.targetId}`, 1);
+        if (refreshed) add(provider.metrics, `${label} refreshes`, 1);
+      }
+    }
+    if (event.protectionRound && event.targetId) {
+      const effect = event.protectionRound;
+      const label = PROTECTIONS[effect.kind].name;
+      const caster = next.fighters[effect.sourceId];
+      const recipient = next.fighters[event.targetId];
+      if (caster) add(caster.metrics, `${label} active rounds provided`, 1);
+      if (recipient) add(recipient.metrics, `${label} active rounds received`, 1);
     }
     const origins = event.enemyResults ?? [];
     const guardMetrics = (id: string) => {
@@ -339,7 +362,27 @@ export function foldCombatReport(report: CombatReport, battle: BattleState, sim:
           recordRoll(actor.metrics, entry);
           if (details) recordRoll(details, entry);
         }
+        if (entry.key === "protectionLost" && entry.protectionKind && actor) {
+          add(actor.metrics, `${PROTECTIONS[entry.protectionKind].name} unused rounds`, entry.amount);
+        }
         if (entry.key === "damage") {
+          if (target && entry.damageType) add(target.metrics, `${entry.damageType} incoming attempted`, entry.potential ?? 0);
+          for (const effect of entry.protection ?? []) {
+            const label = PROTECTIONS[effect.kind].name;
+            const caster = next.fighters[effect.sourceId];
+            if (target) {
+              add(target.metrics, `${label} prevented for recipient`, effect.prevented);
+              if (event.guardRedirect) add(target.metrics, `${label} prevented on redirected attacks`, effect.prevented);
+              if ((entry.protection?.length ?? 0) > 1) add(target.metrics, "Combined support resistance prevented", effect.prevented);
+            }
+            if (caster) {
+              add(caster.metrics, `${label} prevention provided`, effect.prevented);
+              if (isSupportCard(effect.kind)) {
+                const row = cardRow(caster, effect.kind, 1);
+                if (row) add(row, "Resistance damage prevented", effect.prevented);
+              }
+            }
+          }
           observedHp -= entry.amount;
           if (entry.damageType) {
             const sourceRows = provider ? [provider.metrics, ...(card ? [card] : [])] : origins.map(origin => next.foes[`${origin.enemy} · ${origin.ability}`]);

@@ -1,3 +1,4 @@
+import { activeProtections, applyProtection, ELIXIR, isSupportCard, PROTECTIONS, protectionMitigation, SUPPORT_CARDS } from "./sustainedSupport";
 import { damageAfterResistance, rangedDamageType, type DamageType } from "./damageTypes";
 import { activeBodyguard, BODYGUARD, canGuard, establishGuard, type AttackDelivery } from "./bodyguard";
 import { OATH, oathAttack, oathDefense, oathPhase, oathPower } from "./eternalOath";
@@ -107,9 +108,18 @@ function directRecipient(intended: Combatant, delivery: AttackDelivery, power: n
   };
 }
 
+function removeProtections(unit: Combatant, round: number) {
+  for (const effect of unit.protections ?? []) {
+    measure(unit, { key: "protectionLost", amount: Math.max(0, effect.throughRound - round),
+      source: effect.sourceId, protectionKind: effect.kind });
+  }
+  delete unit.protections;
+}
+
 function clearGuardOnDeath(unit: Combatant) {
   if (unit.alive) return;
   delete unit.guard;
+  if (unit.protections?.length) removeProtections(unit, guardBoard.get(unit)?.round ?? 1);
   for (const other of guardBoard.get(unit)?.units ?? []) {
     if (other.guard?.protectorId === unit.id) delete other.guard;
     if (other.oathMarkedId === unit.id) other.oathMarkedId = null;
@@ -120,6 +130,7 @@ function snap(unit: Combatant): CombatUpdate {
   clearGuardOnDeath(unit);
   return observeSnapshot(unit, {
     id: unit.id,
+    protections: unit.protections ?? [],
     oathActions: unit.oathActions,
     oathSurvivorActions: unit.oathSurvivorActions, oathWardStart: unit.oathWardStart, oathMarkedId: unit.oathMarkedId,
     ...(guardBoard.has(unit) ? { guard: unit.guard ?? null } : {}),
@@ -170,14 +181,16 @@ function resistedPower(target: Combatant, amount: number, type?: DamageType) {
 
 function applyDamage(target: Combatant, amount: number, bypassArmor = false, type?: DamageType) {
   const attempted = Math.max(0, Math.round(amount));
-  const incoming = Math.max(0, Math.round(resistedPower(target, amount, type)));
+  const base = resistedPower(target, amount, type);
+  const support = protectionMitigation(target, guardBoard.get(target)?.round ?? 1, base, type);
+  const incoming = Math.max(0, Math.round(support.damage));
   const armoredDamage = damageAfterArmor(incoming, bypassArmor ? 0 : target.armor);
   const barrierAbsorbed = Math.min(target.barrier, armoredDamage);
   target.barrier -= barrierAbsorbed;
   const remaining = armoredDamage - barrierAbsorbed;
   const absorbed = incoming - remaining;
   const dealt = Math.min(target.hp, remaining);
-  measure(target, { key: "damage", amount: dealt, potential: attempted, damageType: type, resisted: attempted - incoming, afterResistance: incoming, defenseState: oathDefense(target, guardBoard.get(target)?.round ?? 1)?.name, armor: incoming - armoredDamage, barrier: barrierAbsorbed, overkill: remaining - dealt });
+  measure(target, { key: "damage", amount: dealt, potential: attempted, damageType: type, resisted: attempted - incoming, afterResistance: incoming, protection: support.prevention, defenseState: oathDefense(target, guardBoard.get(target)?.round ?? 1)?.name, armor: incoming - armoredDamage, barrier: barrierAbsorbed, overkill: remaining - dealt });
   target.hp -= dealt;
   if (target.hp <= 0) {
     target.hp = 0;
@@ -198,8 +211,9 @@ function applyEnemyDamage(source: Combatant, target: Combatant, power: number, t
   return applyDamage(target, adjusted, false, type);
 }
 
-export function resolveDrawnAgony(alliesIn: Combatant[], cards: CardInst[], random = Math.random) {
+export function resolveDrawnAgony(alliesIn: Combatant[], cards: CardInst[], random = Math.random, round = 1) {
   const allies = alliesIn.map(cloneCombatant);
+  for (const unit of allies) guardBoard.set(unit, { units: allies, round });
   const events: CombatEvent[] = [];
   for (const card of cards) {
     if (card.kind !== "curse-of-agony") continue;
@@ -326,7 +340,7 @@ function pushStrike(
   const result = applyDamage(target, total, false, damageType);
   let ordinaryHp = 0;
   if (roll) {
-    ordinaryHp = Math.min(openingHp, Math.max(0, damageAfterArmor(resistedPower(target, adjusted(roll.ordinary), damageType), target.armor) - openingBarrier));
+    ordinaryHp = Math.min(openingHp, Math.max(0, damageAfterArmor(protectionMitigation(target, guardBoard.get(target)?.round ?? 1, resistedPower(target, adjusted(roll.ordinary), damageType), damageType).damage, target.armor) - openingBarrier));
     measure(target, { key: "roll", amount: result.dealt, source: actor.id, tier: roll.tier,
       chance: exceptionalChance(actor.dexterity), extra: result.dealt - ordinaryHp });
   }
@@ -2050,6 +2064,7 @@ export type RoundResult = {
   allies: Combatant[];
   enemies: Combatant[];
   retainedCards?: string[];
+  elixirsConsumed?: number;
   consumed: { fighterId: string; slot: 0 | 1 }[];
   plays: CardPlay[];
   /** Party state after automatic start-of-turn recovery, before any actions resolve. */
@@ -2127,6 +2142,7 @@ export function simulateRound(
   ascensionCardRank?: number,
   ascensionLevel?: number,
   agony?: AgonyState,
+  elixirTargets: readonly string[] = [],
 ): RoundResult {
   const modifiers = ascensionModifiers(ascensionLevel);
   assignments = assignments.filter(({ card }) => isPlayableCard(card.kind)).slice(0, modifiers.plays ?? assignments.length);
@@ -2175,6 +2191,7 @@ export function simulateRound(
   const events: CombatEvent[] = [];
   const plays: CardPlay[] = [];
   const retainedCards: string[] = [];
+  let elixirsConsumed = 0;
   const seenGuardPairs = new Set<string>();
   function recordGuardRounds() {
     for (const target of units) {
@@ -2258,11 +2275,19 @@ export function simulateRound(
     for (const ally of allies) delete ally.gustBonus;
     if (!champion?.alive && champion) champion.oathMarkedId = null;
     if (!living(allies).length || !living(enemies).length) {
-      for (const unit of units) delete unit.guard;
+      for (const unit of units) {
+        delete unit.guard;
+        if (!unit.protections?.length) continue;
+        removeProtections(unit, round);
+        events.push({ kind: "info", text: "", silent: true, updates: [snap(unit)] });
+      }
     } else {
-      for (const unit of units) if (unit.guard && !activeBodyguard(unit, units, round + 1)) delete unit.guard;
+      for (const unit of units) {
+        if (unit.guard && !activeBodyguard(unit, units, round + 1)) delete unit.guard;
+        if (unit.protections?.length) unit.protections = activeProtections(unit, round + 1);
+      }
     }
-    return { agony, retainedCards, events: withElitePhaseCues(events, enemiesIn), stolen, pilfered: purse.taken, allies, enemies, consumed, plays, startAllies };
+    return { agony, elixirsConsumed, retainedCards, events: withElitePhaseCues(events, enemiesIn), stolen, pilfered: purse.taken, allies, enemies, consumed, plays, startAllies };
   };
 
   restoreMana(allies, events, modifiers.mpRecovery);
@@ -2328,6 +2353,50 @@ export function simulateRound(
     startSurvivor(true);
     return result;
   };
+
+  function protect(target: Combatant, kind: keyof typeof PROTECTIONS, source: Combatant) {
+    const previous = applyProtection(target, kind, source.id, round);
+    if (previous) measure(target, { key: "protectionLost", amount: previous.throughRound - round + 1,
+      source: previous.sourceId, protectionKind: kind });
+    const effect = PROTECTIONS[kind];
+    const event: CombatEvent = { kind: "info", sourceId: source.id, targetId: target.id,
+      protectionCue: kind, protectionUse: { kind, refreshed: Boolean(previous) },
+      text: kind === ELIXIR.id ? `${target.name} drinks ${effect.name}.` : `${source.name} casts ${effect.name} on ${target.name}.`,
+      updates: source === target ? [snap(target)] : [snap(source), snap(target)] };
+    events.push(event);
+    return event;
+  }
+
+  if (modifiers.combatConsumables) {
+    for (const id of new Set(elixirTargets)) {
+      const target = allies.find(unit => unit.id === id && unit.alive && !unit.raisedFromId);
+      if (!target) continue;
+      protect(target, ELIXIR.id, target);
+      elixirsConsumed++;
+    }
+  }
+  for (const { fighterId, card } of assignments) {
+    if (!isSupportCard(card.kind)) continue;
+    const source = allies.find(unit => unit.id === fighterId && unit.alive && !missed.has(unit.id));
+    if (!source) continue;
+    const target = allies.find(unit => unit.id === gifts[fighterId] && unit.alive);
+    const effect = SUPPORT_CARDS[card.kind];
+    if (!target || !source.classId || !cardUsableBy(card.kind, source.classId) || source.mana < effect.mana) {
+      retainedCards.push(card.uid);
+      events.push({ kind: "info", sourceId: fighterId, text: `${effect.name} needs a living ally and ${effect.mana} mana. The card was kept.`, updates: [] });
+      continue;
+    }
+    payMana(source, effect.mana, events, effect.name);
+    const event = protect(target, card.kind, source);
+    cardActions.set(event, { fighter: source.id, card: card.kind, rank: 1, used: true });
+    plays.push({ classId: source.classId, kind: card.kind, rank: 1, serial: card.no || 0, uses: 1,
+      damage: 0, healing: 0, barrier: 0, mana: 0 });
+  }
+  for (const target of allies) {
+    for (const effect of activeProtections(target, round)) {
+      events.push({ kind: "info", silent: true, text: "", targetId: target.id, protectionRound: effect, updates: [] });
+    }
+  }
 
   // Root lands before any enemy action, including the opening Bum Rush.
   const rootActions = [...assignments]
@@ -2408,7 +2477,7 @@ export function simulateRound(
     const action = ordered.find((entry) => entry.fighterId === fighterId);
     if (!action) continue;
     if (action.card.kind === "root") continue;
-    if (action.card.kind === "grappling") continue;
+    if (action.card.kind === "grappling" || isSupportCard(action.card.kind)) continue;
     const from = events.length;
     stolen += resolveCard(actor, action.card);
     if (events.length === from) {

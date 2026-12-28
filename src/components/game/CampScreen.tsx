@@ -1,4 +1,6 @@
-import { BODYGUARD, signatureUnlocked } from "@/game/bodyguard";
+import { colossusRewardsUnlocked, ELIXIR, isSupportCard } from "@/game/sustainedSupport";
+import { ElixirIcon } from "./ElixirIcon";
+import { BODYGUARD, isSignatureCard, signatureAvailable } from "@/game/bodyguard";
 import { PotionBackpack } from "./PotionBackpack";
 import { DexterityOdds } from "./DexterityOdds";
 import { HallOfLegends } from "./HallOfLegends";
@@ -30,6 +32,7 @@ export function CampScreen() {
   const tend = useGame((state) => state.tend);
   const useTonic = useGame((state) => state.useTonic);
   const buy = useGame((state) => state.buy);
+  const buyElixir = useGame((state) => state.buyElixir);
   const buyPotion = useGame((state) => state.buyPotion);
   const upgradeCard = useGame((state) => state.upgradeCard);
   const equipGear = useGame((state) => state.equipGear);
@@ -61,7 +64,7 @@ export function CampScreen() {
   const nextPointCost = pointCost(nextPointNumber);
   const unspentClassPoints = profile.fighters.reduce((sum, fighter) => sum + fighter.unspent, profile.pointPool ?? 0);
   const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
-  const purchasableCards = SHOP.filter(isDeckCard).filter((item) => item.cost <= 100 || item.id === "bodyguard");
+  const purchasableCards = SHOP.filter(isDeckCard).filter((item) => item.cost <= 100 || isSignatureCard(item.id));
   const upgradeableCards = [...profile.deck]
     .filter((card) => canUpgradeCard(card.kind) && cardRank(card) < highestHeroLevel)
     .sort((a, b) => CARD_KINDS.indexOf(a.kind) - CARD_KINDS.indexOf(b.kind) || cardRank(a) - cardRank(b));
@@ -325,6 +328,18 @@ export function CampScreen() {
                   </li>
                 ))}
               </ul>
+              {colossusRewardsUnlocked(profile) && <section className="mt-5">
+                <h3 className="mb-2 font-display text-xl">Elixirs</h3>
+                <div className="supply-vendor-row">
+                  <ElixirIcon />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display">{ELIXIR.name}</p>
+                    <p className="text-xs text-muted">{ELIXIR.description} Grants 20% physical and arcane resistance for ten rounds.</p>
+                    <p className="text-xs text-primary">Company stock · {profile.colossusElixirs ?? 0}</p>
+                  </div>
+                  <GhostButton type="button" onClick={buyElixir} disabled={profile.credits < ELIXIR.price}>Buy · {ELIXIR.price}</GhostButton>
+                </div>
+              </section>}
               <div className="mt-6 mb-3 flex flex-wrap items-end justify-between gap-2">
                 <div><h3 className="font-display text-xl">Field Counter</h3><p className="mt-1 text-xs text-[#c4b79e]">A quick recovery tonic for the next time you return to camp.</p></div>
                 <span className="card-vendor-level-note">18 credits</span>
@@ -387,8 +402,9 @@ export function CampScreen() {
                         <p className="font-display text-sm text-[#f1e3c7]">{item.name}</p>
                         <p className="min-h-12 text-[11px] leading-relaxed text-[#bdaf94]">{item.detail}</p>
                         {item.id === "bodyguard" && <p className="mb-1 text-xs text-muted">{BODYGUARD.eligibility}</p>}
-                        {item.id === "bodyguard" && !signatureUnlocked(profile, item.id) && <p className="mb-1 text-xs text-muted">{BODYGUARD.unlock}</p>}
-                        <GhostButton type="button" className="w-full justify-center" onClick={() => buy(item.id)} disabled={profile.credits < item.cost || item.id === "bodyguard" && !signatureUnlocked(profile, item.id)}>{item.cost} credits</GhostButton>
+                        {isSupportCard(item.id) && <p className="mb-1 text-xs text-muted">Cleric and Shaman · Fixed Rank 1</p>}
+                        {!signatureAvailable(item.id, profile) && <p className="mb-1 text-xs text-muted">{item.id === "bodyguard" ? BODYGUARD.unlock : "Defeat the Ancient Colossus to unlock this card."}</p>}
+                        <GhostButton type="button" className="w-full justify-center" onClick={() => buy(item.id)} disabled={profile.credits < item.cost || !signatureAvailable(item.id, profile)}>{item.cost} credits</GhostButton>
                       </li>
                     ))}
                   </ul>

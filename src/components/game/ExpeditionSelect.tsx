@@ -1,4 +1,3 @@
-import { signatureUnlocked } from "@/game/bodyguard";
 import { expeditionCommitted } from "@/game/expeditionResources";
 import { ASCENSION_CHALLENGES, ASCENSION_PLAYTEST, DEFAULT_ASCENSION_SELECTION, highestUnlockedAscension } from "@/game/ascension";
 import { useEffect, useRef } from "react";
@@ -108,7 +107,7 @@ export function ExpeditionScreen() {
             ))}
           </ol>
           {unlocked > 0 ? (
-            <AscensionPreparation bodyguardUnlocked={signatureUnlocked(profile, "bodyguard")} fighters={profile.fighters} level={level} disabled={expeditionCommitted(profile.runTree)} />
+            <AscensionPreparation signatureAccess={profile} fighters={profile.fighters} level={level} disabled={expeditionCommitted(profile.runTree)} />
           ) : null}
         </section>
       ) : null}

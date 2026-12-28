@@ -1,3 +1,4 @@
+import { PROTECTIONS, type ProtectionKind } from "@/game/sustainedSupport";
 import { GuardMark } from "./GuardMark";
 import { OathFigure, type OathPose } from "./OathFigure";
 import "./colossus-court.css";
@@ -35,6 +36,9 @@ export type FormationUnit = Combatant & {
   oathPose?: OathPose;
   vengeanceMark?: boolean;
   defenseForm?: string;
+  supportLabels?: string[];
+  supportCue?: ProtectionKind;
+  supportBeat?: number;
   guardLabel?: string;
   guardBy?: string;
   guardFlash?: number;
@@ -161,6 +165,8 @@ function Standee({
         {!fallenEnemy && unit.vengeanceMark && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[13%] z-10 text-center text-lg text-red-300 drop-shadow-[0_0_6px_#ff3131]">♦</span>}
         {unit.oathRole ? <OathFigure role={unit.oathRole} pose={unit.oathPose} alive={unit.alive} /> : unit.colossus ? <ColossusModel {...unit.colossus} defeated={!unit.alive} /> : <MedievalFigure id={unit.portrait} name={unit.name} moving={walking || arriving} zealot={unit.zealot} action={unit.motion?.kind} actionId={unit.motion?.id} />}
       </div>
+      {unit.alive && unit.supportCue && <span key={unit.supportBeat} aria-hidden="true"
+        className="sustained-support-cue" data-support={unit.supportCue}>{PROTECTIONS[unit.supportCue].icon}</span>}
       {((!fallenEnemy && unit.guardLabel) || unit.guardBreak) && <div key={unit.guardFlash ?? "guard"} className="guard-shell"
         data-flash={unit.guardFlash !== undefined} data-shatter={unit.guardBreak}
         data-invoke={unit.oathPose?.cue === "invocation"}><GuardMark /></div>}
@@ -265,10 +271,13 @@ function Chip({
       {!fallenEnemy && unit.estimate != null ? <p className="text-center text-[9px] font-extrabold leading-tight text-[#ffe19a]" title={unit.badge?.startsWith("Block") ? "Barrier added to the named hero" : "Upper damage estimate before enemy defenses"}>{unit.estimate}</p> : null}
       {!fallenEnemy && unit.vengeanceMark && <p className="text-center text-[9px] font-bold text-red-300" aria-label="Marked for Vengeful Strike">♦ Marked</p>}
       {!fallenEnemy && unit.guardLabel && <p className="text-center text-[9px] font-bold text-sky-200" title={`Protected by ${unit.guardBy}`} aria-label={`${unit.guardLabel}. Protected by ${unit.guardBy}`}>{unit.guardLabel}</p>}
+      {unit.alive && Boolean(unit.supportLabels?.length) && <div className="sustained-support-status">
+        {unit.supportLabels?.map(label => <p key={label} className="break-words text-center text-[9px] font-semibold leading-tight text-amber-100">{label}</p>)}
+      </div>}
       {effects ? <p title={restoration || undefined} className="break-words text-center text-[8px] font-semibold leading-tight text-[#39f3ff]">{effects}</p> : null}
     </>
   );
-  const frame = `relative w-14 shrink-0 rounded-md border px-1 py-1 ${enemy ? "border-red-800/70 bg-red-950/35" : "border-emerald-800/70 bg-emerald-950/35"} ${marked ? "ever-mark" : ""} ${selected ? "ring-1 ring-primary" : ""}`;
+  const frame = `relative w-14 ${unit.supportLabels?.length ? "sustained-support-chip" : ""} shrink-0 rounded-md border px-1 py-1 ${enemy ? "border-red-800/70 bg-red-950/35" : "border-emerald-800/70 bg-emerald-950/35"} ${marked ? "ever-mark" : ""} ${selected ? "ring-1 ring-primary" : ""}`;
   if (!onClick) return <div className={frame}>{body}</div>;
   return (
     <button type="button" className={`${frame} text-center`} onClick={onClick} aria-pressed={selected || marked}>

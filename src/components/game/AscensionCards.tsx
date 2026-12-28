@@ -1,4 +1,4 @@
-import { BODYGUARD } from "@/game/bodyguard";
+import { BODYGUARD, type SignatureAccess } from "@/game/bodyguard";
 import { ASCENSION_PLAYTEST } from "@/game/ascension";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
@@ -25,10 +25,10 @@ export function AscensionCardDetails({ kind, rank: deckRank, children, example, 
   );
 }
 
-export function AscensionPreparation({ fighters, level, disabled, bodyguardUnlocked }: { fighters: Fighter[]; level: number; disabled: boolean; bodyguardUnlocked?: boolean }) {
+export function AscensionPreparation({ fighters, level, disabled, signatureAccess }: { fighters: Fighter[]; level: number; disabled: boolean; signatureAccess?: SignatureAccess }) {
   const start = useGame((state) => state.startAscension);
   const [selected, setSelected] = useState<CardKind[]>([]);
-  const options = eligibleAscensionCards(fighters, true, bodyguardUnlocked);
+  const options = eligibleAscensionCards(fighters, true, signatureAccess);
   const chosen = selected.filter((kind) => options.includes(kind));
   const rank = ascensionCardLevel(fighters);
   const ready = !disabled && fighters.filter((fighter) => fighter.slot != null).length === 4;

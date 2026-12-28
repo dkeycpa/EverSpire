@@ -1,3 +1,5 @@
+import { activeProtections, ELIXIR, isSupportCard, PROTECTIONS, SUPPORT_CARDS } from "@/game/sustainedSupport";
+import { ElixirIcon } from "./ElixirIcon";
 import { rangedDamageType } from "@/game/damageTypes";
 import { activeBodyguard, BODYGUARD, cardAttackDelivery } from "@/game/bodyguard";
 import { OATH, oathAttack, oathDefense, oathPhase } from "@/game/eternalOath";
@@ -32,6 +34,8 @@ function playedEvents(battle: BattleState) {
 }
 
 const SHORT_CARD: Record<CardKind, string> = {
+  stoneguard: "Stoneguard",
+  "spirit-ward": "Spirit Ward",
   bodyguard: "Bodyguard",
   debris: "Debris",
   "curse-of-agony": "Curse of Agony",
@@ -53,7 +57,7 @@ const SHORT_CARD: Record<CardKind, string> = {
   root: "Root",
 };
 
-type SteerKind = "guard" | "aim" | "ward" | "blood" | "rite" | "toby" | "mend" | "sleep";
+type SteerKind = "support" | "guard" | "aim" | "ward" | "blood" | "rite" | "toby" | "mend" | "sleep";
 
 type Steer = {
   actorId: string;
@@ -128,6 +132,12 @@ function collectSteers(battle: BattleState): Steer[] {
           ? `${ally.name}'s barrier is on ${ally.name}. Tap a fighter to move it. Tap ${ally.name} again to take the card back.`
           : `${ally.name}'s barrier is on ${named(battle, targetId)}. Tap a fighter to move it. Tap ${ally.name} to bring it back.`,
       });
+    } else if (card && isSupportCard(card.kind)) {
+      const targetId = battle.gifts?.[ally.id];
+      const name = SUPPORT_CARDS[card.kind].name;
+      steers.push({ actorId: ally.id, kind: "support", targetId, hint: targetId
+        ? `${name} is aimed at ${named(battle, targetId)}. Tap another fighter to change it.`
+        : `Choose a living recipient for ${name}, including the caster.` });
     } else if (card?.kind === "bodyguard") {
       const targetId = battle.gifts?.[ally.id];
       steers.push({ actorId: ally.id, kind: "guard", targetId, hint: targetId
@@ -224,6 +234,7 @@ export function BattleScreen() {
   const setRite = useGame((state) => state.setRite);
   const setToby = useGame((state) => state.setToby);
   const setMend = useGame((state) => state.setMend);
+  const toggleElixir = useGame((state) => state.toggleElixir);
   const armPotion = useGame((state) => state.armPotion);
   const aimSleep = useGame((state) => state.aimSleep);
   const clearAssign = useGame((state) => state.clearAssign);
@@ -498,6 +509,10 @@ export function BattleScreen() {
         <Formation
           allies={allies.map((unit) => ({
             ...unit, ...guardVisual(unit), damagePops: popsFor(unit.id),
+            supportLabels: activeProtections(unit, battle.round).map(effect =>
+              `${PROTECTIONS[effect.kind].icon} ${PROTECTIONS[effect.kind].name.replace("Elixir of the Colossus", "Elixir")}-${effect.throughRound - battle.round + 1}`),
+            supportCue: playbackEvent?.targetId === unit.id ? playbackEvent.protectionCue : undefined,
+            supportBeat: battle.cursor,
             agonyTarget: playbackEvent?.agony?.kind === "target" && playbackEvent.targetId === unit.id ? battle.cursor : undefined,
           }))}
           enemies={battle.enemies.filter((unit) => !battle.allies.some((ally) => ally.raisedFromId === unit.id)).map((unit) => {
@@ -537,6 +552,11 @@ export function BattleScreen() {
                   if (battle.selectedUid) {
                     assignTo(id);
                     if (useGame.getState().battle?.assignments[id] === battle.selectedUid) setSteerId(id);
+                    return;
+                  }
+                  if (active?.kind === "support") {
+                    if (id === active.actorId && active.targetId === id) clearAssign(id);
+                    else setGift(active.actorId, id);
                     return;
                   }
                   if (active?.kind === "guard" && (!active.targetId || !battle.selectedUid)) {
@@ -665,7 +685,7 @@ export function BattleScreen() {
               );
             })}
           </ul>
-          {modifiers.combatConsumables && battle.allies.some((ally) => ally.backpack?.some(Boolean)) ? (
+          {modifiers.combatConsumables && (battle.allies.some((ally) => ally.backpack?.some(Boolean)) || (profile.colossusElixirs ?? 0) > 0) ? (
             <div className="battle-supplies mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               {battle.allies.map((ally) => {
                 const pack = ally.backpack ?? [null, null];
@@ -701,6 +721,18 @@ export function BattleScreen() {
                   </div>
                 );
               })}
+              {(profile.colossusElixirs ?? 0) > 0 && <details key={battle.round} className="battle-elixirs text-xs">
+                <summary className="cursor-pointer py-1 text-primary">{ELIXIR.icon} Colossus Elixir · {(profile.colossusElixirs ?? 0) - (battle.elixirTargets?.length ?? 0)} available</summary>
+                <div className="battle-elixir-choices flex flex-wrap items-center gap-1">
+                  <span className="text-muted">Choose recipients for this round.</span>
+                  {battle.allies.filter(unit => unit.alive && !unit.raisedFromId).map(unit => {
+                    const queued = battle.elixirTargets?.includes(unit.id) ?? false;
+                    return <GhostButton key={unit.id} type="button" aria-pressed={queued}
+                      disabled={!queued && (battle.elixirTargets?.length ?? 0) >= (profile.colossusElixirs ?? 0)}
+                      onClick={() => toggleElixir(unit.id)}>{queued ? "✓ " : ""}{unit.name}</GhostButton>;
+                  })}
+                </div>
+              </details>}
             </div>
           ) : null}
           <div className="battle-commit mt-2 border-t border-border bg-bg py-2">
@@ -799,6 +831,14 @@ export function BattleScreen() {
             </h2>
             {battle.eliteBossId ? (
               <div className="mt-3 space-y-2 text-sm">
+                {battle.colossusReward && <section className="grid gap-2 rounded-lg border border-amber-300/50 p-3">
+                  <h3 className="font-display text-xl">Colossus rewards</h3>
+                  <div className="flex items-center gap-2"><ElixirIcon /><p>One {ELIXIR.name} was added to company supplies. More are available at the Village Supplies shop.</p></div>
+                  <div className="flex gap-3">
+                    {(["stoneguard", "spirit-ward"] as const).map(kind => <div className="w-16" key={kind}><WornCard kind={kind} fan /></div>)}
+                  </div>
+                  <p>Stoneguard and Spirit Ward are unlocked for purchase at the Village Card Vendor.</p>
+                </section>}
                 {battle.signatureReward === "bodyguard" && <section className="grid gap-2 rounded-lg border border-sky-300/50 p-3">
                   <p className="text-xs font-bold tracking-wider text-sky-200">NEW CARD UNLOCKED</p>
                   <div className="w-20"><WornCard kind="bodyguard" fan /></div>

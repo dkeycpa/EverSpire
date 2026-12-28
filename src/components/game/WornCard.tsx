@@ -1,9 +1,12 @@
+import { SUPPORT_CARDS, isSupportCard } from "@/game/sustainedSupport";
 import { BODYGUARD } from "@/game/bodyguard";
 import { GuardMark } from "./GuardMark";
 import { CARD_INFO, cardManaCost, cardOnly, cardRankForKind } from "@/game/data";
 import type { CardKind } from "@/game/types";
 
 const MARK: Record<CardKind, string> = {
+  stoneguard: "⬟",
+  "spirit-ward": "✧",
   bodyguard: "G",
   debris: "✦",
   "curse-of-agony": "✦",
@@ -80,6 +83,7 @@ export function WornCard({
           <p className="font-display text-[10px] leading-none">
             {kind === "fear" ? MARK.fear : `${MARK[kind]} · Lv ${level}`}
           </p>
+          {isSupportCard(kind) && <span aria-hidden className="mt-1 text-base leading-none">{SUPPORT_CARDS[kind].icon}</span>}
           {kind === "bodyguard" && <GuardMark className="mt-1 h-5 w-5 drop-shadow-[0_0_3px_#357fbb]" />}
           <p className="mt-1.5 font-display text-[11px] leading-tight [overflow-wrap:anywhere]">{name}</p>
           <p className="mt-1 text-[9px] leading-tight text-[#1e4f86]">{kind === "fear" ? "Face your fear." : mana != null ? `Mana ${mana}` : "No mana"}</p>

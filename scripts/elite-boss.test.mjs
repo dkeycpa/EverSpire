@@ -132,6 +132,10 @@ test("checkpoint and export round-trip consumed resources, resume position and o
       assert.equal(store().battle.eliteOutcome, "victory");
       store().skip();
       assert.equal(store().profiles[0].eliteRecords[id].victories, attempt);
+      assert.equal(store().profiles[0].colossusElixirs, 1);
+      assert.equal(store().profiles[0].colossusElixirClaimed, true);
+      assert.equal(store().battle.colossusReward, attempt === 1);
+      assert.deepEqual(store().profiles[0].deck, profile.deck);
       assert.ok(store().profiles[0].eliteRecords[id].firstVictory);
       store().continueAfterBattle();
       assert.equal(store().screen, "camp");

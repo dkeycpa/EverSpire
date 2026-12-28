@@ -1,3 +1,4 @@
+import { isSupportCard } from "@/game/sustainedSupport";
 import { BODYGUARD } from "@/game/bodyguard";
 import { FIGHTER_BALANCE } from "@/game/fighterBalance";
 import { CombatReportPanel, ReportSection } from "./CombatReportPanel";
@@ -344,6 +345,7 @@ export function CodexScreen() {
                     {cost != null ? ` · ${cost} credits` : ""}
                   </p>
                   <p className="mt-2 max-w-2xl text-muted">{CARD_INFO[kind].rule}</p>
+                  {isSupportCard(kind) && <p className="mt-1 text-sm text-muted">Fixed Rank 1 · Unlock with an Ancient Colossus victory.</p>}
                 </li>
               );
             })}
