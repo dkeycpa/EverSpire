@@ -1,16 +1,13 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { allyFromFighter, cardPreview, cardUsableBy, characterLevel, CLASSES, pointCost, underlyingRecovery } from "@/game/data";
+import { characterLevel, CLASSES, pointCost } from "@/game/data";
 import { expeditionCommitted } from "@/game/expeditionResources";
 import { useGame, useProfile } from "@/game/store";
 import { trainingPreview } from "@/game/training";
-import type { CardKind } from "@/game/types";
-import { DexterityOdds } from "./DexterityOdds";
+import { relicRanks } from "@/game/relics";
 import { PointAllocator } from "./PointAllocator";
 import { GhostButton, Notice, Portrait, PrimaryButton, TopBar } from "./ui";
-
-const PREVIEW_CARDS: CardKind[] = ["melee", "ranged", "block", "mend", "backstab", "grappling", "scorching-wave", "take-blood", "piercing-wind"];
 
 export function TrainingScreen() {
   const profile = useProfile();
@@ -37,7 +34,7 @@ export function TrainingScreen() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 py-3 sm:px-6">
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 py-3 sm:px-6">
       <TopBar backLabel="Village" onBack={() => requestLeave(false)} />
       <h1 className="mt-3 font-display text-3xl sm:text-4xl">{selected ? "Class Points" : "Training Hall"}</h1>
       <Notice />
@@ -63,9 +60,11 @@ export function TrainingScreen() {
                 disabled={index === fighters.length - 1} onClick={() => selectFighter(fighters[index + 1]!.id)}><ChevronRight size={18} /></GhostButton>
             </div>
           </section>
-          <div className="mt-2"><TrainingStats fighter={selected} /></div>
-          <PointAllocator fighter={selected} pool={pool} adjustable minimum={baseline.points}
-            onDelta={(attr, delta) => editPoint(selected.id, attr, delta < 0 ? -1 : 1)} />
+          <div className="mt-4 rounded-2xl border border-border bg-surface p-4">
+            <PointAllocator fighter={selected} pool={pool} adjustable minimum={baseline.points}
+              relics={profile.runTree?.ascensionLevel ? undefined : relicRanks(profile)}
+              onDelta={(attr, delta) => editPoint(selected.id, attr, delta < 0 ? -1 : 1)} />
+          </div>
           <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap justify-end gap-2 border-t border-border bg-bg/95 py-2">
             <GhostButton type="button" disabled={!pending} onClick={reset}>Reset unsaved allocations</GhostButton>
             <PrimaryButton type="button" onClick={() => requestLeave(true)}>Save &amp; Return to Village</PrimaryButton>
@@ -119,24 +118,5 @@ export function TrainingScreen() {
         </AlertDialog.Portal>
       </AlertDialog.Root>
     </main>
-  );
-}
-
-function TrainingStats({ fighter }: { fighter: NonNullable<ReturnType<typeof useProfile>>["fighters"][number] }) {
-  const unit = allyFromFighter(fighter);
-  return (
-    <section className="rounded-lg border border-border bg-surface p-2.5" aria-label="Effective fighter statistics">
-      <p className="text-sm tabular-nums">
-        Max HP <b>{unit.maxHp}</b> · Max MP <b>{unit.maxMana}</b> · Armor <b>{unit.armor ?? 0}</b> · Recovery <b>{underlyingRecovery(unit, "hp")} HP / {underlyingRecovery(unit, "mana")} MP</b>
-      </p>
-      <DexterityOdds dexterity={unit.dexterity} />
-      <details className="mt-1 text-xs">
-        <summary className="cursor-pointer py-2 text-primary">Ability previews · Rank 1</summary>
-        <ul className="grid gap-1 text-muted sm:grid-cols-2">
-          {PREVIEW_CARDS.filter(kind => cardUsableBy(kind, fighter.classId) && (kind !== "mend" || unit.healPower > 0))
-            .map(kind => <li key={kind}>{cardPreview(unit, kind)}</li>)}
-        </ul>
-      </details>
-    </section>
   );
 }
