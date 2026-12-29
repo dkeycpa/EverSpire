@@ -186,7 +186,7 @@ test("Bodyguard is a signature purchase and an optional fixed-rank Ascension car
     store().buy(BODYGUARD.card);
     const purchased = store().profiles[0];
     assert.equal(purchased.credits, 300);
-    assert.equal(purchased.deck.filter(card => card.kind === BODYGUARD.card).length, 2);
+    assert.equal(purchased.cardCollection.filter(card => card.kind === BODYGUARD.card).length, 2);
     assert.equal(d.cardManaCost(BODYGUARD.card, 100), 50);
     assert.equal(d.canUpgradeCard(BODYGUARD.card), false);
     assert.ok(!eligibleAscensionCards(fighters, true).includes(BODYGUARD.card));
@@ -194,7 +194,7 @@ test("Bodyguard is a signature purchase and an optional fixed-rank Ascension car
     assert.ok(!ascensionCardOffers(fighters, Infinity).includes(BODYGUARD.card));
     assert.ok(ascensionCardOffers(fighters, Infinity, true).includes(BODYGUARD.card));
     assert.ok(!makeAscensionDeck(fighters, [BODYGUARD.card]).cards.some(card => card.kind === BODYGUARD.card));
-    const card = purchased.deck.find(card => card.kind === BODYGUARD.card);
+    const card = purchased.cardCollection.find(card => card.kind === BODYGUARD.card);
     const result = run(party(fighters.map(fighter => fighter.classId)), enemies(), 1, [{ fighterId: "wizard", card }], { wizard: "rogue" });
     assert.equal(result.allies[0].guard?.protectorId, "wizard");
     assert.equal(makeAscensionDeck(fighters, [BODYGUARD.card], true).cards.at(-1).rank, 1);

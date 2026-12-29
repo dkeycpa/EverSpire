@@ -191,7 +191,8 @@ type GameState = {
   setTask: (task: TaskMode) => void;
   useTonic: (fighterId: string) => void;
   useFieldHeal: (fighterId: string, slot: 0 | 1) => void;
-  buy: (id: ShopId) => void;
+  buy: (id: ShopId, includeInDeck?: boolean) => void;
+  saveBattleDeck: (ids: readonly string[]) => boolean;
   buyElixir: () => void;
   toggleElixir: (targetId: string) => void;
   buyPotion: (id: PotionId) => void;
@@ -648,6 +649,7 @@ export const useGame = create<GameState>((set, get) => {
     setMusicOn: (enabled) => set({ musicOn: enabled }),
 
     createProfile: (name) => {
+      const deck = startingDeck();
       const profile: Profile = {
         version: 1,
         id: crypto.randomUUID(),
@@ -658,7 +660,8 @@ export const useGame = create<GameState>((set, get) => {
         removals: 0,
         tonics: 0,
         potions: emptyPotionStock(),
-        deck: startingDeck(),
+        deck,
+        cardCollection: deck,
         nextCard: 11,
         fightLog: [],
         pointPool: 0,
@@ -1089,7 +1092,25 @@ export const useGame = create<GameState>((set, get) => {
       set({ notice: `${fighter.name} drinks a ${TONIC_NAMES[resource]} and recovers ${restore} ${resource === "hp" ? "HP" : "MP"}.` });
     },
 
-    buy: (id) => {
+    saveBattleDeck: (ids) => {
+      const state = get();
+      const profile = activeProfile(state);
+      if (!profile || state.screen !== "camp" || state.battle || profile.eliteBattle || expeditionCommitted(profile.runTree)) return false;
+      const cardCollection = profile.cardCollection ?? profile.deck;
+      const owned = new Map(cardCollection.map(card => [card.uid, card]));
+      const deck = ids.flatMap(id => owned.has(id) ? [owned.get(id)!] : []);
+      if (!deck.length || deck.length !== ids.length || new Set(ids).size !== ids.length) return false;
+      const profiles = state.profiles.map(entry => entry.id === profile.id ? touch(entry, { cardCollection, deck }) : entry);
+      try {
+        writeSave(profiles, state.activeId, state.muted, state.faction);
+      } catch {
+        return false;
+      }
+      set({ profiles });
+      return true;
+    },
+
+    buy: (id, includeInDeck = false) => {
       if (get().screen !== "camp" || expeditionCommitted(activeProfile(get())?.runTree)) return;
       const profile = activeProfile(get());
       if (!profile) return;
@@ -1104,18 +1125,22 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       const deck = [...profile.deck];
+      const cardCollection = [...(profile.cardCollection ?? profile.deck)];
       let tonics = profile.tonics;
       let nextCard = profile.nextCard ?? 1;
       if (item.id === "tonic") tonics += 1;
       else {
-        deck.push({ uid: crypto.randomUUID(), kind: item.id as CardKind, rank: 1, no: nextCard });
+        const card = { uid: crypto.randomUUID(), kind: item.id as CardKind, rank: 1, no: nextCard };
+        cardCollection.push(card);
+        if (includeInDeck) deck.push(card);
         nextCard += 1;
       }
       const profiles = get().profiles.map((entry) =>
-        entry.id === profile.id ? touch(entry, { deck, tonics, nextCard, credits: profile.credits - item.cost }) : entry,
+        entry.id === profile.id ? touch(entry, { deck, cardCollection, tonics, nextCard, credits: profile.credits - item.cost }) : entry,
       );
       persist(set, get, profiles);
-      set({ notice: `${item.name} is yours.` });
+      set({ notice: item.id === "tonic" ? `${item.name} is yours.`
+        : `${item.name} added to the ${includeInDeck ? "collection and Battle Deck" : "Card Collection"}.` });
     },
 
     buyElixir: () => {
@@ -1179,7 +1204,8 @@ export const useGame = create<GameState>((set, get) => {
       if (get().screen !== "camp" || expeditionCommitted(activeProfile(get())?.runTree)) return;
       const profile = activeProfile(get());
       if (!profile || get().screen !== "camp") return;
-      const card = profile.deck.find((entry) => entry.uid === uid);
+      const collection = profile.cardCollection ?? profile.deck;
+      const card = collection.find((entry) => entry.uid === uid);
       if (!card || !canUpgradeCard(card.kind)) return;
       const rank = cardRank(card);
       const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
@@ -1192,9 +1218,11 @@ export const useGame = create<GameState>((set, get) => {
         set({ notice: `Not enough credits. Upgrading this card costs ${cost}.` });
         return;
       }
-      const deck = profile.deck.map((entry) => (entry.uid === uid ? { ...entry, rank: rank + 1 } : entry));
+      const upgraded = { ...card, rank: rank + 1 };
+      const cardCollection = collection.map(entry => entry.uid === uid ? upgraded : entry);
+      const deck = profile.deck.map(entry => entry.uid === uid ? upgraded : entry);
       const profiles = get().profiles.map((entry) =>
-        entry.id === profile.id ? touch(entry, { deck, credits: profile.credits - cost }) : entry,
+        entry.id === profile.id ? touch(entry, { deck, cardCollection, credits: profile.credits - cost }) : entry,
       );
       persist(set, get, profiles);
       set({ notice: `${CARD_INFO[card.kind].name} is now level ${rank + 1} for ${cost} credits. The next upgrade of this card costs ${upgradeCost(rank + 1)}.` });
@@ -1226,11 +1254,11 @@ export const useGame = create<GameState>((set, get) => {
       const deck = profile.deck.filter((_, cardIndex) => cardIndex !== index);
       const removals = (profile.removals ?? 0) + 1;
       const profiles = get().profiles.map((entry) =>
-        entry.id === profile.id ? touch(entry, { deck, removals, credits: profile.credits - cost }) : entry,
+        entry.id === profile.id ? touch(entry, { deck, cardCollection: profile.cardCollection ?? profile.deck, removals, credits: profile.credits - cost }) : entry,
       );
       persist(set, get, profiles);
       set({
-        notice: `${CARD_INFO[kind].name}, level ${cardRank(removed)}, leaves the deck. The lowest copy is always the one removed. The next removal costs ${removalCost(removals)}.`,
+        notice: `${CARD_INFO[kind].name}, level ${cardRank(removed)}, moves to the collection. The lowest copy is always the one removed. The next removal costs ${removalCost(removals)}.`,
       });
     },
 
@@ -1585,6 +1613,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!profile || !reward || reward.claimed || get().screen !== "ascend") return;
       let inventory = { fighters: profile.fighters, itemStash: [...(profile.itemStash ?? [])] };
       const deck = [...profile.deck];
+      const cardCollection = [...(profile.cardCollection ?? profile.deck)];
       let nextCard = profile.nextCard ?? 1;
       let credits = profile.credits;
       let notice = "";
@@ -1595,7 +1624,9 @@ export const useGame = create<GameState>((set, get) => {
         inventory = received;
         notice = fighterId === undefined ? `${item.name} added to the stash.` : `${item.name} equipped.`;
       } else if (choice === "card") {
-        deck.push({ uid: crypto.randomUUID(), kind: reward.cardKind, rank: 1, no: nextCard });
+        const card = { uid: crypto.randomUUID(), kind: reward.cardKind, rank: 1, no: nextCard };
+        cardCollection.push(card);
+        deck.push(card);
         nextCard += 1;
         notice = `${CARD_INFO[reward.cardKind].name} added to the deck for ${CLASSES[reward.cardClassId].name}.`;
       } else {
@@ -1608,7 +1639,7 @@ export const useGame = create<GameState>((set, get) => {
       const summit = tree?.nodes.find((node) => node.id === tree.currentNodeId);
       const runTree = tree && !tree.ascensionLevel && summit?.kind === "boss" && summit.level === 10 ? undefined : tree;
       const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { ...inventory, credits, deck, nextCard, runTree, bossReward: { ...reward, claimed: true }, prizeNote: `Boss prize chosen: ${notice}` })
+        ? touch(entry, { ...inventory, credits, deck, cardCollection, nextCard, runTree, bossReward: { ...reward, claimed: true }, prizeNote: `Boss prize chosen: ${notice}` })
         : entry);
       persist(set, get, profiles);
       set({ notice });
@@ -1783,13 +1814,15 @@ export const useGame = create<GameState>((set, get) => {
         return;
       }
       const nextCard = profile.nextCard ?? 1;
-      const deck = [...profile.deck, { uid: crypto.randomUUID(), kind, rank: 1, no: nextCard }];
+      const card = { uid: crypto.randomUUID(), kind, rank: 1, no: nextCard };
+      const deck = [...profile.deck, card];
+      const cardCollection = [...(profile.cardCollection ?? profile.deck), card];
       const runTree = {
         ...tree,
         nodes: tree.nodes.map((room) => room.id === node.id ? { ...room, storeCardBought: true } : room),
       };
       const profiles = get().profiles.map((entry) => entry.id === profile.id
-        ? touch(entry, { deck, nextCard: nextCard + 1, credits: profile.credits - 250, runTree })
+        ? touch(entry, { deck, cardCollection, nextCard: nextCard + 1, credits: profile.credits - 250, runTree })
         : entry);
       persist(set, get, profiles);
       set({ notice: `${CARD_INFO[kind].name} joins the deck for 250 credits.` });

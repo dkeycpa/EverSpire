@@ -254,7 +254,7 @@ export function RunMapScreen() {
 
                   {!tree.ascensionLevel ? <details className="rounded-lg border border-border/70 px-2 py-1.5">
                     <summary className="cursor-pointer text-xs font-semibold text-fg">Card removal service · {removalCost(profile.removals ?? 0)} credits</summary>
-                    <p className="mt-1 text-[10px] leading-snug text-muted">Each removal costs 25 more than the last. The lowest-level copy is removed, and one card must remain.</p>
+                    <p className="mt-1 text-[10px] leading-snug text-muted">Each removal costs 25 more than the last. The lowest-level copy returns to the collection, and one card must remain in the Battle Deck.</p>
                     <ul className="mt-2 space-y-2">
                       {CARD_KINDS.filter((kind) => counts[kind] > 0).map((kind) => {
                         const copies = profile.deck.filter((card) => card.kind === kind);

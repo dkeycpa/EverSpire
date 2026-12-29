@@ -117,6 +117,8 @@ export type Profile = {
   potions: Record<PotionId, number>;
   /** Gear picked up during the expedition, waiting to be equipped in camp. */
   itemStash?: GearItemId[];
+  /** Permanent owned copies. Older saves use deck as their initial collection. */
+  cardCollection?: CardInst[];
   deck: CardInst[];
   /** Bought class points not yet placed on a fighter. */
   pointPool: number;

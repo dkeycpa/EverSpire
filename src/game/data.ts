@@ -642,9 +642,9 @@ export const SHOP = [
   { id: "spirit-ward", name: SUPPORT_CARDS["spirit-ward"].name, cost: SUPPORT_CARDS["spirit-ward"].price, detail: CARD_INFO["spirit-ward"].rule },
   { id: "bodyguard", name: BODYGUARD.name, cost: BODYGUARD.price, detail: BODYGUARD.description },
   { id: "tonic", name: "Field Tonic", cost: TONIC_PRICE, detail: `Between encounters, restore up to ${TONIC_SHARE * 100}% of one standing fighter’s maximum HP.` },
-  { id: "melee", name: "Melee Attack", cost: 30, detail: "Add a Melee Attack to the deck." },
-  { id: "ranged", name: "Ranged Attack", cost: 30, detail: "Add a Ranged Attack to the deck." },
-  { id: "block", name: "Block", cost: 24, detail: "Add a Block to the deck." },
+  { id: "melee", name: "Melee Attack", cost: 30, detail: "A free melee attack. A fighter’s Strength and Dexterity determine its damage." },
+  { id: "ranged", name: "Ranged Attack", cost: 30, detail: "Strike at range using the fighter’s applicable attack power." },
+  { id: "block", name: "Block", cost: 24, detail: "Build a barrier against incoming damage." },
   {
     id: "mend",
     name: "Mend",

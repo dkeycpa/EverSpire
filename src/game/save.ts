@@ -346,7 +346,7 @@ function asCard(value: unknown): CardInst | null {
   const kind = stored === "magic" ? "ranged" : stored;
   const rank = typeof (raw as { rank?: unknown }).rank === "number" ? Math.floor((raw as { rank: number }).rank) : 1;
   if (typeof raw.uid !== "string" || !isCardKind(kind)) return null;
-  const no = typeof raw.no === "number" && raw.no >= 1 ? Math.floor(raw.no) : 0;
+  const no = Number.isSafeInteger(raw.no) && raw.no! >= 1 ? raw.no! : 0;
   const safeRank = Number.isSafeInteger(rank) && rank >= 1 ? rank : 1;
   const retiredRank = kind === "resurrect" || kind === "piercing-wind" || kind === "old-toby"
     ? Math.max(safeRank, typeof raw.retiredRank === "number" && Number.isSafeInteger(raw.retiredRank) ? raw.retiredRank : 1) : 1;
@@ -373,18 +373,24 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     ...occupiedGear.returnedToStash,
   ];
   const eliteRecords = readEliteRecords(raw.eliteRecords);
-  const listed = Array.isArray(raw.deck) ? raw.deck.map(asCard).filter((card): card is CardInst => card !== null && (!isSupportCard(card.kind) || colossusRewardsUnlocked({ eliteRecords }))) : [];
-  let nextCard = typeof raw.nextCard === "number" && raw.nextCard >= 1 ? Math.floor(raw.nextCard) : 1;
-  const source = listed.length > 0 ? listed : startingDeck();
-  const deck = source.map((card) => {
-    if (card.no >= 1) {
-      nextCard = Math.max(nextCard, card.no + 1);
-      return card;
-    }
-    const no = nextCard;
-    nextCard += 1;
-    return { ...card, no };
+  const readCards = (values: unknown) => Array.isArray(values) ? values.map(asCard).filter((card): card is CardInst =>
+    card !== null && (!isSupportCard(card.kind) || colossusRewardsUnlocked({ eliteRecords }))) : [];
+  const selected = readCards(raw.deck);
+  const owned = readCards(raw.cardCollection);
+  const source = owned.length ? owned : selected.length ? selected : startingDeck();
+  let nextCard = Number.isSafeInteger(raw.nextCard) && raw.nextCard! >= 1 ? raw.nextCard! : 1;
+  nextCard = source.reduce((next, card) => Math.max(next, card.no + 1), nextCard);
+  const collection = new Map<string, CardInst>();
+  for (const card of source) {
+    if (collection.has(card.uid)) continue;
+    collection.set(card.uid, card.no >= 1 ? card : { ...card, no: nextCard++ });
+  }
+  const cardCollection = [...collection.values()];
+  const deck = [...new Set(selected.map(card => card.uid))].flatMap(uid => {
+    const card = collection.get(uid);
+    return card ? [card] : [];
   });
+  if (!deck.length) deck.push(...(owned.length ? cardCollection.slice(0, 1) : cardCollection));
   const setup = raw.setup === "draft" || raw.setup === "points" || raw.setup === "ready" ? raw.setup : "draft";
   const draftPicks = Array.isArray(raw.draftPicks)
     ? raw.draftPicks.map(asClassId).filter((id): id is ClassId => id !== null).slice(0, PARTY_SIZE)
@@ -416,6 +422,7 @@ export function normalizeProfile(value: unknown, savedFaction: FactionId): Profi
     potions: asPotionStock(raw.potions),
     itemStash,
     deck,
+    cardCollection,
     pointPool: typeof raw.pointPool === "number" && raw.pointPool > 0 ? Math.floor(raw.pointPool) : 0,
     pointPurchases: typeof raw.pointPurchases === "number" && raw.pointPurchases >= 0 ? Math.floor(raw.pointPurchases) : 0,
     fighters: fitted,

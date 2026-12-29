@@ -12,7 +12,8 @@ import { canEquipGear, gearById, gearDescription, gearSlotLabel, gearSlots, GEAR
 import { useGame, useProfile } from "@/game/store";
 import type { CardKind } from "@/game/types";
 import { GEAR_SLOTS } from "@/game/types";
-import { DeckPiles } from "./PileDialog";
+import { CardCollectionDialog } from "./CardCollectionDialog";
+import { expeditionCommitted } from "@/game/expeditionResources";
 import { GhostButton, Notice, Panel, Portrait, PrimaryButton, TopBar, XpBar } from "./ui";
 import { WornCard } from "./WornCard";
 import { MedievalFigure } from "./Figure";
@@ -34,6 +35,7 @@ export function CampScreen() {
   const buy = useGame((state) => state.buy);
   const buyElixir = useGame((state) => state.buyElixir);
   const buyPotion = useGame((state) => state.buyPotion);
+  const saveBattleDeck = useGame(state => state.saveBattleDeck);
   const upgradeCard = useGame((state) => state.upgradeCard);
   const equipGear = useGame((state) => state.equipGear);
   const sellStashedGear = useGame((state) => state.sellStashedGear);
@@ -43,7 +45,8 @@ export function CampScreen() {
   const openTraining = useGame((state) => state.openTraining);
   const [vendor, setVendor] = useState<"supplies" | "cards">("supplies");
   const [cardCounter, setCardCounter] = useState<"purchase" | "upgrade">("purchase");
-  const [deckPile, setDeckPile] = useState<"draw" | "discard" | "deck" | null>(null);
+  const [cardsOpen, setCardsOpen] = useState(false);
+  const [includeInDeck, setIncludeInDeck] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   useEffect(() => {
@@ -65,7 +68,7 @@ export function CampScreen() {
   const unspentClassPoints = profile.fighters.reduce((sum, fighter) => sum + fighter.unspent, profile.pointPool ?? 0);
   const highestHeroLevel = Math.max(1, ...profile.fighters.map(characterLevel));
   const purchasableCards = SHOP.filter(isDeckCard).filter((item) => item.cost <= 100 || isSignatureCard(item.id));
-  const upgradeableCards = [...profile.deck]
+  const upgradeableCards = [...(profile.cardCollection ?? profile.deck)]
     .filter((card) => canUpgradeCard(card.kind) && cardRank(card) < highestHeroLevel)
     .sort((a, b) => CARD_KINDS.indexOf(a.kind) - CARD_KINDS.indexOf(b.kind) || cardRank(a) - cardRank(b));
 
@@ -103,9 +106,9 @@ export function CampScreen() {
           <button
             type="button"
             className="ever-village-deck-button absolute right-3 top-3 z-20 sm:right-5 sm:top-5"
-            onClick={() => setDeckPile("deck")}
-            aria-label={`View whole deck, ${profile.deck.length} cards`}
-            title="View your deck"
+            onClick={() => setCardsOpen(true)}
+            aria-label={`Open Card Collection and Battle Deck, ${profile.deck.length} cards`}
+            title="Manage company cards"
           >
             <Layers3 className="size-5" />
             <span className="ever-village-deck-count">{profile.deck.length}</span>
@@ -160,7 +163,9 @@ export function CampScreen() {
           </div>
         </div>
       </section>
-      <DeckPiles deck={profile.deck} draw={null} discard={null} hideButtons openPile={deckPile} onOpenChange={(pile) => setDeckPile(pile === "exhausted" ? null : pile)} />
+      {cardsOpen && <CardCollectionDialog profile={profile}
+        editable={!profile.eliteBattle && !expeditionCommitted(profile.runTree)}
+        onClose={() => setCardsOpen(false)} onSave={saveBattleDeck} />}
       {profile.expedition ? (
         <section className="mt-4">
           <h2 className="font-display text-2xl">Held back</h2>
@@ -395,6 +400,10 @@ export function CampScreen() {
                     <div><h3 className="font-display text-xl">Cards for the road</h3><p className="mt-1 text-xs text-[#c4b79e]">Common cards cost 100 credits or less. Signature cards require their Elite Boss victory.</p></div>
                     <span className="card-vendor-level-note">Card level limit follows your highest Hero · Lv {highestHeroLevel}</span>
                   </div>
+                  <label className="mb-3 flex min-h-11 items-center gap-2 text-sm">
+                    <input type="checkbox" checked={includeInDeck} onChange={event => setIncludeInDeck(event.target.checked)} />
+                    Also add purchased cards to the Battle Deck
+                  </label>
                   <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                     {purchasableCards.map((item) => (
                       <li key={item.id} className="card-vendor-item">
@@ -404,7 +413,7 @@ export function CampScreen() {
                         {item.id === "bodyguard" && <p className="mb-1 text-xs text-muted">{BODYGUARD.eligibility}</p>}
                         {isSupportCard(item.id) && <p className="mb-1 text-xs text-muted">Cleric and Shaman · Fixed Rank 1</p>}
                         {!signatureAvailable(item.id, profile) && <p className="mb-1 text-xs text-muted">{item.id === "bodyguard" ? BODYGUARD.unlock : "Defeat the Ancient Colossus to unlock this card."}</p>}
-                        <GhostButton type="button" className="w-full justify-center" onClick={() => buy(item.id)} disabled={profile.credits < item.cost || !signatureAvailable(item.id, profile)}>{item.cost} credits</GhostButton>
+                        <GhostButton type="button" className="w-full justify-center" onClick={() => buy(item.id, includeInDeck)} disabled={profile.credits < item.cost || !signatureAvailable(item.id, profile)}>{item.cost} credits</GhostButton>
                       </li>
                     ))}
                   </ul>
@@ -412,7 +421,7 @@ export function CampScreen() {
               ) : (
                 <>
                   <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                    <div><h3 className="font-display text-xl">Sharpen your deck</h3><p className="mt-1 text-xs text-[#c4b79e]">Card levels increase scaling effects and mana costs.</p></div>
+                    <div><h3 className="font-display text-xl">Upgrade owned cards</h3><p className="mt-1 text-xs text-[#c4b79e]">Card levels increase scaling effects and mana costs.</p></div>
                     <span className="card-vendor-level-note">Highest Hero · Lv {highestHeroLevel}</span>
                   </div>
                   {upgradeableCards.length ? (
@@ -425,6 +434,7 @@ export function CampScreen() {
                           <li key={card.uid} className="card-vendor-item">
                             <div className="card-vendor-card-art"><WornCard kind={card.kind} rank={rank} fan /></div>
                             <p className="font-display text-sm text-[#f1e3c7]">{CARD_INFO[card.kind].name}</p>
+                            <p className="text-xs text-[#bdaf94]">{profile.deck.some(selected => selected.uid === card.uid) ? "In Battle Deck" : "In collection"} · Copy {card.no}</p>
                             <p className="text-xs text-[#bdaf94]">Level {rank} → {rank + 1} · maximum Lv {highestHeroLevel}</p>
                             <p className="text-xs text-[#bdaf94]">Effect {Math.round(effectFactor(rank) * 100)}% → {Math.round(effectFactor(rank + 1) * 100)}% · {mana ? `${mana} → ${cardManaCost(card.kind, rank + 1)} MP` : "No mana cost"}</p>
                             <GhostButton type="button" className="w-full justify-center" onClick={() => upgradeCard(card.uid)} disabled={profile.credits < cost}>{`Upgrade · ${cost} credits`}</GhostButton>
@@ -433,7 +443,7 @@ export function CampScreen() {
                       })}
                     </ul>
                   ) : (
-                    <div className="card-vendor-empty"><p className="font-display text-lg">The deck is fully honed</p><p className="mt-1 text-sm">No cards can be upgraded at your company’s current level.</p></div>
+                    <div className="card-vendor-empty"><p className="font-display text-lg">No upgrades available</p><p className="mt-1 text-sm">No cards can be upgraded at your company’s current level.</p></div>
                   )}
                 </>
               )}

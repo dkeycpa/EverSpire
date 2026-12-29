@@ -327,7 +327,7 @@ export function CodexScreen() {
               The opening deck is Melee Attack ×3, Ranged Attack ×3, and Block ×4. Draw five. Each living fighter may play one. Spare cards are discarded. Played cards go to the discard. An empty draw pile is refilled by shuffling the discard.
             </p>
             <p>
-              The Card Vendor can raise a card starting at 100 credits, with the price increasing by 25 credits for each existing rank. {CARD_RANK_RULE} Removing a card starts at 100 credits and costs 25 more each time. The lowest level copy of that card is the one removed.
+              The Card Vendor can raise a card starting at 100 credits, with the price increasing by 25 credits for each existing rank. {CARD_RANK_RULE} Use the village deck icon to select owned copies for your Battle Deck for free. You can upgrade any owned copy.
             </p>
           </div>
           <ul className="mt-6 grid gap-3">
@@ -389,7 +389,7 @@ export function CodexScreen() {
           <h2 className="pt-2 font-display text-2xl text-fg">Store rooms</h2>
           <ul className="list-disc space-y-2 pl-5">
             <li>Each Store room stocks one random class-usable card for 250 credits and one random piece of equipment. Gear costs twice its resale value and can be equipped immediately on a compatible hero.</li>
-            <li>Card removal is only available in Store rooms during a climb. The first removal costs 100 credits, then each removal costs 25 more. The lowest level copy is removed, and one card must stay in the deck.</li>
+            <li>Store rooms offer paid Battle Deck removal during a climb. The first removal costs 100 credits, then each removal costs 25 more. The lowest-level copy returns to the collection, and one card must stay in the Battle Deck.</li>
             <li>Limited card and gear stock is saved with the room.</li>
           </ul>
           <p>Each fighter's backpack holds two potions, loaded between rooms. Heal restores up to 500 hit points, Mana Juice up to 500 mana, and neither can pass the pool. Fortitude adds 10% of max hit points for five turns. Sleep is thrown like a ranged attack, spends 50 mana, and the foe sleeps for two turns.</p>

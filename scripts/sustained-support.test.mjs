@@ -61,7 +61,7 @@ test("legacy victory grants one company elixir and preserves acquisition gates",
     useGame.getState().buyElixir();
     assert.equal(useGame.getState().profiles[0].credits, 600);
     assert.equal(useGame.getState().profiles[0].colossusElixirs, 2);
-    assert.equal(useGame.getState().profiles[0].deck.filter(entry => entry.kind === "stoneguard").length, 1);
+    assert.equal(useGame.getState().profiles[0].cardCollection.filter(entry => entry.kind === "stoneguard").length, 1);
   } finally {
     globalThis.localStorage = original;
   }
